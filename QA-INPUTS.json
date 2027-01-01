@@ -81,9 +81,9 @@
     },
     {
       "path": "controller/run-disposable-qa.ps1",
-      "bytes": 31371,
-      "sha256": "8f460abaeebf36a85bf5465661f85c9bddc09f429f6c2abd900c175b7bcc13d1",
-      "git_blob": "e3f5fc5b3180902c92dfd26d2375a6aed5d34227"
+      "bytes": 31926,
+      "sha256": "d120358df0173196a895b20a69f98f0a4494e0954986e2479b7754e065f64701",
+      "git_blob": "b88234094f68ad091ad18fb5692a34dcb75e5b71"
     },
     {
       "path": "controller/src/bin/containment-probe.rs",

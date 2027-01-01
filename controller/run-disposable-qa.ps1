@@ -206,50 +206,6 @@ foreach ($entry in $spec.GetEnumerator()) {
     Assert-SingleLink $dest
     if ($entry.Key.EndsWith('.exe')) { $null=Add-Block $dest }
 }
-$controller=Join-Path $bin 'aidoku-windows-containment-check.exe'
-$worker=Join-Path $bin 'aidoku-loopback-fixture-worker.exe'
-$probe=Join-Path $bin 'containment-probe.exe'
-$arguments=@($worker,$WorkerSha,$probe,$ProbeSha,(Join-Path $bin 'en.atsumaru-v5.aix'),(Join-Path $bin 'en.baetoon-v1.aix'),(Join-Path $bin 'en.mangak-v2.aix'),$requests,$grants)
-$quoted=($arguments|ForEach-Object {'"'+$_+'"'}) -join ' '
-$cred=[PSCredential]::new("$env:COMPUTERNAME\$user",$password)
-Assert-AllRules
-$proc=Start-Process -FilePath $controller -ArgumentList $quoted -Credential $cred -LoadUserProfile -WorkingDirectory $bin -RedirectStandardOutput (Join-Path $receipts 'stdout.json') -RedirectStandardError (Join-Path $receipts 'stderr.txt') -PassThru
-$proc.Refresh()
-$cim=Get-CimInstance Win32_Process -Filter "ProcessId=$($proc.Id)"
-$owner=Invoke-CimMethod -InputObject $cim -MethodName GetOwnerSid
-if ($owner.ReturnValue -ne 0 -or $owner.Sid -ne $sid -or $cim.ExecutablePath -ine $controller) { throw 'Controller identity not proved' }
-$profile=Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid"
-$profilePath=[Environment]::ExpandEnvironmentVariables($profile.ProfileImagePath)
-Assert-PlainPath $profilePath
-# LOGON_WITH_PROFILE loads the exact user's hive into HKEY_USERS.
-# Win32_UserProfile is supplemental identity/path evidence; its Loaded flag
-# may lag. Direct HKU presence is required and never inferred from WMI.
-$profileDeadline=[DateTime]::UtcNow.AddSeconds(5)
-do {
-    $proc.Refresh()
-    if ($proc.HasExited) {throw 'Controller exited before profile admission'}
-    $loadedProfile=@(Get-CimInstance Win32_UserProfile -Filter "SID='$sid'" -OperationTimeoutSec 2 -ErrorAction Stop)
-    $hiveLoaded=Test-Path -LiteralPath "Registry::HKEY_USERS\$sid" -ErrorAction Stop
-    if ($loadedProfile.Count -gt 1) {throw "Profile admission: CIM count=$($loadedProfile.Count)"}
-    $sidMatches=$false; $pathMatches=$false; $wmiLoaded=$false
-    if ($loadedProfile.Count -eq 1) {
-        $sidMatches=$loadedProfile[0].SID -ceq $sid
-        $pathMatches=$loadedProfile[0].LocalPath -ieq $profilePath
-        $wmiLoaded=$loadedProfile[0].Loaded -eq $true
-        if (!$sidMatches -or !$pathMatches) {throw "Profile admission: SID match=$sidMatches; path match=$pathMatches"}
-    }
-    if ($sidMatches -and $pathMatches -and $hiveLoaded) {break}
-    if ([DateTime]::UtcNow -ge $profileDeadline) {throw "Profile admission timeout: CIM count=$($loadedProfile.Count); SID match=$sidMatches; path match=$pathMatches; WMI Loaded=$wmiLoaded; exact HKU=$hiveLoaded"}
-    Start-Sleep -Milliseconds 100
-} while ($true)
-$proc.Refresh()
-if ($proc.HasExited) {throw 'Controller exited during profile admission'}
-$cim=Get-CimInstance Win32_Process -Filter "ProcessId=$($proc.Id)" -ErrorAction Stop
-$owner=Invoke-CimMethod -InputObject $cim -MethodName GetOwnerSid -ErrorAction Stop
-if ($owner.ReturnValue -ne 0 -or $owner.Sid -ne $sid -or $cim.ExecutablePath -ine $controller) {throw 'Controller identity changed during profile admission'}
-if (!(Test-Path -LiteralPath "Registry::HKEY_USERS\$sid" -ErrorAction Stop)) {throw 'Exact HKU hive disappeared before grant'}
-Write-Host "Profile admission: CIM count=1; SID/path exact; WMI Loaded=$wmiLoaded; exact HKU=True"
-$packages=Join-Path $profilePath 'AppData\Local\Packages'
 # Failure-only diagnostics. Never dump a redirected stream or grant/cleanup on a failure.
 function Get-ControllerErrorClass([string]$Text) {
     $labels=@(
@@ -311,6 +267,63 @@ function Report-ControllerStageFailure([string]$Role,[bool]$Exited) {
         } finally {$stream.Dispose()}
     } catch {Write-Host "Controller stage diagnostic: role=$Role; exited=True; reason=bounded-diagnostic-unavailable"}
 }
+$controller=Join-Path $bin 'aidoku-windows-containment-check.exe'
+$worker=Join-Path $bin 'aidoku-loopback-fixture-worker.exe'
+$probe=Join-Path $bin 'containment-probe.exe'
+$arguments=@($worker,$WorkerSha,$probe,$ProbeSha,(Join-Path $bin 'en.atsumaru-v5.aix'),(Join-Path $bin 'en.baetoon-v1.aix'),(Join-Path $bin 'en.mangak-v2.aix'),$requests,$grants)
+$quoted=($arguments|ForEach-Object {'"'+$_+'"'}) -join ' '
+$cred=[PSCredential]::new("$env:COMPUTERNAME\$user",$password)
+Assert-AllRules
+$proc=Start-Process -FilePath $controller -ArgumentList $quoted -Credential $cred -LoadUserProfile -WorkingDirectory $bin -RedirectStandardOutput (Join-Path $receipts 'stdout.json') -RedirectStandardError (Join-Path $receipts 'stderr.txt') -PassThru
+$proc.Refresh()
+if ($proc.HasExited) {Report-ControllerStageFailure 'launch-before-identity' $true;throw 'Controller exited before identity admission'}
+try {
+    $cim=Get-CimInstance Win32_Process -Filter "ProcessId=$($proc.Id)"
+    $owner=Invoke-CimMethod -InputObject $cim -MethodName GetOwnerSid
+    if ($owner.ReturnValue -ne 0 -or $owner.Sid -ne $sid -or $cim.ExecutablePath -ine $controller) { throw 'Controller identity not proved' }
+} catch {
+    $proc.Refresh()
+    if ($proc.HasExited) {Report-ControllerStageFailure 'launch-identity-race' $true}
+    throw
+}
+$profile=Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid"
+$profilePath=[Environment]::ExpandEnvironmentVariables($profile.ProfileImagePath)
+Assert-PlainPath $profilePath
+# LOGON_WITH_PROFILE loads the exact user's hive into HKEY_USERS.
+# Win32_UserProfile is supplemental identity/path evidence; its Loaded flag
+# may lag. Direct HKU presence is required and never inferred from WMI.
+$profileDeadline=[DateTime]::UtcNow.AddSeconds(5)
+do {
+    $proc.Refresh()
+    if ($proc.HasExited) {Report-ControllerStageFailure 'profile-before-admission' $true;throw 'Controller exited before profile admission'}
+    $loadedProfile=@(Get-CimInstance Win32_UserProfile -Filter "SID='$sid'" -OperationTimeoutSec 2 -ErrorAction Stop)
+    $hiveLoaded=Test-Path -LiteralPath "Registry::HKEY_USERS\$sid" -ErrorAction Stop
+    if ($loadedProfile.Count -gt 1) {throw "Profile admission: CIM count=$($loadedProfile.Count)"}
+    $sidMatches=$false; $pathMatches=$false; $wmiLoaded=$false
+    if ($loadedProfile.Count -eq 1) {
+        $sidMatches=$loadedProfile[0].SID -ceq $sid
+        $pathMatches=$loadedProfile[0].LocalPath -ieq $profilePath
+        $wmiLoaded=$loadedProfile[0].Loaded -eq $true
+        if (!$sidMatches -or !$pathMatches) {throw "Profile admission: SID match=$sidMatches; path match=$pathMatches"}
+    }
+    if ($sidMatches -and $pathMatches -and $hiveLoaded) {break}
+    if ([DateTime]::UtcNow -ge $profileDeadline) {throw "Profile admission timeout: CIM count=$($loadedProfile.Count); SID match=$sidMatches; path match=$pathMatches; WMI Loaded=$wmiLoaded; exact HKU=$hiveLoaded"}
+    Start-Sleep -Milliseconds 100
+} while ($true)
+$proc.Refresh()
+if ($proc.HasExited) {Report-ControllerStageFailure 'profile-during-admission' $true;throw 'Controller exited during profile admission'}
+try {
+    $cim=Get-CimInstance Win32_Process -Filter "ProcessId=$($proc.Id)" -ErrorAction Stop
+    $owner=Invoke-CimMethod -InputObject $cim -MethodName GetOwnerSid -ErrorAction Stop
+    if ($owner.ReturnValue -ne 0 -or $owner.Sid -ne $sid -or $cim.ExecutablePath -ine $controller) {throw 'Controller identity changed during profile admission'}
+} catch {
+    $proc.Refresh()
+    if ($proc.HasExited) {Report-ControllerStageFailure 'profile-identity-race' $true}
+    throw
+}
+if (!(Test-Path -LiteralPath "Registry::HKEY_USERS\$sid" -ErrorAction Stop)) {throw 'Exact HKU hive disappeared before grant'}
+Write-Host "Profile admission: CIM count=1; SID/path exact; WMI Loaded=$wmiLoaded; exact HKU=True"
+$packages=Join-Path $profilePath 'AppData\Local\Packages'
 function Assert-TokenProfileWitness($Request,[string]$ExpectedSid,[string]$ExpectedProfile,[int]$ControllerPid) {
     $expectedLocal=Join-Path $ExpectedProfile 'AppData\Local'
     # Never open an arbitrary path supplied by the controller: first prove the exact existing standard profile.
