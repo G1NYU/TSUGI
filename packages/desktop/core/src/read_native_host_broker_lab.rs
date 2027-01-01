@@ -15,13 +15,17 @@ use serde_json::Value;
 use std::sync::{Arc,atomic::AtomicBool};
 use std::time::Instant;
 
+#[derive(Clone)]
 pub(crate) struct MangaTarget {pub(crate) handle:i32,pub(crate) locator:String}
+#[derive(Clone)]
 pub(crate) struct ChapterTarget {pub(crate) manga:MangaTarget,pub(crate) handle:i32,pub(crate) locator:String}
 pub(crate) enum Target {
     Catalogue{page:u32,search:Option<String>},
     Details(MangaTarget),
     Pages(ChapterTarget),
     Image{chapter:ChapterTarget,manifest_digest:[u8;32],pages:Vec<Value>,slot:usize},
+    ResolvePage{chapter:ChapterTarget,manifest_digest:[u8;32],pages:Vec<Value>,slot:usize},
+    ResolvedImage{chapter:ChapterTarget,manifest_digest:[u8;32],pages:Vec<Value>,slot:usize,receipt:crate::read_source_broker::manifest::scancore_page::ResolvedPage},
     #[cfg(all(feature="native-reader",target_os="windows"))]
     DynamicImage{review:MediaOriginReview,approval:NativeMediaOriginApproval},
 }
@@ -94,6 +98,16 @@ impl BrokerPlan{
                             source:binding.source,package_sha256:binding.package_sha256,generation:binding.generation,
                             manga_handle:chapter.manga.handle,chapter_handle:chapter.handle,manga_locator:&chapter.manga.locator,
                             chapter_locator:&chapter.locator,manifest_digest:*manifest_digest,pages,slot:*slot},deadline),
+                    (Op::ResolveImage,Target::ResolvePage{chapter,manifest_digest,pages,slot})=>
+                        profile.begin_scancore_resolve(binding.clone(),seq,StoredPageLocator{
+                            source:binding.source,package_sha256:binding.package_sha256,generation:binding.generation,
+                            manga_handle:chapter.manga.handle,chapter_handle:chapter.handle,manga_locator:&chapter.manga.locator,
+                            chapter_locator:&chapter.locator,manifest_digest:*manifest_digest,pages,slot:*slot},deadline),
+                    (Op::Page,Target::ResolvedImage{chapter,manifest_digest,pages,slot,receipt})=>
+                        profile.begin_scancore_resolved_image(binding.clone(),seq,StoredPageLocator{
+                            source:binding.source,package_sha256:binding.package_sha256,generation:binding.generation,
+                            manga_handle:chapter.manga.handle,chapter_handle:chapter.handle,manga_locator:&chapter.manga.locator,
+                            chapter_locator:&chapter.locator,manifest_digest:*manifest_digest,pages,slot:*slot},receipt,deadline),
                     #[cfg(all(feature="native-reader",target_os="windows"))]
                     (Op::Page,Target::DynamicImage{review,approval})=>
                         profile.begin_reviewed_page_image(binding.clone(),seq,review,approval.as_broker_approval(),deadline),

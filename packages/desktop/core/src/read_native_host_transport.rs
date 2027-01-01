@@ -23,7 +23,7 @@ pub(crate) const HEADER:usize=19;
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 #[repr(u8)]
-pub(crate) enum Op {Inventory=1,Catalogue=2,Manga=3,Chapter=4,Page=5,Filters=7,Preferences=8,SetPreference=9,Cover=10}
+pub(crate) enum Op {Inventory=1,Catalogue=2,Manga=3,Chapter=4,Page=5,Filters=7,Preferences=8,SetPreference=9,Cover=10,ResolveImage=11}
 impl Op {
     fn kind(self)->u8 {if matches!(self,Self::Page|Self::Cover) {IMAGE}else{JSON}}
     fn limit(self)->usize {if matches!(self,Self::Page|Self::Cover) {IMAGE_MAX}else{JSON_MAX}}

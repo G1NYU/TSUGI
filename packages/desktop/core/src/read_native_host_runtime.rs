@@ -213,7 +213,7 @@ impl NativeContainedHost{
         // Inventory is a one-time native admission operation; actor never
         // changes selected source or launches arbitrary host operations.
         if op==Op::Inventory{return Err(INVALID)}
-        if matches!(op,Op::Catalogue|Op::Manga|Op::Chapter|Op::Page|Op::Cover)&&broker.is_none(){return Err(INVALID)}
+        if matches!(op,Op::Catalogue|Op::Manga|Op::Chapter|Op::Page|Op::Cover|Op::ResolveImage)&&broker.is_none(){return Err(INVALID)}
         if broker.as_ref().is_some_and(|plan|!plan.matches_binding(&self.actor_binding())){return Err(INVALID)}
         self.pipe.request_scoped(op,self.source,payload,stop,Duration::from_secs(15),broker)
     }

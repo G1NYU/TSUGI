@@ -153,6 +153,21 @@ impl NativeTransport{
         if result.is_err(){let _=self.close();}
         result
     }
+    // Dormant until the contained Scancore host is selected/admitted.
+    fn request_scancore_bound(&mut self,state:&NativeReaderState,binding:&crate::read_source_broker::ActorBinding,
+        op:Op,body:Value,target:Target,stop:&AtomicBool)->Result<Vec<u8>>{
+        check_stop(stop)?;
+        let result=(||{
+            let active=self.active.as_mut().filter(|a|a.host.actor_binding()==*binding).ok_or(CHANGED)?;
+            state.validate_active_permission(&active.artifact,&active.descriptor)?;
+            let plan=BrokerPlan::Manifest{profile:active.broker.clone(),binding:binding.clone(),target};
+            let bytes=serde_json::to_vec(&body).map_err(|_|INVALID)?;
+            active.host.request(op,bytes,stop,Some(plan))
+        })();
+        self.last_used=Instant::now();
+        if result.is_err(){let _=self.close();}
+        result
+    }
     fn metadata(&mut self,state:&NativeReaderState,source:&str,op:Op,body:Value,target:Target,stop:&AtomicBool)->Result<Value>{
         let bytes=self.request(state,source,op,body,target,stop)?;
         match serde_json::from_slice(&bytes){Ok(v)=>Ok(v),Err(_)=>{let _=self.close();Err(INVALID)}}
@@ -232,7 +247,7 @@ impl DownloadTransport for NativeTransport{
 pub struct DeliveredPage{pub chapter_id:i32,pub token:String,pub digest:[u8;32],pub index:usize}
 pub enum NativeReaderResponse{Data{value:Value,clear_image:bool},Cover(PageImage),Page{image:PageImage,delivery:DeliveredPage}}
 fn data(value:Value)->Result<NativeReaderResponse>{Ok(NativeReaderResponse::Data{value,clear_image:false})}
-struct OpenSession{id:i32,source:String,token:String,digest:[u8;32],manifest:Option<DownloadManifest>,page_count:usize}
+struct OpenSession{id:i32,source:String,token:String,digest:[u8;32],manifest:Option<DownloadManifest>,page_count:usize,binding:Option<crate::read_source_broker::ActorBinding>}
 pub struct NativeReaderActor{
     state:NativeReaderState,transport:NativeTransport,downloads:PathBuf,profile:PathBuf,tracker:Option<TrackerActor>,updates:NativeLibraryUpdate,
     session:Option<OpenSession>,worker:NativeDownloadWorker,download_pending:bool,download_blocked:bool,
@@ -378,7 +393,7 @@ impl NativeReaderActor{
             let (value,digest)=self.state.open_local_chapter_with_manifest(&self.downloads,id)?;
             let count=value["pageCount"].as_u64().and_then(|v|usize::try_from(v).ok()).filter(|v|*v>0).ok_or(INVALID)?;
             let token=text(&value,"session")?.to_owned();
-            self.session=Some(OpenSession{id,source:"0".into(),token,digest,manifest:None,page_count:count});
+            self.session=Some(OpenSession{id,source:"0".into(),token,digest,manifest:None,page_count:count,binding:None});
             return Ok(NativeReaderResponse::Data{value,clear_image:true})
         }
         let target=self.state.chapter_target(id)?;
@@ -391,7 +406,8 @@ impl NativeReaderActor{
         };
         let value=self.state.open_chapter(id,ChapterManifest{source:&target.source,manga_locator:&target.manga_locator,chapter_locator:&target.chapter_locator,pages:count,digest})?;
         let token=text(&value,"session")?.to_owned();
-        self.session=Some(OpenSession{id,source:target.source,token,digest,manifest,page_count:count});
+        let binding=manifest.as_ref().and_then(|_|self.transport.active.as_ref().map(|a|a.host.actor_binding()));
+        self.session=Some(OpenSession{id,source:target.source,token,digest,manifest,page_count:count,binding});
         Ok(NativeReaderResponse::Data{value,clear_image:true})
     }
     fn page(&mut self,id:i32,index:usize,interactive:bool,stop:&AtomicBool,confirm:&mut impl FnMut(&str,&str)->bool)->Result<NativeReaderResponse>{
@@ -420,6 +436,37 @@ impl NativeReaderActor{
         }else{self.state.offline_page(&self.downloads,id,index)?};
         let decoded=if remote{diagnose("page","native-image-decode",offline::validate_image(&bytes))?}else{offline::validate_image(&bytes)?};
         Ok(NativeReaderResponse::Page{image:PageImage{mime:decoded.mime,bytes},delivery:DeliveredPage{chapter_id:id,token,digest,index}})
+    }
+    /// Dormant native-only entrypoint, no bridge/production host selection.
+    #[allow(dead_code)]
+    pub(crate) fn scancore_session_page(&mut self,request:crate::read_scancore_parent::SessionPageRequest,admission:&crate::read_scancore_parent::ScancoreRuntimeAdmission,stop:&AtomicBool)->Result<NativeReaderResponse>{
+        let id=request.chapter_id()?;let index=request.index();
+        let s=self.session.as_ref().filter(|s|s.id==id&&s.token==request.token()&&index<s.page_count&&
+            request.source().is_ok_and(|n|n.to_string()==s.source)).ok_or(CHANGED)?;
+        let manifest=s.manifest.as_ref().ok_or(CHANGED)?;
+        self.state.verify_current_page(id,&s.token,s.digest,index)?;
+        let target=self.state.chapter_target(id)?;manifest.validate(&target)?;
+        if self.transport.digest(&target,&manifest.pages)?!=manifest.digest{return Err(CHANGED)}
+        let bound=NativeTransport::bound_chapter(&self.state,id,&target)?;
+        let binding=s.binding.as_ref().ok_or(CHANGED)?;
+        if !admission.matches(binding,request.language()){return Err(CHANGED)}
+        let active=self.transport.active.as_ref().filter(|a|a.host.actor_binding()==*binding).ok_or(CHANGED)?;
+        if let Err(error)=self.state.validate_active_permission(&active.artifact,&active.descriptor){
+            self.transport.close()?;return Err(error)
+        }
+        let broker=active.broker.clone();
+        let session=crate::read_scancore_parent::ScancorePageSession::from_native(binding.clone(),bound,&s.token,s.digest,&manifest.pages)?;
+        let state=&self.state;let transport=&mut self.transport;
+        let bytes=match session.fetch(&request,binding,admission,&broker,stop,
+            |id,token,digest,index|state.verify_current_page(id,token,digest,index),
+            |binding,op,body,target|transport.request_scancore_bound(state,binding,op,body,target,stop)){
+            Ok(bytes)=>bytes,Err(error)=>{transport.close()?;return Err(error)}
+        };
+        let decoded=match diagnose("page","native-image-decode",offline::validate_image(&bytes)){
+            Ok(decoded)=>decoded,Err(error)=>{transport.close()?;return Err(error)}
+        };
+        Ok(NativeReaderResponse::Page{image:PageImage{mime:decoded.mime,bytes},
+            delivery:DeliveredPage{chapter_id:id,token:s.token.clone(),digest:s.digest,index}})
     }
     fn cover(&mut self,id:i32)->Result<NativeReaderResponse>{
         if !self.state.is_local_manga(id)?{return Err("This source has no reviewed native cover request.")}

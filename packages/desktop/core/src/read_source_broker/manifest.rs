@@ -25,6 +25,7 @@ struct Manifest{schema:u8,package:String,version_code:i64,package_sha256:String,
 struct SourceSpec{
     id:String,#[serde(default)]family:Family,#[serde(default)]dynamic_media:bool,rate_ms:u64,manga_locator:Option<String>,chapter_locator:Option<String>,
     routes:Vec<RouteSpec>,media:Vec<MediaSpec>,
+    #[serde(default)] page_resolver:Vec<MediaSpec>,
     // Explicit reviewed in-memory search/popular capability; not an origin.
     #[serde(default)]local_catalogue:Vec<Mode>,
 }
@@ -198,13 +199,13 @@ pub(crate) fn load_reviewed_policy(bytes:&[u8],expected_digest:[u8;32],package:&
     for spec in m.sources{
         let source=spec.id.parse::<i64>().map_err(|_|Failure::Rejected)?;
         if source==0||source.to_string()!=spec.id||!source_ids.contains(&spec.id)||!seen.insert(spec.id.clone())||
-            !(250..=2000).contains(&spec.rate_ms)||spec.routes.len()>MAX_ROUTES||spec.media.len()>MAX_ROUTES{return Err(Failure::Rejected)}
+            !(250..=2000).contains(&spec.rate_ms)||spec.routes.len()>MAX_ROUTES||spec.media.len()>MAX_ROUTES||spec.page_resolver.len()>MAX_ROUTES{return Err(Failure::Rejected)}
         let mut metadata_origins=BTreeSet::new();let mut media_origins=BTreeSet::new();let mut capabilities=0;
         if spec.family==Family::ReviewedFixed{
             // Exact previously reviewed source-specific transport semantics.
             // No arbitrary route or new media permission can ride on this row.
             if !reviewed_package_artifact(package,version_code,&m.package_sha256,source_ids)||
-                spec.manga_locator.is_some()||spec.chapter_locator.is_some()||!spec.routes.is_empty()||!spec.media.is_empty()||!spec.local_catalogue.is_empty(){return Err(Failure::Rejected)}
+                spec.manga_locator.is_some()||spec.chapter_locator.is_some()||!spec.routes.is_empty()||!spec.media.is_empty()||!spec.page_resolver.is_empty()||!spec.local_catalogue.is_empty(){return Err(Failure::Rejected)}
             let (origin,rate,pages)=fixed_reviewed_info(source,package,version_code,package_sha256).ok_or(Failure::Rejected)?;
             if rate!=spec.rate_ms||spec.dynamic_media&&!pages{return Err(Failure::Rejected)}
             metadata_origins.insert(origin.to_owned());capabilities=POPULAR|SEARCH|DETAILS|(if pages{PAGES}else{0});
@@ -237,6 +238,15 @@ pub(crate) fn load_reviewed_policy(bytes:&[u8],expected_digest:[u8;32],package:&
             }
             for r in &spec.media{validate_media(r)?;if !media_routes.insert((r.origin.as_str(),r.path.as_str())){return Err(Failure::Rejected)}media_origins.insert(r.origin.clone());}
             if spec.dynamic_media&&(capabilities&PAGES==0||(manga==0&&!singleton_manga)||chapter==0){return Err(Failure::Rejected)}
+            // A resolver grants no new origin and requires static exact media policy.
+            if !spec.page_resolver.is_empty(){
+                if spec.dynamic_media||spec.media.is_empty()||capabilities&PAGES==0{return Err(Failure::Rejected)}
+                let mut unique=BTreeSet::new();
+                for r in &spec.page_resolver{
+                    validate_media(r)?;
+                    if !metadata_origins.contains(&r.origin)||!unique.insert((r.origin.as_str(),r.path.as_str())){return Err(Failure::Rejected)}
+                }
+            }
             if !spec.media.is_empty(){
                 if capabilities&PAGES==0||(manga==0&&!singleton_manga)||chapter==0{return Err(Failure::Rejected)}
                 capabilities|=IMAGE;
@@ -507,3 +517,6 @@ impl ManifestSourceBroker{
         self.broker.as_ref().ok_or(Failure::Rejected)?.begin_routes_mode(b,seq,ReaderOp::Image,None,deadline,vec![route],true)
     }
 }
+
+#[path="scancore_page.rs"]
+pub(crate) mod scancore_page;

@@ -22,6 +22,8 @@ pub(crate) mod read_native_host_transport;
 pub(crate) mod read_native_host_runtime;
 #[cfg(all(windows,feature="native-reader"))]
 pub mod read_native_actor;
+#[cfg(all(windows,feature="native-reader"))]
+pub(crate) mod read_scancore_parent;
 #[cfg(windows)]
 pub mod backup_store;
 #[cfg(windows)]

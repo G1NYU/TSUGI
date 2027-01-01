@@ -446,7 +446,7 @@ pub(crate) struct ActorBinding{
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 #[repr(u8)]
-pub(crate) enum ReaderOp { Catalogue=2,Details=3,Pages=4,Image=5,Filters=7,Preferences=8,SetPreference=9,Cover=10 }
+pub(crate) enum ReaderOp { Catalogue=2,Details=3,Pages=4,Image=5,Filters=7,Preferences=8,SetPreference=9,Cover=10,ResolveImage=11 }
 
 /// Reviewed native route definitions, scoped to a user-approved configuration
 /// base by index. The extension cannot supply this definition. "{id}" is a
