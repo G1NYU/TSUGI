@@ -1,0 +1,170 @@
+name: SCANCORE contained authored Windows renderer QA
+on:
+  push:
+    branches: [research/tsugi-scancore-authored-windows-qa]
+    paths: ['.github/workflows/tsugi-scancore-authored-windows-qa.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tsugi-scancore-authored-windows-qa
+  cancel-in-progress: false
+jobs:
+  authored:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      REVIEWED_SOURCE: 'a54a4542b5bbb9204a4647af12916a6ce277b045'
+      REVIEWED_TREE: '18725c35e4a575f467e6d7bab5872627f91b73c2'
+      FAILED_MARKER: '2bd147987b7aa04548e3dc071008b04661ef5ea3'
+      FAILED_TREE: '68554183432ce8f9204331b99dd01c4a28ed40d7'
+      QA_VS_YEAR: '18'
+      QA_VS_EDITION: 'Enterprise'
+      QA_MSVC_VERSION: '14.44.35207'
+      QA_SDK_VERSION: '10.0.26100.0'
+      QA_CL_SHA256: 'e87e78b3ef6580b75aebda843f8a22e874612d9f766344046551399f898eb226'
+      QA_LINK_SHA256: '49a5df25c3182a22684375b1d62a025016deffccea247894fe5ca2c85610c6a6'
+      QA_SDK_FILES_JSON: '[{"relative":"Include/um/Windows.h","sha256":"b337d661d03a4abefb7b86a2742ce1ad5d19b57cd8b858bd13e7bbcc1dbeeaaa"},{"relative":"Include/um/NetFw.h","sha256":"8e692ac57c36b31fc33b755325c8537f78126c018362180b9892fb611c598462"},{"relative":"Include/um/UserEnv.h","sha256":"21f531c4624ee24b58c198f56a7993d050797bd7f37c5d210b9957b5054a7519"},{"relative":"Lib/um/x64/Userenv.Lib","sha256":"2ae9d85e10d7536662b2657462ea6e4394c0143a187a75229e4e14599f6e4f2d"},{"relative":"Lib/um/x64/Advapi32.Lib","sha256":"ecafe89a632a35b183c2129d2d8612b31a4d43a9cda78c4b2e3bc6b130ae3c6f"},{"relative":"Lib/um/x64/Bcrypt.Lib","sha256":"9fe31df255d17b0339391ff80a71bf2c5d442cc301bd2fe6eeea00b626f10785"},{"relative":"Lib/um/x64/Ws2_32.Lib","sha256":"6919f635d58cbb78eca1a1d8cb27617ca674bdced820a54e40aa0fe9bccbff55"}]'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Require exact independently reviewed test-only source and marker
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or $env:GITHUB_REF -cne 'refs/heads/research/tsugi-scancore-authored-windows-qa' -or $env:GITHUB_RUN_ATTEMPT -cne '1' -or $env:REVIEWED_SOURCE -cnotmatch '^[a-f0-9]{40}$' -or $env:REVIEWED_TREE -cnotmatch '^[a-f0-9]{40}$'){throw 'Exact QA source required'}
+          if((git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA -or (git rev-parse HEAD^).Trim() -cne $env:REVIEWED_SOURCE -or (git rev-parse 'HEAD^1^{tree}').Trim() -cne $env:REVIEWED_TREE){throw 'Wrong exact source lineage'}
+          if(@((git rev-list --parents -n 1 HEAD).Trim().Split(' ')).Count -ne 2 -or @((git rev-list --parents -n 1 $env:REVIEWED_SOURCE).Trim().Split(' ')).Count -ne 2){throw 'Exact single-parent source and marker required'}
+          $marker=@(git diff --name-status --no-renames HEAD^1 HEAD)
+          if($LASTEXITCODE -ne 0 -or $marker.Count -ne 1 -or $marker[0] -cne ('A'+[char]9+'.github/workflows/tsugi-scancore-authored-windows-qa.yml')){throw 'Marker must add workflow only'}
+          if((git show -s --format=%s HEAD).Trim() -cne 'Run Scancore contained authored Windows renderer QA with source-derived modules [no release]'){throw 'Exact test-only marker required'}
+          if((git rev-parse 'HEAD^1^1').Trim() -cne $env:FAILED_MARKER -or (git rev-parse 'HEAD^1^1^{tree}').Trim() -cne $env:FAILED_TREE){throw 'Exact failed marker ancestry required'}
+          $expectedChanges=@(('D'+[char]9+'.github/workflows/tsugi-scancore-authored-windows-qa.yml'),('A'+[char]9+'tools/scancore-authored-qa/source-checkpoint.zip'),('A'+[char]9+'tools/scancore-authored-qa/compile-source-modules.py'),('A'+[char]9+'tools/scancore-authored-qa/build_stage.py'),('A'+[char]9+'tools/scancore-authored-qa/class-sha256.txt'),('A'+[char]9+'tools/scancore-authored-qa/dependency-sha256.txt'),('A'+[char]9+'tools/scancore-authored-qa/stage-source-built-windows.py'),('A'+[char]9+'tools/scancore-authored-qa/comparator/fixture-cert.der'),('M'+[char]9+'tools/scancore-authored-qa/testext.jar'),('M'+[char]9+'tools/scancore-authored-qa/comparator/TestSource.java'),('M'+[char]9+'tools/scancore-authored-qa/ContainedScancoreProbe.java'),('M'+[char]9+'tools/scancore-authored-qa/ordinary_controller.scancore-qa.hpp'),('M'+[char]9+'tools/scancore-authored-qa/scancore-contained-proxy.cpp'),('M'+[char]9+'tools/scancore-authored-qa/windows-parent.ps1'),('M'+[char]9+'tools/scancore-authored-qa/comparator/windows_host_adapter.py'))
+          $actualChanges=@(git diff --name-status --no-renames $env:FAILED_MARKER $env:REVIEWED_SOURCE)
+          if($LASTEXITCODE -ne 0 -or $actualChanges.Count -ne 15 -or @(Compare-Object @($expectedChanges|Sort-Object) @($actualChanges|Sort-Object) -CaseSensitive).Count){throw 'Unexpected corrected fixture-only source scope'}
+          if(@(git status --porcelain).Count){throw 'Dirty source checkout'}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12.10'
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21.0.11+10.0.LTS'
+      - name: Reproduce exact source-derived runtime, authored fixture and containment stage
+        run: |
+          $ErrorActionPreference='Stop'
+          $qa=Join-Path $env:GITHUB_WORKSPACE 'tools/scancore-authored-qa'
+          $archive=Join-Path $env:RUNNER_TEMP 'scancore-runtime21.zip'
+          $compiler=Join-Path $env:RUNNER_TEMP 'scancore-kotlin-2.4.21.zip'
+          $compiled=Join-Path $env:RUNNER_TEMP 'scancore-source-compiled.zip'
+          $compileRoot=Join-Path $env:RUNNER_TEMP 'scancore-source-compile'
+          $derived=Join-Path $env:RUNNER_TEMP 'scancore-derived'
+          $stage=Join-Path $env:RUNNER_TEMP 'scancore-prepared'
+          $probeRoot=Join-Path $env:RUNNER_TEMP 'scancore-source-probe'
+          $java=Join-Path $env:JAVA_HOME 'bin/java.exe'
+          Invoke-WebRequest -Uri 'https://github.com/medium-gh/scancore/releases/download/extensions-runtime-21/SCANCORE-extensions-runtime-21-windows-x64.zip' -OutFile $archive
+          if((Get-Item -LiteralPath $archive).Length -ne 119765557 -or (Get-FileHash -LiteralPath $archive).Hash.ToLowerInvariant() -cne '674bd17fe9ec0b47826bb7a947b47d17e344bf382998770dd18a19160afed45f'){throw 'Exact publisher runtime mismatch'}
+          Invoke-WebRequest -Uri 'https://github.com/JetBrains/kotlin/releases/download/v2.4.21/kotlin-compiler-2.4.21.zip' -OutFile $compiler
+          if((Get-Item -LiteralPath $compiler).Length -ne 89733618 -or (Get-FileHash -LiteralPath $compiler).Hash.ToLowerInvariant() -cne '7cc140e76daf416a0424a5557f99afd7ca89ebd463ea1101261e3e01c33e75cd'){throw 'Exact published Kotlin compiler mismatch'}
+          foreach($pin in @(
+            @{path='source-checkpoint.zip';sha='65e448b61582ec5603ca9d3c830299ac2780d41b46cb37671b770f665a242529'},
+            @{path='testext.jar';sha='f028755cf2978da0ed92565e23412e235bc06cccbd0e721717c3e49d7bafcb2c'},
+            @{path='comparator/TestSource.java';sha='9a14ba59c435fce3af2dddae271de80e826c4419f296c143634bf0422eb2d3b5'},
+            @{path='comparator/fixture-cert.der';sha='8717deba63bc51da2a8a5017d8417723ec300815c3a2a17fe52b3e6899b31814'}
+          )){
+            if((Get-FileHash -LiteralPath (Join-Path $qa $pin.path)).Hash.ToLowerInvariant() -cne $pin.sha){throw 'Exact source/authored fixture bytes mismatch'}
+          }
+          python (Join-Path $qa 'compile-source-modules.py') $archive $compiler (Join-Path $qa 'source-checkpoint.zip') $java $compileRoot $compiled
+          if($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $compiled).Hash.ToLowerInvariant() -cne '6ea87cd8462ee75472964aab24a96befda76d5fca21c0c5205a168c3f9127d42'){throw 'Exact source compile failed'}
+          python (Join-Path $qa 'build_stage.py') $archive $compiled (Join-Path $qa 'source-checkpoint.zip') $derived
+          if($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath "$derived/runtime-manifest.json").Hash.ToLowerInvariant() -cne '8dee952623f2d722cd248f97e8919a603d0761cdfc907b1bb0312649f76c8037'){throw 'Exact complete source-derived runtime failed'}
+          if(Test-Path -LiteralPath $probeRoot){throw 'Fresh authored probe root required'}
+          New-Item -ItemType Directory -Path $probeRoot|Out-Null
+          & $java -m jdk.compiler/com.sun.tools.javac.Main -proc:none -source 21 -target 21 -d $probeRoot (Join-Path $qa 'ContainedScancoreProbe.java')
+          $probe=Join-Path $probeRoot 'ContainedScancoreProbe.class'
+          if($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $probe).Hash.ToLowerInvariant() -cne 'caa24638ae9611855a1fa63a753cfb74ff71f2cc5604919b7dc1e31bd4fcdd48'){throw 'Exact authored probe compilation failed'}
+          python (Join-Path $qa 'stage-source-built-windows.py') $derived (Join-Path $qa 'testext.jar') $probe $stage
+          if($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath "$stage/contained-manifest.tsv").Hash.ToLowerInvariant() -cne '5b82a0540e2b8014cf744e60f6bc46439b2b4d864f171d983c81b49d292839cf'){throw 'Exact no-overlay native stage failed'}
+      - name: Install exact fixture-only Playwright and pinned Chromium before native or renderer build
+        run: |
+          $ErrorActionPreference='Stop'
+          $tarballs=Join-Path $env:RUNNER_TEMP 'scancore-playwright-tarballs'
+          $fixture=Join-Path $env:RUNNER_TEMP 'scancore-playwright-1.58.2'
+          $env:PLAYWRIGHT_BROWSERS_PATH=Join-Path $env:RUNNER_TEMP 'scancore-browser'
+          if((Test-Path -LiteralPath $tarballs) -or (Test-Path -LiteralPath $fixture) -or (Test-Path -LiteralPath $env:PLAYWRIGHT_BROWSERS_PATH)){throw 'Fresh fixture browser roots required'}
+          New-Item -ItemType Directory -Path $tarballs|Out-Null
+          Invoke-WebRequest -Uri 'https://registry.npmjs.org/playwright/-/playwright-1.58.2.tgz' -OutFile (Join-Path $tarballs 'playwright-1.58.2.tgz')
+          Invoke-WebRequest -Uri 'https://registry.npmjs.org/playwright-core/-/playwright-core-1.58.2.tgz' -OutFile (Join-Path $tarballs 'playwright-core-1.58.2.tgz')
+          python ./tools/scancore-authored-qa/install-pinned-playwright.py $tarballs $fixture
+          if($LASTEXITCODE -ne 0){throw 'Exact SHA512 fixture Playwright install failed'}
+          $cli=Join-Path $fixture 'node_modules/playwright/cli.js'
+          $version=(& node $cli --version).Trim()
+          if($LASTEXITCODE -ne 0 -or $version -cne 'Version 1.58.2'){throw 'Wrong exact fixture Playwright CLI'}
+          & node $cli install chromium --no-shell
+          if($LASTEXITCODE -ne 0){throw 'Exact fixture browser install failed'}
+          $package=Join-Path $fixture 'node_modules/playwright'
+          $chrome=(& node -e "console.log(require(process.argv[1]).chromium.executablePath())" $package).Trim()
+          $expected=Join-Path $env:PLAYWRIGHT_BROWSERS_PATH 'chromium-1208/chrome-win64/chrome.exe'
+          if($LASTEXITCODE -ne 0 -or [IO.Path]::GetFullPath($chrome) -ine [IO.Path]::GetFullPath($expected) -or !(Test-Path -LiteralPath $chrome -PathType Leaf)){throw 'Exact pinned Chromium executable unavailable'}
+          "QA_CHROME=$chrome"|Out-File -LiteralPath $env:GITHUB_ENV -Append
+          "QA_PLAYWRIGHT=$fixture"|Out-File -LiteralPath $env:GITHUB_ENV -Append
+      - name: Build exact reviewed native test-only proxy
+        run: |
+          $ErrorActionPreference='Stop'
+          $vc=Join-Path $env:ProgramFiles "Microsoft Visual Studio/$env:QA_VS_YEAR/$env:QA_VS_EDITION/VC/Tools/MSVC/$env:QA_MSVC_VERSION"
+          $sdk=Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10'
+          $env:VCToolsInstallDir=$vc;$env:VCToolsVersion=$env:QA_MSVC_VERSION
+          $env:WindowsSdkDir=$sdk;$env:WindowsSDKVersion=$env:QA_SDK_VERSION
+          $env:PATH=(Join-Path $vc 'bin/Hostx64/x64')+';'+(Join-Path $env:SystemRoot 'System32')+';'+$env:SystemRoot
+          $env:INCLUDE=@((Join-Path $vc 'include'),(Join-Path $sdk "Include/$env:QA_SDK_VERSION/ucrt"),(Join-Path $sdk "Include/$env:QA_SDK_VERSION/shared"),(Join-Path $sdk "Include/$env:QA_SDK_VERSION/um"),(Join-Path $sdk "Include/$env:QA_SDK_VERSION/winrt"),(Join-Path $sdk "Include/$env:QA_SDK_VERSION/cppwinrt")) -join ';'
+          $env:LIB=@((Join-Path $vc 'lib/x64'),(Join-Path $sdk "Lib/$env:QA_SDK_VERSION/ucrt/x64"),(Join-Path $sdk "Lib/$env:QA_SDK_VERSION/um/x64")) -join ';'
+          $env:LIBPATH=$env:LIB
+          $out=Join-Path $env:RUNNER_TEMP 'scancore-native'
+          & ./tools/scancore-authored-qa/compile-contained-proxy.ps1 -SourceDirectory (Join-Path $env:GITHUB_WORKSPACE 'tools/scancore-authored-qa') -OutputDirectory $out -ExpectedClSha256 $env:QA_CL_SHA256 -ExpectedLinkSha256 $env:QA_LINK_SHA256 -ExpectedToolset $env:QA_MSVC_VERSION -ExpectedSdkVersion $env:QA_SDK_VERSION -ExpectedSdkFilesJson $env:QA_SDK_FILES_JSON
+      - name: Build exact reviewed renderer
+        run: |
+          $ErrorActionPreference='Stop'
+          pnpm install --frozen-lockfile
+          if($LASTEXITCODE -ne 0){throw 'Exact locked renderer install failed'}
+          pnpm -F @aiostreams/core build
+          if($LASTEXITCODE -ne 0){throw 'Core renderer build failed'}
+          pnpm -F @aiostreams/web build:standalone
+          if($LASTEXITCODE -ne 0){throw 'Standalone renderer build failed'}
+      - name: Stage exact compiled renderer and ordinary fixture tools
+        run: |
+          $ErrorActionPreference='Stop'
+          $qa=Join-Path $env:GITHUB_WORKSPACE 'tools/scancore-authored-qa'
+          $stage=Join-Path $env:RUNNER_TEMP 'scancore-prepared'
+          $manifest=(python (Join-Path $qa 'prepare-windows.py') $stage (Get-Command node.exe).Source (Get-Command python.exe).Source $env:QA_CHROME (Join-Path $env:GITHUB_WORKSPACE 'packages/web') $env:QA_PLAYWRIGHT).Trim()
+          if($LASTEXITCODE -ne 0 -or $manifest -cnotmatch '^[a-f0-9]{64}$'){throw 'Exact copied renderer/tools manifest failed'}
+          "QA_INPUT_MANIFEST=$manifest"|Out-File -LiteralPath $env:GITHUB_ENV -Append
+      - name: Actual disposable non-elevated native host and authored renderer
+        run: |
+          $ErrorActionPreference='Stop'
+          $native=Join-Path $env:RUNNER_TEMP 'scancore-native'
+          $r=Get-Content -LiteralPath "$native/proxy-build-receipt.json" -Raw|ConvertFrom-Json
+          $out=Join-Path $env:RUNNER_TEMP 'scancore-evidence'
+          & ./tools/scancore-authored-qa/windows-parent.ps1 -Prepared (Join-Path $env:RUNNER_TEMP 'scancore-prepared') -PreparedManifestSha256 $env:QA_INPUT_MANIFEST -Output $out -CompiledProxy (Join-Path $native 'scancore-contained.exe') -CompiledProxySha256 $r.proxySha256
+          if(!(Test-Path -LiteralPath "$out/terminal.json" -PathType Leaf)){throw 'Missing cleanup/acceptance terminal receipt'}
+          Copy-Item -LiteralPath "$native/proxy-build-receipt.json" -Destination $out
+          # Accepted source/containment manifests only, never generated host JARs.
+          $runtimeManifest=Join-Path $env:RUNNER_TEMP 'scancore-derived/runtime-manifest.json'
+          $containedManifest=Join-Path $env:RUNNER_TEMP 'scancore-prepared/contained-manifest.tsv'
+          if((Get-FileHash -LiteralPath $runtimeManifest).Hash.ToLowerInvariant() -cne '8dee952623f2d722cd248f97e8919a603d0761cdfc907b1bb0312649f76c8037' -or (Get-FileHash -LiteralPath $containedManifest).Hash.ToLowerInvariant() -cne '5b82a0540e2b8014cf744e60f6bc46439b2b4d864f171d983c81b49d292839cf'){throw 'Exact accepted source/containment manifests'}
+          Copy-Item -LiteralPath $runtimeManifest -Destination $out
+          Copy-Item -LiteralPath $containedManifest -Destination $out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          name: scancore-contained-authored-windows-proof
+          path: ${{ runner.temp }}/scancore-evidence
+          retention-days: 1
+          if-no-files-found: error
