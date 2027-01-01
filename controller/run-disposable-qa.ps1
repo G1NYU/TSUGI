@@ -41,6 +41,65 @@ function Assert-Firewall {
     $profiles=@(Get-NetFirewallProfile -PolicyStore ActiveStore)
     if ($profiles.Count -ne 3 -or @($profiles | Where-Object {$_.Enabled -ne 'True'}).Count -ne 0) { throw 'All active firewall profiles must be enabled' }
 }
+# Microsoft NetFirewallRule RemoteAddress supports numeric literal, range,
+# CIDR and IPv4 dotted mask. Compare the exact set, not provider formatting.
+function Convert-NumericFirewallAddress([string]$Text) {
+    if ($Text -cmatch '^(?:0|[1-9][0-9]{0,2})(?:\.(?:0|[1-9][0-9]{0,2})){3}$') {$bits=32}
+    elseif ($Text.Contains(':') -and $Text -cmatch '^[0-9a-fA-F:]+$') {$bits=128}
+    else {throw 'RemoteAddress contains a nonnumeric address'}
+    $ip=$null
+    if (![Net.IPAddress]::TryParse($Text,[ref]$ip)) {throw 'RemoteAddress contains an invalid literal'}
+    $bytes=$ip.GetAddressBytes()
+    if ($bytes.Length*8 -ne $bits) {throw 'RemoteAddress family mismatch'}
+    $number=[bigint]0
+    foreach($octet in $bytes) {$number=($number*256)+[int]$octet}
+    [pscustomobject]@{Bits=$bits;Number=$number}
+}
+function Get-NumericAddressUnion($Values) {
+    $entries=@($Values)
+    if ($entries.Count -lt 1 -or $entries.Count -gt 512) {throw "RemoteAddress entry count invalid: $($entries.Count)"}
+    $intervals=[Collections.Generic.List[object]]::new()
+    for($i=0;$i -lt $entries.Count;$i++) {
+        try {
+            $text=$entries[$i]
+            if ($text -isnot [string] -or $text.Length -lt 1 -or $text.Length -gt 128) {throw 'invalid entry'}
+            $slash=$text.Split('/');$dash=$text.Split('-')
+            if ($slash.Count -eq 2 -and $dash.Count -eq 1) {
+                $left=Convert-NumericFirewallAddress $slash[0]
+                if ($slash[1] -cmatch '^(?:0|[1-9][0-9]{0,2})$') {$prefix=[int]$slash[1]}
+                elseif ($left.Bits -eq 32) {
+                    $mask=Convert-NumericFirewallAddress $slash[1]
+                    if ($mask.Bits -ne 32) {throw 'invalid IPv4 mask'}
+                    $prefix=0;$seenZero=$false
+                    for($bit=31;$bit -ge 0;$bit--) {
+                        $one=($mask.Number -band ([bigint]1 -shl $bit)) -ne 0
+                        if ($one) {if ($seenZero) {throw 'noncontiguous IPv4 mask'};$prefix++} else {$seenZero=$true}
+                    }
+                } else {throw 'invalid prefix'}
+                if ($prefix -gt $left.Bits) {throw 'prefix exceeds family'}
+                $block=[bigint]::Pow([bigint]2,($left.Bits-$prefix))
+                $first=[bigint]::Divide($left.Number,$block)*$block
+                $last=$first+$block-[bigint]1
+            } elseif ($dash.Count -eq 2 -and $slash.Count -eq 1) {
+                $left=Convert-NumericFirewallAddress $dash[0];$right=Convert-NumericFirewallAddress $dash[1]
+                if ($left.Bits -ne $right.Bits -or $left.Number -gt $right.Number) {throw 'invalid range'}
+                $first=$left.Number;$last=$right.Number
+            } elseif ($slash.Count -eq 1 -and $dash.Count -eq 1) {
+                $left=Convert-NumericFirewallAddress $text;$first=$left.Number;$last=$left.Number
+            } else {throw 'invalid separators'}
+            $intervals.Add([pscustomobject]@{Bits=$left.Bits;First=$first;Last=$last})
+        } catch {throw "RemoteAddress numeric entry refused: index=$i count=$($entries.Count)"}
+    }
+    $merged=[Collections.Generic.List[object]]::new()
+    foreach($row in ($intervals | Sort-Object Bits,First,Last)) {
+        if ($merged.Count -eq 0) {$merged.Add($row);continue}
+        $previous=$merged[$merged.Count-1]
+        if ($previous.Bits -eq $row.Bits -and $row.First -le ($previous.Last+[bigint]1)) {
+            if ($row.Last -gt $previous.Last) {$previous.Last=$row.Last}
+        } else {$merged.Add($row)}
+    }
+    foreach($row in $merged) {"$($row.Bits):$($row.First.ToString([Globalization.CultureInfo]::InvariantCulture))-$($row.Last.ToString([Globalization.CultureInfo]::InvariantCulture))"}
+}
 function Assert-Rule($Record) {
     $rule=@(Get-NetFirewallRule -PolicyStore ActiveStore -Name $Record.Name -ErrorAction Stop)
     if ($rule.Count -ne 1) {throw "Expected exactly one active firewall rule"}
@@ -79,8 +138,11 @@ function Assert-Rule($Record) {
     Assert-Unrestricted 'Service' $service.Service
     Assert-Unrestricted 'InterfaceAlias' $iface.InterfaceAlias
     Assert-Unrestricted 'InterfaceType' $ifaceType.InterfaceType
-    # The exact representation must match; normalization not understood by this harness fails closed.
-    if (@(Compare-Object @($ranges | Sort-Object) @($addr.RemoteAddress | Sort-Object)).Count -ne 0) { throw 'Unexpected firewall address normalization or scope' }
+    $expected=@(Get-NumericAddressUnion $ranges)
+    $actual=@(Get-NumericAddressUnion $addr.RemoteAddress)
+    if ($expected.Count -ne $actual.Count -or ($expected -join ';') -cne ($actual -join ';')) {
+        throw "Active firewall RemoteAddress union mismatch (entries=$(@($addr.RemoteAddress).Count), expected=$($expected -join ';'), actual=$($actual -join ';'))"
+    }
 }
 function Assert-AllRules {
     Assert-Firewall
