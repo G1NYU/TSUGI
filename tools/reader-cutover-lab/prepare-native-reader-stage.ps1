@@ -9,7 +9,9 @@ param(
 $ErrorActionPreference='Stop'
 if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or (git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) {throw 'Exact package source required'}
 $runtimePin='fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345'
-$familyCandidate=$env:GITHUB_REF -ceq 'refs/heads/research/tsugi-1.1.14-test'
+$extendedCandidate=$false
+if ($env:GITHUB_REF -cin @('refs/heads/research/tsugi-1.1.14-reader-extended-qa','refs/heads/research/tsugi-1.1.14-test')) {$extendedCandidate=& (Join-Path $PSScriptRoot '../../packages/desktop/scripts/assert-reader-extended-qa.ps1')}
+$familyCandidate=$env:GITHUB_REF -ceq 'refs/heads/research/tsugi-1.1.14-test' -or $extendedCandidate
 $policyPin=if ($familyCandidate) {'6a2476af4a0446895fa8ed87d9c7f2ddba7eedbb9f7d6e9a6ee8234b70e62472'} else {'912af59f705abe4f272599969e1ce99ab8e5eef2d536072c3a0bb9d445f0b2d3'}
 $licensePin='f7458afc67bf2af4d391674edee4dc277a30a1d7afd3a2653f4beb1e728127b8'
 $Runtime=(Resolve-Path -LiteralPath $Runtime).Path

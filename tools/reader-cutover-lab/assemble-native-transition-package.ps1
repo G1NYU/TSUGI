@@ -15,7 +15,9 @@ param(
 )
 $ErrorActionPreference='Stop'
 $sameRun13=$env:GITHUB_REF -ceq 'refs/heads/research/tsugi-1.1.13-test'
-$sameRun14=$env:GITHUB_REF -ceq 'refs/heads/research/tsugi-1.1.14-test'
+$extendedCandidate=$false
+if ($env:GITHUB_REF -cin @('refs/heads/research/tsugi-1.1.14-reader-extended-qa','refs/heads/research/tsugi-1.1.14-test')) {$extendedCandidate=& (Join-Path $PSScriptRoot '../../packages/desktop/scripts/assert-reader-extended-qa.ps1')}
+$sameRun14=$env:GITHUB_REF -ceq 'refs/heads/research/tsugi-1.1.14-test' -or $extendedCandidate
 $sameRun=$sameRun13 -or $sameRun14
 $expectedVersion=if ($sameRun14) {'1.1.14'} elseif ($sameRun13) {'1.1.13'} else {'1.1.12'}
 if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or (-not $sameRun -and $env:GITHUB_REF -cne 'refs/heads/research/tsugi-1.1.12-test') -or ($sameRun -and $NativeReaderRecoveryManifest) -or (git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) {throw 'Exact next-candidate source/ref required'}

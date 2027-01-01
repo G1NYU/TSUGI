@@ -38,7 +38,9 @@ foreach ($path in @('data','.tsugi-installed','.tsugi-kai-installed','.tsugi-ver
 }
 foreach ($path in @('.portable','LICENSE','current/Tsugi.exe','current/libmpv-2.dll','current/vulkan/vulkan-1.dll','current/web/index.html','current/read-launcher/TsugiReadLauncher.class','current/read-launcher/fetch-read-tools.ps1','current/music-tools/yt-dlp.exe','current/music-tools/deno.exe','current/vault-tools/aria2-next.exe','current/media-tools/ffmpeg.exe','current/media-tools/ffprobe.exe','current/reader-redo/tsugi-redo-gate.jar','current/reader-redo-source/PACKAGE-MANIFEST.json')) { Require-File (Join-Path $root $path) }
 if ($NativeReaderTransition) {
-    $normalCandidate=($Version -ceq '1.1.13' -and $env:GITHUB_REF -ceq 'refs/heads/research/tsugi-1.1.13-test') -or ($Version -ceq '1.1.14' -and $env:GITHUB_REF -ceq 'refs/heads/research/tsugi-1.1.14-test')
+    $extendedCandidate=$false
+    if ($env:GITHUB_REF -cin @('refs/heads/research/tsugi-1.1.14-reader-extended-qa','refs/heads/research/tsugi-1.1.14-test')) {$extendedCandidate=& (Join-Path $PSScriptRoot 'assert-reader-extended-qa.ps1')}
+    $normalCandidate=($Version -ceq '1.1.13' -and $env:GITHUB_REF -ceq 'refs/heads/research/tsugi-1.1.13-test') -or ($Version -ceq '1.1.14' -and ($env:GITHUB_REF -ceq 'refs/heads/research/tsugi-1.1.14-test' -or $extendedCandidate))
     if ($Version -cne '1.1.12' -and (-not $normalCandidate -or $NativeReaderRecoveryManifest -or $MachineFixtureLab -or -not $MachineUpdater)) {throw 'Native Reader cutover requires an exact reviewed candidate version and branch'}
     foreach ($path in @('current/reader-runtime/manifest.json','current/reader-policies/catalog.json','current/reader-licenses/manifest.json')) {Require-File (Join-Path $root $path)}
     $runtimePin='fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345'
