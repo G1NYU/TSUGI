@@ -17,6 +17,18 @@ $m=Get-Content -LiteralPath $mf -Raw|ConvertFrom-Json
 $entropy=[Guid]::NewGuid().ToString('N');$name='tsugired'+$entropy.Substring(0,10)
 $root=Join-Path $env:SystemDrive "TSUGI-REDO-QA-$entropy"
 $worker=$null;$user=$null;$owned=$false;$rules=@();$success=$false;$terminal=$null
+# For Protocol=Any the CIM provider can omit TCP/UDP ports and ICMP types,
+# which are protocol-specific conditions. Accept only the explicit wildcard
+# or a genuinely empty value for those three inapplicable fields. Other
+# filter scopes remain strict and unknown representations fail closed.
+function Test-UnrestrictedTransportField($Value) {
+  $values=@($Value)
+  return ($values.Count -eq 0 -or ($values.Count -eq 1 -and ($null -eq $values[0] -or ($values[0] -is [string] -and ($values[0] -ceq '' -or $values[0] -ieq 'Any')))))
+}
+function Assert-AnyFirewallField([string]$Field,$Value) {
+  $values=@($Value)
+  if($values.Count -ne 1 -or $values[0] -isnot [string] -or $values[0] -ine 'Any'){throw "Active firewall scope mismatch: $Field (expected single Any, count=$($values.Count))"}
+}
 function Assert-ActiveFirewall {
   if($rules.Count -ne 2){throw "Exact two active program blocks required"}
   $profiles=@(Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction Stop)
@@ -32,11 +44,21 @@ function Assert-ActiveFirewall {
     $service=@(Get-NetFirewallServiceFilter -AssociatedNetFirewallRule $rule)
     $interface=@(Get-NetFirewallInterfaceFilter -AssociatedNetFirewallRule $rule)
     $ifaceType=@(Get-NetFirewallInterfaceTypeFilter -AssociatedNetFirewallRule $rule)
-    if($app.Count -ne 1 -or $app[0].Program -ine $entry.path -or $app[0].Package -ne 'Any' -or
-       $addr.Count -ne 1 -or @($addr[0].LocalAddress).Count -ne 1 -or $addr[0].LocalAddress -ne 'Any' -or @($addr[0].RemoteAddress).Count -ne 1 -or $addr[0].RemoteAddress -ne 'Any' -or
-       $port.Count -ne 1 -or $port[0].Protocol -ne 'Any' -or $port[0].LocalPort -ne 'Any' -or $port[0].RemotePort -ne 'Any' -or $port[0].IcmpType -ne 'Any' -or
-       $service.Count -ne 1 -or $service[0].Service -ne 'Any' -or $interface.Count -ne 1 -or @($interface[0].InterfaceAlias).Count -ne 1 -or $interface[0].InterfaceAlias -ne 'Any' -or
-       $ifaceType.Count -ne 1 -or @($ifaceType[0].InterfaceType).Count -ne 1 -or $ifaceType[0].InterfaceType -ne 'Any'){throw 'Active firewall program/address/port/service/interface scope narrowed'}
+    foreach($filter in @(@{name='Application';count=$app.Count},@{name='Address';count=$addr.Count},@{name='Port';count=$port.Count},@{name='Service';count=$service.Count},@{name='Interface';count=$interface.Count},@{name='InterfaceType';count=$ifaceType.Count})){
+      if($filter.count -ne 1){throw "Active firewall filter count mismatch: $($filter.name)=$($filter.count)"}
+    }
+    if($app[0].Program -ine $entry.path){throw 'Active firewall scope mismatch: Application.Program'}
+    Assert-AnyFirewallField 'Application.Package' $app[0].Package
+    Assert-AnyFirewallField 'Address.LocalAddress' $addr[0].LocalAddress
+    Assert-AnyFirewallField 'Address.RemoteAddress' $addr[0].RemoteAddress
+    Assert-AnyFirewallField 'Port.Protocol' $port[0].Protocol
+    foreach($field in @(@{name='Port.LocalPort';value=$port[0].LocalPort},@{name='Port.RemotePort';value=$port[0].RemotePort},@{name='Port.IcmpType';value=$port[0].IcmpType})){
+      if(!(Test-UnrestrictedTransportField $field.value)){throw "Active firewall scope mismatch: $($field.name)"}
+      if(@($field.value).Count -ne 1 -or $field.value -ine 'Any'){Write-Host "Active firewall $($field.name): absent under exact Protocol=Any (documented inapplicable condition)"}
+    }
+    Assert-AnyFirewallField 'Service.Service' $service[0].Service
+    Assert-AnyFirewallField 'Interface.InterfaceAlias' $interface[0].InterfaceAlias
+    Assert-AnyFirewallField 'InterfaceType.InterfaceType' $ifaceType[0].InterfaceType
   }
 }
 function Assert-OwnedTreePlain([string]$OwnedRoot) {
@@ -111,7 +133,7 @@ try {
   # Both copied runtime executable and native test executable blocked before
   # any probe or test starts. Firewall remains on if cleanup uncertain.
   foreach($path in @($java,$exe)){
-    $rule=New-NetFirewallRule -DisplayName ('TSUGI detached QA block '+[Guid]::NewGuid().ToString('N')) -PolicyStore PersistentStore -Direction Outbound -Program $path -Action Block -Profile Any -Enabled True
+    $rule=New-NetFirewallRule -DisplayName ('TSUGI detached QA block '+[Guid]::NewGuid().ToString('N')) -PolicyStore PersistentStore -Direction Outbound -Program $path -Action Block -Profile Any -Enabled True -Protocol Any -LocalAddress Any -RemoteAddress Any -InterfaceType Any
     $rules+=@(@{name=$rule.Name;path=$path})
     if($rule.Enabled -ne 'True' -or $rule.Action -ne 'Block' -or $rule.Direction -ne 'Outbound' -or (Get-NetFirewallApplicationFilter -AssociatedNetFirewallRule $rule).Program -ine $path){throw 'Exact no-egress firewall could not be verified'}
   }
