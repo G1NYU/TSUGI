@@ -1,5 +1,5 @@
 """Stage exact ordinary fixture tools and renderer input; never touch a user PC."""
-import argparse, hashlib, os, shutil, stat, sys
+import argparse, hashlib, os, runpy, shutil, stat, sys
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 def need(v,m):
@@ -23,6 +23,7 @@ def main(a):
     tc=Path(os.environ['RUNNER_TOOL_CACHE']).resolve();tmp=Path(os.environ['RUNNER_TEMP']).resolve()
     node=a.node.resolve();python=a.python.resolve();chrome=a.chrome.resolve();web=a.web.resolve()
     need(within(node,tc) and node.name.lower()=='node.exe' and within(python,tc) and python.name.lower()=='python.exe' and within(chrome,tmp) and chrome.name.lower()=='chrome.exe','exact hosted tool roots')
+    need(chrome==tmp/'scancore-browser'/'chromium-1208'/'chrome-win64'/'chrome.exe','exact pinned Playwright Chromium path')
     copyfile(node,stage/'tools/node/node.exe')
     py=python.parent
     for p in sorted(py.iterdir(),key=lambda x:x.name.casefold()):
@@ -34,14 +35,17 @@ def main(a):
     tree(web/'dist-standalone',stage/'web/dist-standalone')
     copyfile(web/'package.json',stage/'web/package.json')
     copyfile(web/'tests/reader-browser-smoke.mjs',stage/'web/tests/reader-browser-smoke.mjs')
-    # Resolve the package link only for these exact installed packages. The
-    # copied physical package trees, not a symlinked pnpm store, are staged.
-    playwright=(web/'node_modules'/'playwright').resolve()
+    # Fixture-only pinned packages are outside the app workspace. Re-verify
+    # every file against the original SHA512-pinned tarballs after browser
+    # install. Stage only the exact physical package trees, not npm metadata,
+    # package tarballs, lifecycle scripts run results or package cache.
+    playwright=a.playwright
+    plain(playwright,True)
+    need(playwright.resolve()==tmp/'scancore-playwright-1.58.2','exact hosted fixture package root')
+    verify=runpy.run_path(str(ROOT/'install-pinned-playwright.py'))['verify_install']
+    modules=verify(playwright.resolve())
     for name in ('playwright','playwright-core'):
-        p=(web/'node_modules'/name).resolve()
-        if name=='playwright-core' and not p.is_dir():p=(playwright.parent/name).resolve()
-        need(within(p,Path(os.environ['GITHUB_WORKSPACE']).resolve()),'exact renderer package root')
-        tree(p,stage/'web/node_modules'/name)
+        tree(modules/name,stage/'web/node_modules'/name)
     for name in ('windows_host_adapter.py','renderer-proof-windows.mjs','TestSource.java','cover.png','original-slot-0.png','original-slot-1.png','original-slot-2.png'):
         copyfile(ROOT/'comparator'/name,stage/'fixture'/name)
     copyfile(ROOT/'worker.ps1',stage/'fixture/worker.ps1')
@@ -58,5 +62,5 @@ def main(a):
     print(hashlib.sha256(out).hexdigest())
 if __name__=='__main__':
     p=argparse.ArgumentParser()
-    for n in ('stage','node','python','chrome','web'):p.add_argument(n,type=Path)
+    for n in ('stage','node','python','chrome','web','playwright'):p.add_argument(n,type=Path)
     main(p.parse_args())
