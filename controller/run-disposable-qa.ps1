@@ -257,7 +257,14 @@ function Get-ControllerErrorClass([string]$Text) {
       'usage','worker SHA','probe SHA','decoy event','LOCALAPPDATA','parent sentinel preflight','worker identity mismatch',
       'create unique AppContainer (never reuse)','string SID','SID length','profile folder','profile path length','profile path not absolute',
       'unexpected profile root','profile root is not a plain directory','fresh owned scratch executable exists','not a plain staged file',
-      'staged file identity','unexpected staged hardlink','staged binary identity','request collision','firewall gate timeout','firewall grant mismatch'
+      'staged file identity','unexpected staged hardlink','staged binary identity','request collision','firewall gate timeout','firewall grant mismatch',
+      'prestage worker digest read','prestage profile root metadata','prestage profile ancestor metadata','prestage staged file metadata',
+      'prestage staged file open','prestage staged file read','prestage request path check','prestage request temporary create',
+      'prestage request temporary write','prestage request temporary sync','prestage request publish','prestage worker path check',
+      'prestage worker stage create','prestage worker input open','prestage worker stage copy','prestage worker stage sync',
+      'prestage worker path canonicalize','prestage probe path canonicalize','prestage requests path canonicalize','prestage grants path canonicalize',
+      'prestage sentinel create','prestage sentinel write','prestage sentinel read','prestage loopback bind',
+      'prestage loopback address','prestage loopback connect','prestage loopback accept','prestage loopback nonblocking'
     )
     $first=($Text -split "`r?`n",2)[0]
     $kind=if ($Text.Length -eq 0) {'none'} else {'unclassified'}

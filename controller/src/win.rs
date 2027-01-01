@@ -30,7 +30,7 @@ fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
     s.as_ref().encode_wide().chain([0]).collect()
 }
 fn sha(p: &Path) -> Result<String> {
-    let b = fs::read(p)?;
+    let b = fs::read(p).context("prestage worker digest read")?;
     Ok(format!("{:x}", Sha256::digest(&b)))
 }
 fn check(ok: i32, label: &str) -> Result<()> {
@@ -362,7 +362,7 @@ fn check_root(root: &Path) -> Result<()> {
         "unexpected profile root"
     );
     for path in root.ancestors() {
-        let md = fs::symlink_metadata(path)?;
+        let md = fs::symlink_metadata(path).context(if path == root { "prestage profile root metadata" } else { "prestage profile ancestor metadata" })?;
         ensure!(
             md.is_dir() && md.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0,
             "profile root is not a plain directory"
@@ -371,12 +371,12 @@ fn check_root(root: &Path) -> Result<()> {
     Ok(())
 }
 fn check_file(path: &Path, expected: &str) -> Result<()> {
-    let md = fs::symlink_metadata(path)?;
+    let md = fs::symlink_metadata(path).context("prestage staged file metadata")?;
     ensure!(
         md.is_file() && md.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0,
         "not a plain staged file"
     );
-    let mut f = File::open(path)?;
+    let mut f = File::open(path).context("prestage staged file open")?;
     let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { zeroed() };
     check(
         unsafe { GetFileInformationByHandle(f.as_raw_handle(), &mut info) },
@@ -386,7 +386,7 @@ fn check_file(path: &Path, expected: &str) -> Result<()> {
     let mut bytes = Vec::new();
     Read::by_ref(&mut f)
         .take(64 * 1024 * 1024 + 1)
-        .read_to_end(&mut bytes)?;
+        .read_to_end(&mut bytes).context("prestage staged file read")?;
     ensure!(
         bytes.len() <= 64 * 1024 * 1024 && format!("{:x}", Sha256::digest(&bytes)) == expected,
         "staged binary identity"
@@ -405,15 +405,15 @@ fn stage_gate(
     let request = json!({"format":1,"fixture_only":true,"role":role,"profile_name":name,"profile_sid":profile.sid_text,"profile_root":profile.root,"staged_path":app,"staged_sha256":sha});
     let temp = requests.join(format!("{role}.tmp"));
     let dest = requests.join(format!("{role}.json"));
-    ensure!(!dest.try_exists()?, "request collision");
+    ensure!(!dest.try_exists().context("prestage request path check")?, "request collision");
     let mut file = fs::OpenOptions::new()
         .create_new(true)
         .write(true)
-        .open(&temp)?;
-    file.write_all(&serde_json::to_vec(&request)?)?;
-    file.sync_all()?;
+        .open(&temp).context("prestage request temporary create")?;
+    file.write_all(&serde_json::to_vec(&request)?).context("prestage request temporary write")?;
+    file.sync_all().context("prestage request temporary sync")?;
     drop(file);
-    fs::rename(&temp, &dest)?;
+    fs::rename(&temp, &dest).context("prestage request publish")?;
     let grant = grants.join(format!("{role}.json"));
     let until = std::time::Instant::now() + Duration::from_secs(30);
     while !grant.try_exists()? {
@@ -454,13 +454,13 @@ fn launch<T: Send + 'static>(
     );
     let mut profile = Profile::create()?;
     let app = profile.root.join("fixture-worker.exe");
-    ensure!(!app.try_exists()?, "fresh owned scratch executable exists");
+    ensure!(!app.try_exists().context("prestage worker path check")?, "fresh owned scratch executable exists");
     let mut out = fs::OpenOptions::new()
         .create_new(true)
         .write(true)
-        .open(&app)?;
-    std::io::copy(&mut File::open(exe)?, &mut out)?;
-    out.sync_all()?;
+        .open(&app).context("prestage worker stage create")?;
+    std::io::copy(&mut File::open(exe).context("prestage worker input open")?, &mut out).context("prestage worker stage copy")?;
+    out.sync_all().context("prestage worker stage sync")?;
     drop(out);
     check_file(&app, expected_sha)?;
     stage_gate(&profile, &app, expected_sha, role, requests, grants)?;
@@ -613,9 +613,9 @@ pub fn main() -> Result<()> {
         args.len() == 9,
         "usage: controller worker worker_sha probe probe_sha atsumaru.aix baetoon.aix mangak.aix requests grants"
     );
-    let worker = PathBuf::from(&args[0]).canonicalize()?;
+    let worker = PathBuf::from(&args[0]).canonicalize().context("prestage worker path canonicalize")?;
     let worker_sha = args[1].to_str().context("worker SHA")?;
-    let probe = PathBuf::from(&args[2]).canonicalize()?;
+    let probe = PathBuf::from(&args[2]).canonicalize().context("prestage probe path canonicalize")?;
     let probe_sha = args[3].to_str().context("probe SHA")?;
     // The decoy is deliberately inheritable but excluded from HANDLE_LIST.
     let a = SECURITY_ATTRIBUTES {
@@ -633,23 +633,23 @@ pub fn main() -> Result<()> {
     let mut f = fs::OpenOptions::new()
         .create_new(true)
         .write(true)
-        .open(&sentinel_path)?;
+        .open(&sentinel_path).context("prestage sentinel create")?;
     let sentinel = OwnedSentinel(sentinel_path);
-    let requests = PathBuf::from(&args[7]).canonicalize()?;
-    let grants = PathBuf::from(&args[8]).canonicalize()?;
-    f.write_all(b"original isolated QA sentinel")?;
+    let requests = PathBuf::from(&args[7]).canonicalize().context("prestage requests path canonicalize")?;
+    let grants = PathBuf::from(&args[8]).canonicalize().context("prestage grants path canonicalize")?;
+    f.write_all(b"original isolated QA sentinel").context("prestage sentinel write")?;
     drop(f);
     ensure!(
-        fs::read(&sentinel.0)? == b"original isolated QA sentinel",
+        fs::read(&sentinel.0).context("prestage sentinel read")? == b"original isolated QA sentinel",
         "parent sentinel preflight"
     );
-    let listener = TcpListener::bind("127.0.0.1:0")?;
-    let addr = listener.local_addr()?;
-    let ordinary = TcpStream::connect_timeout(&addr, Duration::from_secs(1))?;
-    let (ordinary_accept, _) = listener.accept()?;
+    let listener = TcpListener::bind("127.0.0.1:0").context("prestage loopback bind")?;
+    let addr = listener.local_addr().context("prestage loopback address")?;
+    let ordinary = TcpStream::connect_timeout(&addr, Duration::from_secs(1)).context("prestage loopback connect")?;
+    let (ordinary_accept, _) = listener.accept().context("prestage loopback accept")?;
     drop(ordinary);
     drop(ordinary_accept);
-    listener.set_nonblocking(true)?;
+    listener.set_nonblocking(true).context("prestage loopback nonblocking")?;
     let probe_args = [
         sentinel.0.as_os_str().to_os_string(),
         OsString::from(addr.port().to_string()),

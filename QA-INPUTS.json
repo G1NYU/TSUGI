@@ -81,9 +81,9 @@
     },
     {
       "path": "controller/run-disposable-qa.ps1",
-      "bytes": 27225,
-      "sha256": "27f01623de36e9a55771c224106cb8262530c228c703a315b76addb2ae901b1a",
-      "git_blob": "92b1cb4155a3a4f4bcccf77590b343f068f222f3"
+      "bytes": 28134,
+      "sha256": "638bca6aabdd2e3761d98dc475fd2a8f4f11d4596c672c1ea1de6198799c1e7f",
+      "git_blob": "51c6347df4bf7465163413b4095c13b3de600edb"
     },
     {
       "path": "controller/src/bin/containment-probe.rs",
@@ -123,9 +123,9 @@
     },
     {
       "path": "controller/src/win.rs",
-      "bytes": 26578,
-      "sha256": "2c4908e01e5372f941ff39d73bd284c84b67626b1db767157aa31d29ccf1d10c",
-      "git_blob": "6fc306fde0a416fe5c99c1889253fc707cd2a6f6"
+      "bytes": 27710,
+      "sha256": "86e25577e1cf483de512d6fc7d5698a9cd2f3c78fd71103621ece2d55627bfb4",
+      "git_blob": "170baf43482f010b1834db0678982c0805bdd8ce"
     },
     {
       "path": "loopback-worker/Cargo.lock",
