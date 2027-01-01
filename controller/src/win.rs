@@ -15,6 +15,7 @@ use std::{
     },
     path::{Path, PathBuf},
     ptr::{null, null_mut},
+    sync::atomic::{AtomicU8,Ordering},
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -564,6 +565,24 @@ fn minimal_child_environment(system_root:&str,local:&Path,temp:&Path)->Result<Ve
     env.push(0);
     Ok(env)
 }
+const PROBE_MARKERS:[&[u8];6]=[
+    b"QA-PROBE enter\n",b"QA-PROBE args\n",b"QA-PROBE env\n",
+    b"QA-PROBE file\n",b"QA-PROBE net\n",b"QA-PROBE decoy\n",
+];
+fn probe_phase(n:u8)->&'static str{
+    match n{0=>"before-entry",1=>"entry",2=>"arguments",3=>"environment",4=>"protected-file",5=>"loopback",6=>"decoy",_=>"invalid"}
+}
+// The trusted, separately pinned probe only. No Wasm/guest output is used
+// as diagnostic text. Parse the exact ordered prefix after Job reap, require
+// every marker for success, then retain the original strict final JSON check.
+fn probe_payload<'a>(mut bytes:&'a [u8],progress:&AtomicU8)->Result<&'a [u8]>{
+    ensure!(bytes.len()<=1024,"probe output bound");
+    for (i,marker) in PROBE_MARKERS.iter().enumerate(){
+        bytes=bytes.strip_prefix(*marker).context("probe milestone sequence")?;
+        progress.store((i+1) as u8,Ordering::Release);
+    }
+    Ok(bytes)
+}
 fn launch<T: Send + 'static>(
     exe: &Path,
     expected_sha: &str,
@@ -576,6 +595,7 @@ fn launch<T: Send + 'static>(
     grants: &Path,
     user:&StandardUserPaths,
     sentinel:&Path,
+    probe_progress:Option<&AtomicU8>,
 ) -> Result<Option<T>> {
     ensure!(
         expected_sha.len() == 64
@@ -676,8 +696,10 @@ fn launch<T: Send + 'static>(
         let errors_file = errors.into_file();
         let exchange_thread = thread::spawn(move || exchange(write_file, read_file));
         let error_reader = thread::spawn(move || bounded_read(errors_file));
-        let resumed = ResumeThread(th.0) != u32::MAX;
-        let completed = resumed && WaitForSingleObject(proc.0, 5000) == WAIT_OBJECT_0;
+        let previous_suspend=ResumeThread(th.0);
+        let resumed=previous_suspend==1;
+        let wait=if resumed{WaitForSingleObject(proc.0,5000)}else{WAIT_FAILED};
+        let completed=resumed&&wait==WAIT_OBJECT_0;
         if !completed {
             TerminateJobObject(j.0, 1);
             ensure!(
@@ -711,14 +733,29 @@ fn launch<T: Send + 'static>(
             .map_err(|_| anyhow::anyhow!("stderr reader panic"))??;
         drop(staged_pin);
         profile.cleanup()?;
-        ensure!(completed, "worker did not exit within contained deadline");
+        // A nonzero wait result is never success. Only emit fixed labels after
+        // exact process/Job accounting and profile cleanup. The probe milestone
+        // means last completed operation, not a passed containment receipt.
+        if !completed {
+            let reason=if previous_suspend==u32::MAX{"resume-failed"}
+                else if !resumed{"unexpected-suspend-count"}
+                else if wait==WAIT_TIMEOUT{"wait-timeout"}
+                else if wait==WAIT_FAILED{"wait-failed"}
+                else{"unexpected-wait-result"};
+            if let Some(progress)=probe_progress{
+                bail!("probe contained deadline: {reason}: {}",probe_phase(progress.load(Ordering::Acquire)));
+            }
+            bail!("worker did not exit within contained deadline: {reason}");
+        }
         if expected_cancel {
             ensure!(exit != 0 && reply.is_err(), "expected cancellation/refusal");
         } else {
-            ensure!(
-                exit == 0 && err.is_empty() && reply.is_ok(),
-                "worker did not complete successfully"
-            );
+            if exit!=0 || !err.is_empty() || reply.is_err(){
+                if let Some(progress)=probe_progress{
+                    bail!("probe did not complete successfully: {}",probe_phase(progress.load(Ordering::Acquire)));
+                }
+                bail!("worker did not complete successfully");
+            }
         }
         ensure!(
             WaitForSingleObject(decoy, 0) == WAIT_TIMEOUT,
@@ -783,13 +820,16 @@ pub fn main() -> Result<()> {
         OsString::from(addr.port().to_string()),
         OsString::from((decoy.0 as usize).to_string()),
     ];
+    let progress=std::sync::Arc::new(AtomicU8::new(0));
+    let reader_progress=progress.clone();
     let result = launch(
         &probe,
         probe_sha,
         &probe_args,
-        |write, read| {
+        move |write, read| {
             drop(write);
-            bounded_read(read)
+            let bytes=bounded_read(read)?;
+            Ok(probe_payload(&bytes,&reader_progress)?.to_vec())
         },
         false,
         decoy.0,
@@ -798,6 +838,7 @@ pub fn main() -> Result<()> {
         &grants,
         &user,
         &sentinel.0,
+        Some(&progress),
     )?;
     let probe_json: serde_json::Value = serde_json::from_slice(&result.context("probe reply")?)?;
     ensure!(
@@ -839,6 +880,7 @@ pub fn main() -> Result<()> {
                     &grants,
         &user,
         &sentinel.0,
+                    None,
                 )?
                 .context("missing contained result")
             },
@@ -869,6 +911,7 @@ pub fn main() -> Result<()> {
                 &grants,
         &user,
         &sentinel.0,
+                None,
             )?;
             ensure!(result.is_none(), "unexpected cancellation success");
             Ok(())
@@ -917,5 +960,22 @@ mod profile_layout_tests{
    assert!(minimal_child_environment(r"C:\Windows",Path::new("relative"),&ac.join("Temp")).is_err());
    assert!(minimal_child_environment(r"C:\Windows",local,Path::new("relative")).is_err());
    assert!(minimal_child_environment("C:\\Windows\0extra",local,&ac.join("Temp")).is_err());
+   let mut output=PROBE_MARKERS.concat();output.extend_from_slice(b"{}");
+   let progress=AtomicU8::new(0);
+   assert_eq!(probe_payload(&output,&progress).unwrap(),b"{}");
+   assert_eq!(progress.load(Ordering::Acquire),6);
+   for n in 0..PROBE_MARKERS.len(){
+       progress.store(0,Ordering::Release);
+       let truncated=PROBE_MARKERS[..n].concat();
+       assert!(probe_payload(&truncated,&progress).is_err());
+       assert_eq!(progress.load(Ordering::Acquire),n as u8);
+   }
+   progress.store(0,Ordering::Release);
+   let wrong=[PROBE_MARKERS[0],PROBE_MARKERS[2],PROBE_MARKERS[1]].concat();
+   assert!(probe_payload(&wrong,&progress).is_err());
+   assert_eq!(progress.load(Ordering::Acquire),1);
+   progress.store(0,Ordering::Release);
+   assert!(probe_payload(&vec![b'x';1025],&progress).is_err());
+   assert_eq!(probe_phase(progress.load(Ordering::Acquire)),"before-entry");
  }
 }

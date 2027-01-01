@@ -234,7 +234,7 @@ function Get-ControllerErrorClass([string]$Text) {
       'create job','bound worker job','create suspended zero-cap AppContainer','worker process','worker thread','assign exact job','not AppContainer','wrong AppContainer SID',
       'unexpected capabilities','integrity SID','unexpected integrity level','job membership','not in exact job','worker exit','job accounting',
       'unexpected process lifetime','cannot verify worker exit','worker did not exit within contained deadline','worker did not complete successfully',
-      'decoy handle inherited','probe reply','sandbox proof failed','unexpected loopback callback','delete exact AppContainer profile'
+      'decoy handle inherited','probe reply','sandbox proof failed','unexpected loopback callback','delete exact AppContainer profile','probe contained deadline','probe did not complete successfully'
     )
     $first=($Text -split "`r?`n",2)[0]
     $kind=if ($Text.Length -eq 0) {'none'} else {'unclassified'}
@@ -247,7 +247,15 @@ function Get-ControllerErrorClass([string]$Text) {
     if ($osMatch.Count -eq 1) {$os=$osMatch[0].Groups[1].Value}
     $hrMatch=[regex]::Match($first,'^Error: (?:create unique AppContainer \(never reuse\)|profile folder|prestage token known local folder|delete exact AppContainer profile): HRESULT (0x[0-9a-fA-F]{8})$')
     if ($hrMatch.Success) {$hr=$hrMatch.Groups[1].Value.ToLowerInvariant()}
-    [pscustomobject]@{kind=$kind;os=$os;hr=$hr}
+    # Exact trusted probe phase/reason labels only; never expose child bytes.
+    $phase='none';$wait='none'
+    $pm=[regex]::Match($first,'^Error: probe contained deadline: (resume-failed|unexpected-suspend-count|wait-timeout|wait-failed|unexpected-wait-result): (before-entry|entry|arguments|environment|protected-file|loopback|decoy|invalid)$')
+    if ($pm.Success) {$wait=$pm.Groups[1].Value;$phase=$pm.Groups[2].Value}
+    $pf=[regex]::Match($first,'^Error: probe did not complete successfully: (before-entry|entry|arguments|environment|protected-file|loopback|decoy|invalid)$')
+    if ($pf.Success) {$phase=$pf.Groups[1].Value}
+    $wm=[regex]::Match($first,'^Error: worker did not exit within contained deadline: (resume-failed|unexpected-suspend-count|wait-timeout|wait-failed|unexpected-wait-result)$')
+    if ($wm.Success) {$wait=$wm.Groups[1].Value}
+    [pscustomobject]@{kind=$kind;os=$os;hr=$hr;probePhase=$phase;waitReason=$wait}
 }
 function Report-ControllerStageFailure([string]$Role,[bool]$Exited) {
     if (!$Exited) {Write-Host "Controller stage diagnostic: role=$Role; exited=False; reason=stage-timeout";return}
@@ -271,7 +279,7 @@ function Report-ControllerStageFailure([string]$Role,[bool]$Exited) {
             }
             if ($stream.ReadByte() -ne -1) {throw 'Diagnostic stream grew'}
             $class=Get-ControllerErrorClass ([Text.UTF8Encoding]::new($false,$true).GetString($bytes))
-            Write-Host "Controller stage diagnostic: role=$Role; exited=True; exitCode=$code; stderrBytes=$length; stdoutBytes=$stdoutLength; class=$($class.kind); os=$($class.os); hr=$($class.hr)"
+            Write-Host "Controller stage diagnostic: role=$Role; exited=True; exitCode=$code; stderrBytes=$length; stdoutBytes=$stdoutLength; class=$($class.kind); os=$($class.os); hr=$($class.hr); probePhase=$($class.probePhase); waitReason=$($class.waitReason)"
         } finally {$stream.Dispose()}
     } catch {Write-Host "Controller stage diagnostic: role=$Role; exited=True; reason=bounded-diagnostic-unavailable"}
 }
