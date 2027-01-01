@@ -73,8 +73,9 @@ def clean_close(proc,ui):
 
 def select_repo_and_source(proc,ui):
     ui.enter()
+    click(ui,"Browse")
     click(ui,"Add sources")
-    click(ui,"Scancore",partial=True)
+    click(ui,"Mihon")
     # Fresh account must use normal registered official repo action, never DB injection.
     click(ui,"Add Keiyoushi repository")
     native_yes(proc,"Tsugi reading repository",[REPO,SIGNER])
