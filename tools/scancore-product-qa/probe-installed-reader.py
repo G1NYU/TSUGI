@@ -117,7 +117,9 @@ def select_repo_and_source(proc,ui):
     click(ui,"Close")
     # Open only the selected sole official source, not a random global search.
     text(ui,"Your sources")
-    click(ui,TITLE,partial=True)
+    source=single(ui,PKG,partial=True)
+    assert TITLE in source.element_info.name and "Verified reading: English, Episode 1" in source.element_info.name
+    source.invoke()
 
 def rectangle_image(ui,label,dims,thin=False):
     """Actual accessible source image bounds and visible screen pixels; no media output."""
@@ -169,7 +171,7 @@ def run(exe,out):
         select_repo_and_source(proc,ui)
         # Native source-only alt label: no generic fallback or metadata artwork.
         cover,cover_evidence=rectangle_image(ui,"Source cover for "+TITLE,COVER_DIMS)
-        click(ui,TITLE,partial=True)
+        click(ui,"Source cover for "+TITLE,partial=True)
         text(ui,CHAPTER,partial=True)
         click(ui,"Add to library")
         click(ui,"Start or resume reading")
@@ -198,8 +200,7 @@ def run(exe,out):
         assert proc.pid!=first_pid
         ui.enter()
         click(ui,"Library")
-        click(ui,TITLE,partial=True)
-        click(ui,"Start or resume reading")
+        click(ui,"Resume reading "+TITLE)
         reopened,resume_evidence=rectangle_image(ui,"Reading page 4",PAGE_DIMS[3])
         assert same_image(mid,reopened),"Fresh-process resume visible page mismatch"
         click(ui,"Chapters")
