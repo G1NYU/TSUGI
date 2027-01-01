@@ -1,0 +1,124 @@
+{
+  "fixture_only": true,
+  "disposable_actor_activation_only": true,
+  "index_sha256": "12798723a7c1d1e209affc7a5666c823fd33d08b8ededc9099821e2946d6fa7c",
+  "cohort_index_sha256": "8fa67fabcb14abf0f0bf1d009ebf2b9078f3afefd2dedef3782c958edddfa3a6",
+  "catalog_sha256": "6a2476af4a0446895fa8ed87d9c7f2ddba7eedbb9f7d6e9a6ee8234b70e62472",
+  "cases": [
+    {
+      "source": "2508161185079893589",
+      "package": "eu.kanade.tachiyomi.extension.en.comicimanga",
+      "family": "comiciviewer",
+      "version": "1.6.4",
+      "version_code": 106004,
+      "source_ids": [
+        "2508161185079893589"
+      ],
+      "release_tag": "c7833cf",
+      "release_id": 499277988,
+      "asset_id": 950874502,
+      "jar_size": 233659,
+      "filename": "tachiyomi-en.comicimanga-v1.6.4.jar",
+      "jar_sha256": "e4544a7bccd05dc903f6c3489887169dd3ef6fc73e6b049d33697d3c7627d0cf",
+      "fixture_sha256": "60ccda3862141ca972520ea2fb313e59ac778ee20b280b2efb4e2bb33d7676f4",
+      "policy_sha256": "7f12102db0ac8e086b5c17d700372f56cd2ae6ebc4c9aefdd479f535e6fa6ee7",
+      "aggregate_sha256": "6984bbe7be508fb154e01a75df3ce377f389886cd88339d45733e2a7711f3c42",
+      "receipt_sha256": "b5f0f4bdd2bcb71c50f866b463fddf60b9d9c30a13144b4173a7e4e46dee736e",
+      "source_tree": "a79607f9e8525eaf345c1ef47b5f8eb306601b34",
+      "catalogue_mode": "search_only",
+      "unavailable_mode": "locked_metadata_refusal"
+    },
+    {
+      "source": "263040414613624318",
+      "package": "eu.kanade.tachiyomi.extension.en.pmscans",
+      "family": "mangathemesia",
+      "version": "1.6.10",
+      "version_code": 106010,
+      "source_ids": [
+        "263040414613624318"
+      ],
+      "release_tag": "19bb42f-0",
+      "release_id": 500657898,
+      "asset_id": 957654795,
+      "jar_size": 173321,
+      "filename": "tachiyomi-en.pmscans-v1.6.10.jar",
+      "jar_sha256": "9a06190fa9396002e334d3a0cff655f463a96ba94ed8c49b1184957aa8a0253a",
+      "fixture_sha256": "d673b7256bc5bae71ed240557b3826b2533910460cab8198d1801de34de44641",
+      "policy_sha256": "4fa07f4a20003d271ec89c01482e1ca9ba2d406d3a5b0fdef22ec97098a29dae",
+      "aggregate_sha256": "9cd1552d5c1c6792c6948f7cfb888ede1d347eb22152a4bd7ef19cabe0c677c7",
+      "receipt_sha256": "8f86bd47cef8ea5b1f4b747b788e6398d178858ecfd56596eb9d9b3bcc8cd906",
+      "source_tree": "cbc4dba0823a62329f14989657b302f0f390b1bb",
+      "catalogue_mode": "popular_and_search",
+      "unavailable_mode": "http403"
+    },
+    {
+      "source": "2348696469980851942",
+      "package": "eu.kanade.tachiyomi.extension.en.colorizedmangas",
+      "family": "standalone",
+      "version": "1.6.2",
+      "version_code": 106002,
+      "source_ids": [
+        "2348696469980851942"
+      ],
+      "release_tag": "0a06b5f-0",
+      "release_id": 492400703,
+      "asset_id": 920187977,
+      "jar_size": 191409,
+      "filename": "tachiyomi-en.colorizedmangas-v1.6.2.jar",
+      "jar_sha256": "ecfe01f34bcd274fa8ed9ace87fcf2895d797d5edbeff426e35818989a31c871",
+      "fixture_sha256": "4359e77cfcb8fc9b2c8dade209552dd0ba097d2a3198f2d8c08084e1cba4c082",
+      "policy_sha256": "c92e0dac9e92ce53764370fc3d1a0b89cd2d4482a83bd2ca198228e4aef2f614",
+      "aggregate_sha256": "9cd1552d5c1c6792c6948f7cfb888ede1d347eb22152a4bd7ef19cabe0c677c7",
+      "receipt_sha256": "7391ce7bcc0d8c509900a7bc5a6091f344a2df1c5f722051a413bf6e35c26c79",
+      "source_tree": "cbc4dba0823a62329f14989657b302f0f390b1bb",
+      "catalogue_mode": "queryless_shared_catalogue",
+      "unavailable_mode": "http403"
+    },
+    {
+      "source": "1348821725771467890",
+      "package": "eu.kanade.tachiyomi.extension.en.tidalscans",
+      "family": "standalone",
+      "version": "1.6.2",
+      "version_code": 106002,
+      "source_ids": [
+        "1348821725771467890"
+      ],
+      "release_tag": "9b6656f-1",
+      "release_id": 497164751,
+      "asset_id": 939789569,
+      "jar_size": 193973,
+      "filename": "tachiyomi-en.tidalscans-v1.6.2.jar",
+      "jar_sha256": "4092c71d06eea163414f0beb09d96f867790437bde5d559df699a40bc83eda99",
+      "fixture_sha256": "d5c80dae74e75f8323f9b4d84d52e46c60aaad5c95bed55a26965fb69346f90c",
+      "policy_sha256": "2eb26a6c703316c2c1e1097550191900d1e6d4f534e3ce30172318645f312683",
+      "aggregate_sha256": "9cd1552d5c1c6792c6948f7cfb888ede1d347eb22152a4bd7ef19cabe0c677c7",
+      "receipt_sha256": "23328fcebb8a6f6cdf4e7bfdf4179ce80f7d334bc5f9c6a14d93381187ce8c69",
+      "source_tree": "cbc4dba0823a62329f14989657b302f0f390b1bb",
+      "catalogue_mode": "queryless_shared_catalogue",
+      "unavailable_mode": "http403"
+    },
+    {
+      "source": "897097334505121559",
+      "package": "eu.kanade.tachiyomi.extension.en.onepunchmanonline",
+      "family": "solomanga",
+      "version": "1.6.5",
+      "version_code": 106005,
+      "source_ids": [
+        "897097334505121559"
+      ],
+      "release_tag": "0a06b5f-1",
+      "release_id": 492408800,
+      "asset_id": 920210031,
+      "jar_size": 217590,
+      "filename": "tachiyomi-en.onepunchmanonline-v1.6.5.jar",
+      "jar_sha256": "2c0e56bf97521500f3bb9605fdc51d65143010dcd0971d6b864aec11820cd2d2",
+      "fixture_sha256": "69fd713e97c682781dd9aa27bfb24e092aaf016364c4ab260e2edf5bcaf4060d",
+      "policy_sha256": "677ae1bb559d31157e79d8ffb55b22f36857fe16ceab0bfc00d92b84f42805c1",
+      "aggregate_sha256": "ee7fc3955d0e008cea61d7ef092be342b6e9cb6d50ac2d13bfd14c68ee64743c",
+      "receipt_sha256": "3bc197b6b7a7de78f793f1ccec46ad38f0af55fd76fdd6e4c2ee242c4cceb657",
+      "source_tree": "8c7cd1b4d2633877f8ed7af53b8c294e12428dc1",
+      "catalogue_mode": "popular_and_search",
+      "unavailable_mode": "http403"
+    }
+  ]
+}

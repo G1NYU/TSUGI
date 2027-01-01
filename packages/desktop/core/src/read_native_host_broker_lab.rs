@@ -27,7 +27,7 @@ pub(crate) enum Target {
 }
 pub(crate) enum BrokerPlan {
     Reviewed{profile:Arc<ReviewedSourceBroker>,binding:ActorBinding,target:Target},
-    Manifest{profile:Arc<ManifestSourceBroker>,binding:ActorBinding,target:Target},
+    Manifest{profile:Arc<ManifestSourceBroker>,binding:ActorBinding,target:Target,#[cfg(all(test,feature="native-reader"))] replay:Option<Arc<crate::read_source_broker::actor_fixture::ActorReplay>>},
     #[cfg(any(test,feature="native-reader-contained-fixture"))]
     Authored{broker:Arc<crate::read_source_broker::SourceBroker>,binding:ActorBinding},
 }
@@ -36,6 +36,7 @@ pub(crate) struct Scope<'a>{
     op:Op,
     operation:Option<BrokerOperation<'a>>,
     authored:bool,
+    #[cfg(all(test,feature="native-reader"))] replay:Option<&'a Arc<crate::read_source_broker::actor_fixture::ActorReplay>>,
 }
 impl MangaTarget{
     fn stored<'a>(&'a self,b:&ActorBinding)->StoredMangaTarget<'a>{
@@ -72,15 +73,15 @@ impl BrokerPlan{
                             chapter_locator:&chapter.locator,manifest_digest:*manifest_digest,pages,slot:*slot},deadline),
                     _=>return Err(FAILED),
                 }.map_err(|failure|{log::warn!("Native Reader op={:?} stage=broker-operation reason={:?}",op,failure);FAILED})?;
-                Ok(Scope{binding,op,operation:Some(operation),authored:false})
+                Ok(Scope{binding,op,operation:Some(operation),authored:false,#[cfg(all(test,feature="native-reader"))] replay:None})
             },
-            Self::Manifest{profile,binding,target}=>{
+            Self::Manifest{profile,binding,target,#[cfg(all(test,feature="native-reader"))] replay}=>{
                 if binding.source!=source{return Err(FAILED)}
                 if let (Op::Catalogue,Target::Catalogue{page,search})=(op,target){
                     let t=CatalogueTarget{mode:search.as_deref().map_or(CatalogueMode::Popular,CatalogueMode::Search),page:*page};
                     if profile.no_callback_catalogue(binding,t).map_err(|_|FAILED)?{
                         if seq==0||seq>i64::MAX as u64||deadline<=Instant::now(){return Err(FAILED)}
-                        return Ok(Scope{binding,op,operation:None,authored:false})
+                        return Ok(Scope{binding,op,operation:None,authored:false,#[cfg(all(test,feature="native-reader"))] replay:replay.as_ref()})
                     }
                 }
                 let operation=match (op,target){
@@ -99,20 +100,26 @@ impl BrokerPlan{
                         profile.begin_reviewed_page_image(binding.clone(),seq,review,approval.as_broker_approval(),deadline),
                     _=>return Err(FAILED),
                 }.map_err(|failure|{log::warn!("Native Reader op={:?} stage=broker-operation reason={:?}",op,failure);FAILED})?;
-                Ok(Scope{binding,op,operation:Some(operation),authored:false})
+                Ok(Scope{binding,op,operation:Some(operation),authored:false,#[cfg(all(test,feature="native-reader"))] replay:replay.as_ref()})
             },
             #[cfg(any(test,feature="native-reader-contained-fixture"))]
             Self::Authored{broker,binding}=>{
                 if !cfg!(test)&&!super::authored_mode(){return Err(FAILED)}
                 if source!=binding.source||!matches!(op,Op::Catalogue){return Err(FAILED)}
                 let operation=broker.begin(binding.clone(),seq,ReaderOp::Catalogue,deadline).map_err(|_|FAILED)?;
-                Ok(Scope{binding,op,operation:Some(operation),authored:true})
+                Ok(Scope{binding,op,operation:Some(operation),authored:true,#[cfg(all(test,feature="native-reader"))] replay:None})
             }
         }
     }
 }
 impl Scope<'_>{
     pub(crate) fn callback(&self,frame:&[u8],cancel:&AtomicBool)->Result<Vec<u8>,&'static str>{
+        #[cfg(all(test,feature="native-reader"))]
+        if let Some(replay)=self.replay{
+            let operation=match self.operation.as_ref(){Some(op)=>op,None=>{replay.note_unexpected_callback();return Err(FAILED)}};
+            let reply=replay.callback(operation,self.binding,frame,cancel).map_err(|_|FAILED)?;
+            return Ok(reply.bytes)
+        }
         let operation=self.operation.as_ref().ok_or(FAILED)?;
         #[cfg(any(test,feature="native-reader-contained-fixture"))]
         if self.authored{
@@ -142,11 +149,11 @@ fn reviewed_local_catalogue_scope_never_accepts_any_callback(){
     let denied_profile=Arc::new(ManifestSourceBroker::from_approved(&d[0],approved(DETAILS)).unwrap());
     let profile=Arc::new(ManifestSourceBroker::from_approved(&d[0],approved(POPULAR|SEARCH|DETAILS)).unwrap());
     let binding=ActorBinding{source:42,package_sha256:hash,generation:7};let deadline=Instant::now()+std::time::Duration::from_secs(8);let stop=AtomicBool::new(false);
-    let no_cap=BrokerPlan::Manifest{profile:denied_profile,binding:binding.clone(),target:Target::Catalogue{page:1,search:None}};assert!(no_cap.begin(Op::Catalogue,42,1,deadline).is_err());
-    for search in [None,Some("Owned test".into())]{let p=BrokerPlan::Manifest{profile:profile.clone(),binding:binding.clone(),target:Target::Catalogue{page:1,search}};
+    let no_cap=BrokerPlan::Manifest{profile:denied_profile,binding:binding.clone(),target:Target::Catalogue{page:1,search:None},replay:None};assert!(no_cap.begin(Op::Catalogue,42,1,deadline).is_err());
+    for search in [None,Some("Owned test".into())]{let p=BrokerPlan::Manifest{profile:profile.clone(),binding:binding.clone(),target:Target::Catalogue{page:1,search},replay:None};
         assert!(p.begin(Op::Catalogue,42,0,deadline).is_err());assert!(p.begin(Op::Catalogue,42,(i64::MAX as u64)+1,deadline).is_err());assert!(p.begin(Op::Catalogue,42,1,Instant::now()).is_err());
         let scope=p.begin(Op::Catalogue,42,1,deadline).unwrap();assert!(scope.operation.is_none());assert!(scope.callback(b"any publisher callback",&stop).is_err());assert!(p.begin(Op::Manga,42,1,deadline).is_err());assert!(p.begin(Op::Catalogue,43,1,deadline).is_err());}
     let mut wrong=binding.clone();wrong.package_sha256=[8;32];
-    let p=BrokerPlan::Manifest{profile:profile.clone(),binding:wrong,target:Target::Catalogue{page:1,search:None}};assert!(p.begin(Op::Catalogue,42,1,deadline).is_err());
-    let d=BrokerPlan::Manifest{profile,binding,target:Target::Details(MangaTarget{handle:11,locator:"/manga/fixture".into()})};assert!(d.begin(Op::Manga,42,2,deadline).unwrap().operation.is_some());
+    let p=BrokerPlan::Manifest{profile:profile.clone(),binding:wrong,target:Target::Catalogue{page:1,search:None},replay:None};assert!(p.begin(Op::Catalogue,42,1,deadline).is_err());
+    let d=BrokerPlan::Manifest{profile,binding,target:Target::Details(MangaTarget{handle:11,locator:"/manga/fixture".into()}),replay:None};assert!(d.begin(Op::Manga,42,2,deadline).unwrap().operation.is_some());
 }

@@ -1,0 +1,184 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "comiciviewer",
+  "variant": "inherited_comiciviewer_search_only_en_list_override_not_exercised",
+  "catalogue_mode": "search_only",
+  "unavailable_mode": "locked_metadata_refusal",
+  "source": "2508161185079893589",
+  "package": "eu.kanade.tachiyomi.extension.en.comicimanga",
+  "version_code": 106004,
+  "version_name": "1.6.4",
+  "source_ids": [
+    "2508161185079893589"
+  ],
+  "jar_sha256": "e4544a7bccd05dc903f6c3489887169dd3ef6fc73e6b049d33697d3c7627d0cf",
+  "jar_bytes": 233659,
+  "jar_asset_id": 950874502,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/c7833cf/tachiyomi-en.comicimanga-v1.6.4.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "c7833cf159309b52be3d6bb47d23732fadf0403b",
+    "source_and_theme_blobs": {
+      "src/en/comicimanga/build.gradle.kts": "c2a24dfb86229487c38fb373f07bce7b76d1167a",
+      "src/en/comicimanga/res/mipmap-hdpi/ic_launcher.png": "3ae7be65cf81b1911a818e752861d85e38b8ec69",
+      "src/en/comicimanga/res/mipmap-mdpi/ic_launcher.png": "e22d1fc500f3d779d31887c44f44237c3fc1d118",
+      "src/en/comicimanga/res/mipmap-xhdpi/ic_launcher.png": "b99ed94f2130b0b7999c1082e5e182be9d1b4505",
+      "src/en/comicimanga/res/mipmap-xxhdpi/ic_launcher.png": "e159f6b31489f8dd648a281c85bd9c448d2db1ea",
+      "src/en/comicimanga/res/mipmap-xxxhdpi/ic_launcher.png": "3406d6dee00459355a0e4f5d8c0bff5f66f106bc",
+      "src/en/comicimanga/src/eu/kanade/tachiyomi/extension/en/comicimanga/ComiciManga.kt": "8f9d2d78684394ccc0242a973483d7b21e6da625",
+      "lib-multisrc/comiciviewer/build.gradle.kts": "f8e9d685c0f27538267d368f4a4b9123dae7912e",
+      "lib-multisrc/comiciviewer/res/mipmap-hdpi/ic_launcher.png": "fd3ebed27d1ddaa907b6631d582ccf1993674c85",
+      "lib-multisrc/comiciviewer/res/mipmap-mdpi/ic_launcher.png": "5efa4c383c86354d736b110c5c116398eab3d987",
+      "lib-multisrc/comiciviewer/res/mipmap-xhdpi/ic_launcher.png": "2890f4a463676238435ac766a72e9e05555f1780",
+      "lib-multisrc/comiciviewer/res/mipmap-xxhdpi/ic_launcher.png": "5249aa952f5f5299614fd259cb3e3124f9075425",
+      "lib-multisrc/comiciviewer/res/mipmap-xxxhdpi/ic_launcher.png": "293ad4dd7c2e073cb3c4658f6e57a644203664ee",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/ComiciViewer.kt": "2e02a80034b3ffcf597c040bba5f77a866e462e2",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/Dto.kt": "461ffe2dc63c4efc0ee826473a27f9ffc37a299b",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/Filters.kt": "5c4014c95e5a52ed2b139ba15ade97f66b25a7e2",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/ImageInterceptor.kt": "fa4fb6d637072c69a954dcff6d2912a2d12b3994"
+    }
+  },
+  "metadata_origin": "https://manga.comici.jp",
+  "declared_media_origin": "https://manga.comici.jp",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress Search/direct-free authored callback only. Never production policy; no provider media bytes. Runtime acceptance pending; no source authorization inherited. Popular/latest, login, viewer, scramble, protected and paid chapters held.",
+  "required_typed_capabilities": [
+    "catalogue.search.exact_nonblank_query_page_size",
+    "exact_stored_manga_segment",
+    "exact_stored_chapter_segment",
+    "details.exact_episode_bounds",
+    "details.locked_access_metadata",
+    "pages.direct_free_only",
+    "pages.locked_metadata_refusal",
+    "media.exact_selected_slot_independent_origin_consent"
+  ],
+  "catalogue": {
+    "query": "Owned fixture 893589",
+    "expected_catalogue_title": "Owned fixture title 893589",
+    "exact_manga_locator": "736f6df160917",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://manga.comici.jp",
+      "path": "/api/search",
+      "decoded_query": {
+        "q": "Owned fixture 893589",
+        "page": "1",
+        "size": "24"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736561726368526573756c74223a7b22736572696573223a7b22736572696573223a5b7b22617574686f72223a5b7b226e616d65223a224669787475726520617574686f72222c22726f6c65223a2241727420262053746f7279227d5d2c226465736372697074696f6e223a6e756c6c2c226964223a2237333666366466313630393137222c22696d61676573223a6e756c6c2c226973436f6d706c65746564223a66616c73652c22697345787472656d6545787072657373696f6e223a66616c73652c22697353657875616c45787072657373696f6e223a66616c73652c226e616d65223a224f776e65642066697874757265207469746c6520383933353839222c226e756d4661766f72697465223a312c226e756d4c696b6573546f74616c223a312c22737461747573223a226f6e676f696e67222c22746167223a5b7b226e616d65223a2246697874757265227d5d7d5d2c22746f74616c223a317d7d7d",
+      "body_sha256": "245dc985434c72e85140fa5a5b1ba1becf720fab57d453399e3dedcd12f782f8"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://manga.comici.jp",
+      "path": "/api/episodes",
+      "decoded_query": {
+        "seriesHash": "736f6df160917",
+        "episodeFrom": "1",
+        "episodeTo": "9999"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736572696573223a7b22657069736f646573223a5b7b22646174655075626c6973686564223a313733353638393630302c226964223a2262343564633162313239353035222c226e756d4c696b6573223a312c227468756d626e61696c496d61676573223a6e756c6c2c227469746c65223a22312de291a0227d2c7b22646174655075626c6973686564223a313733353638393630302c226964223a2235613536396238646263623735222c226e756d4c696b6573223a312c227468756d626e61696c496d61676573223a6e756c6c2c227469746c65223a22322de291a0227d5d2c2273756d6d617279223a7b22617574686f72223a5b7b226e616d65223a224669787475726520617574686f72222c22726f6c65223a2241727420262053746f7279227d5d2c226465736372697074696f6e223a6e756c6c2c226964223a2237333666366466313630393137222c22696d61676573223a6e756c6c2c226973436f6d706c65746564223a66616c73652c22697345787472656d6545787072657373696f6e223a66616c73652c22697353657875616c45787072657373696f6e223a66616c73652c226e616d65223a224f776e65642066697874757265207469746c6520383933353839222c226e756d4661766f72697465223a312c226e756d4c696b6573546f74616c223a312c22737461747573223a226f6e676f696e67222c22746167223a5b7b226e616d65223a2246697874757265227d5d7d7d7d",
+      "body_sha256": "4ea5d7da0810c43c6dc0a66aec8f854c53556416386da332b0fd14d3e107099c"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://manga.comici.jp",
+      "path": "/api/series/access",
+      "decoded_query": {
+        "seriesHash": "736f6df160917",
+        "episodeFrom": "1",
+        "episodeTo": "9999"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736572696573416363657373223a7b22657069736f64654163636573736573223a5b7b2261636365737354797065223a2266726565222c22657069736f64654964223a2262343564633162313239353035222c22686173416363657373223a747275657d2c7b2261636365737354797065223a226d656d6265724f6e6c7946726565222c22657069736f64654964223a2235613536396238646263623735222c22686173416363657373223a66616c73657d5d7d7d",
+      "body_sha256": "28db48c1deb0088cd794dfbe4c8cc1f81ab63c1702d5c5f17483893173c255b6"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://manga.comici.jp",
+      "path": "/api/episodes/b45dc1b129505",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22657069736f6465223a7b22616363657373223a7b2261636365737354797065223a2266726565222c22657069736f64654964223a2262343564633162313239353035222c22686173416363657373223a747275657d2c22636f6e74656e74223a5b7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f6d616e67612e636f6d6963692e6a702f6f776e65642d74737567692d666978747572652d70616765732f323530383136313138353037393839333538392f312e706e67222c227669657765724964223a6e756c6c7d2c7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f6d616e67612e636f6d6963692e6a702f6f776e65642d74737567692d666978747572652d70616765732f323530383136313138353037393839333538392f322e706e67222c227669657765724964223a6e756c6c7d2c7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f6d616e67612e636f6d6963692e6a702f6f776e65642d74737567692d666978747572652d70616765732f323530383136313138353037393839333538392f332e706e67222c227669657765724964223a6e756c6c7d5d2c22636f6e74656e744964223a312c22736572696573223a7b226964223a2237333666366466313630393137227d7d7d",
+      "body_sha256": "50566f8d1c5abdd46e4e6d0cb5458e3db55966b2a4be3cfda0d805e30eacbe78"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://manga.comici.jp",
+      "path": "/api/episodes/5a569b8dbcb75",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22657069736f6465223a7b22616363657373223a7b2261636365737354797065223a226d656d6265724f6e6c7946726565222c22657069736f64654964223a2235613536396238646263623735222c22686173416363657373223a66616c73657d2c22636f6e74656e74223a6e756c6c2c22636f6e74656e744964223a322c22736572696573223a7b226964223a2237333666366466313630393137227d7d7d",
+      "body_sha256": "396e612908bd2673d75907c6326eaad4887c1c7db1a96825d6344ab3fe0bc241"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://manga.comici.jp",
+      "path": "/owned-tsugi-fixture-pages/2508161185079893589/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63e0759401220002cf00d50eaf7f730000000049454e44ae426082",
+      "body_sha256": "3b3ad1ec8035103bc5d7ce329df545b823eae8bc38698a49e5268185a8501a89",
+      "slot": 0,
+      "expected_rgb": [
+        13,
+        65,
+        28
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://manga.comici.jp",
+      "path": "/owned-tsugi-fixture-pages/2508161185079893589/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63e88e8d002200092d0281ef0f37d40000000049454e44ae426082",
+      "body_sha256": "4282f9ca685815162b2eddf937a5999f59fc83c141ac93af415ea178b594a11a",
+      "slot": 1,
+      "expected_rgb": [
+        139,
+        93,
+        88
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "736f6df160917",
+    "unlocked_chapter": "b45dc1b129505",
+    "unavailable_chapter": "5a569b8dbcb75",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://manga.comici.jp/owned-tsugi-fixture-pages/2508161185079893589/1.png",
+      "https://manga.comici.jp/owned-tsugi-fixture-pages/2508161185079893589/2.png",
+      "https://manga.comici.jp/owned-tsugi-fixture-pages/2508161185079893589/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

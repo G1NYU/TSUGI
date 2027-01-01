@@ -1,0 +1,148 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "standalone",
+  "variant": "queryless_shared_catalogue_json_suffix_decimal",
+  "source": "1348821725771467890",
+  "package": "eu.kanade.tachiyomi.extension.en.tidalscans",
+  "version_code": 106002,
+  "version_name": "1.6.2",
+  "source_ids": [
+    "1348821725771467890"
+  ],
+  "jar_sha256": "4092c71d06eea163414f0beb09d96f867790437bde5d559df699a40bc83eda99",
+  "jar_bytes": 193973,
+  "jar_asset_id": 939789569,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/9b6656f-1/tachiyomi-en.tidalscans-v1.6.2.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "9b6656fc832ff2738ec18cce26275ce8c54eafa3",
+    "source_and_theme_blobs": {
+      "src/en/tidalscans/build.gradle.kts": "b141510414fb430b0c110d38ef1ebba0da13888c",
+      "src/en/tidalscans/src/eu/kanade/tachiyomi/extension/en/tidalscans/Dto.kt": "7041a2391f67dce9773618b530327db52c663d76",
+      "src/en/tidalscans/src/eu/kanade/tachiyomi/extension/en/tidalscans/TidalScans.kt": "a0af85aa71b5cf07b572e42afc952551a01f35af"
+    }
+  },
+  "metadata_origin": "https://tidalscans.com",
+  "declared_media_origin": "https://tidalscans.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Controlled no-egress authored responses; same exact response for two genuine requests, selected+distractor Popular and selected-only Search; no provider media bytes or durable grant. Requires test-only mode/actual runtime verification.",
+  "required_typed_capabilities": [
+    "queryless exact same API catalogue GET for Popular and Search, page1 only",
+    "actual local title/alt/creator filter must omit exact distractor",
+    "two callbacks to one immutable response; no cached no-callback substitution",
+    "literal typed .json suffix from native selected m0/c1 only",
+    "selected parent manga m0 anchors chapter path; changed c0/other series request must be denied",
+    "decimal chapter exact 12.5 vs unavailable 12.6 and no third media"
+  ],
+  "catalogue": {
+    "query": "Owned fixture title 467890",
+    "expected_catalogue_title": "Owned fixture title 467890",
+    "exact_manga_locator": "fixture-series-1348821725771467890",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true,
+    "queryless_distractor": {
+      "title": "Unrelated authored item 467890",
+      "locator": "fixture-other-series-1348821725771467890"
+    }
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://tidalscans.com",
+      "path": "/api/v1/series.json",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736572696573223a5b7b22616c745469746c6573223a5b5d2c22636f766572223a7b2277656270223a2268747470733a2f2f746964616c7363616e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f313334383832313732353737313436373839302f636f7665722e706e67227d2c2263726561746f7273223a5b5d2c22736c7567223a22666978747572652d7365726965732d31333438383231373235373731343637383930222c227469746c65223a224f776e65642066697874757265207469746c6520343637383930222c2275706461746564223a22323032352d30312d3031227d2c7b22616c745469746c6573223a5b5d2c22636f766572223a7b2277656270223a2268747470733a2f2f746964616c7363616e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f313334383832313732353737313436373839302f6f746865722d636f7665722e706e67227d2c2263726561746f7273223a5b5d2c22736c7567223a22666978747572652d6f746865722d7365726965732d31333438383231373235373731343637383930222c227469746c65223a22556e72656c6174656420617574686f726564206974656d20343637383930222c2275706461746564223a22323032352d30322d3031227d5d7d",
+      "body_sha256": "0aa04004e28a85d3ebf4e5a20db9192c3c26f2aefc45878d0d05298e3fda4b13"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://tidalscans.com",
+      "path": "/api/v1/series/fixture-series-1348821725771467890.json",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22616c745469746c6573223a5b5d2c22636861707465724c697374223a5b7b2267726f757073223a5b5d2c226e756d626572223a2231322e36222c227075626c6973686564223a22323032352d30312d30315431323a30303a30305a222c227469746c65223a6e756c6c7d2c7b2267726f757073223a5b5d2c226e756d626572223a2231322e35222c227075626c6973686564223a22323032352d30312d30315431323a30303a30305a222c227469746c65223a6e756c6c7d5d2c22636f766572223a7b2277656270223a2268747470733a2f2f746964616c7363616e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f313334383832313732353737313436373839302f636f7665722e706e67227d2c2263726561746f7273223a5b5d2c2267656e726573223a5b5d2c226f6666696369616c223a5b5d2c22736c7567223a22666978747572652d7365726965732d31333438383231373235373731343637383930222c22737461747573223a226f6e676f696e67222c2273796e6f70736973223a224f726967696e616c20617574686f7265642066697874757265222c227469746c65223a224f776e65642066697874757265207469746c6520343637383930227d",
+      "body_sha256": "036935f9ba28070e3edd340aee857e2f01df3898d890a0644444aa0118283534"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://tidalscans.com",
+      "path": "/api/v1/series/fixture-series-1348821725771467890/chapters/12.5.json",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22696d61676573223a5b7b22737263223a7b2277656270223a7b2232223a2268747470733a2f2f746964616c7363616e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f313334383832313732353737313436373839302f312e706e67227d7d7d2c7b22737263223a7b2277656270223a7b2232223a2268747470733a2f2f746964616c7363616e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f313334383832313732353737313436373839302f322e706e67227d7d7d2c7b22737263223a7b2277656270223a7b2232223a2268747470733a2f2f746964616c7363616e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f313334383832313732353737313436373839302f332e706e67227d7d7d5d7d",
+      "body_sha256": "29791d75dee54ea8b12ce4042eeeea506458f58fedf49c90aa488c121661eca1"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://tidalscans.com",
+      "path": "/api/v1/series/fixture-series-1348821725771467890/chapters/12.6.json",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "417574686f7265642064656e696564207369626c696e6720286e6f74207265616c2070726f74656374656420636f6e74656e74292e",
+      "body_sha256": "809da8f7587ce1d503527ee59d97ac66c0fc603f8ab310e093ea49ceb9491151"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://tidalscans.com",
+      "path": "/owned-tsugi-fixture-pages/1348821725771467890/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63909ef207880009f203575e7f0b5e0000000049454e44ae426082",
+      "body_sha256": "1beedd4711a896f553e95515fed9dd6f9b4f2500c0d980447bbd16f08a3565ed",
+      "slot": 0,
+      "expected_rgb": [
+        27,
+        148,
+        252
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://tidalscans.com",
+      "path": "/owned-tsugi-fixture-pages/1348821725771467890/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63c8bfba0d88000d4f03f54502e5c40000000049454e44ae426082",
+      "body_sha256": "d037068c987bfbf1ef99b8ba9fb8a80a3febfded52c85baabb65f8ac66b32b67",
+      "slot": 1,
+      "expected_rgb": [
+        111,
+        213,
+        182
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "fixture-series-1348821725771467890",
+    "unlocked_chapter": "fixture-series-1348821725771467890/12.5",
+    "unavailable_chapter": "fixture-series-1348821725771467890/12.6",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://tidalscans.com/owned-tsugi-fixture-pages/1348821725771467890/1.png",
+      "https://tidalscans.com/owned-tsugi-fixture-pages/1348821725771467890/2.png",
+      "https://tidalscans.com/owned-tsugi-fixture-pages/1348821725771467890/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  },
+  "catalogue_mode": "queryless_shared_catalogue"
+}

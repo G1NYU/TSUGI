@@ -1,0 +1,145 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "standalone",
+  "variant": "queryless_shared_catalogue_html",
+  "source": "2348696469980851942",
+  "package": "eu.kanade.tachiyomi.extension.en.colorizedmangas",
+  "version_code": 106002,
+  "version_name": "1.6.2",
+  "source_ids": [
+    "2348696469980851942"
+  ],
+  "jar_sha256": "ecfe01f34bcd274fa8ed9ace87fcf2895d797d5edbeff426e35818989a31c871",
+  "jar_bytes": 191409,
+  "jar_asset_id": 920187977,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/0a06b5f-0/tachiyomi-en.colorizedmangas-v1.6.2.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "0a06b5f3d105b4ccc0f78d8d2b15b42fc4290629",
+    "source_and_theme_blobs": {
+      "src/en/colorizedmangas/build.gradle.kts": "b71e2b0843286d469c5752856e3e13c2ab63642f",
+      "src/en/colorizedmangas/src/eu/kanade/tachiyomi/extension/en/colorizedmangas/ColorizedMangas.kt": "7e1a10a38acc626bf8f80c2bc6b37cb35dd40140"
+    }
+  },
+  "metadata_origin": "https://colorizedmangas.com",
+  "declared_media_origin": "https://colorizedmangas.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Controlled no-egress authored responses; same exact response for two genuine requests, selected+distractor Popular and selected-only Search; no provider media bytes or durable grant. Requires test-only mode/actual runtime verification.",
+  "required_typed_capabilities": [
+    "queryless exact same root GET for Popular and Search, first page only",
+    "actual parser local title filter must omit exact distractor",
+    "two callbacks to one immutable response; no cached no-callback substitution",
+    "exact selected stored manga/chapter paths"
+  ],
+  "catalogue": {
+    "query": "Owned fixture title 851942",
+    "expected_catalogue_title": "Owned fixture title 851942",
+    "exact_manga_locator": "/fixture-series-2348696469980851942",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true,
+    "queryless_distractor": {
+      "title": "Unrelated authored item 851942",
+      "locator": "/fixture-other-series-2348696469980851942"
+    }
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://colorizedmangas.com",
+      "path": "/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c64697620636c6173733d226c69622d636f6c6f722d76696577223e3c6120687265663d222f666978747572652d7365726965732d32333438363936343639393830383531393432223e3c68333e4f776e65642066697874757265207469746c65203835313934323c2f68333e3c696d67207372633d2268747470733a2f2f636f6c6f72697a65646d616e6761732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f323334383639363436393938303835313934322f636f7665722e706e67223e3c2f613e3c2f6469763e3c64697620636c6173733d226c69622d62772d76696577223e3c6120687265663d222f666978747572652d6f746865722d7365726965732d32333438363936343639393830383531393432223e3c68333e556e72656c6174656420617574686f726564206974656d203835313934323c2f68333e3c2f613e3c2f6469763e",
+      "body_sha256": "11b7b19021bb2fbf251c2b5db0db67d06c178d4cecbfd7488e87887e13de272d"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://colorizedmangas.com",
+      "path": "/fixture-series-2348696469980851942",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c61736964653e3c68313e4f776e65642066697874757265207469746c65203835313934323c2f68313e3c696d67207372633d2268747470733a2f2f636f6c6f72697a65646d616e6761732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f323334383639363436393938303835313934322f636f7665722e706e67223e3c7020636c6173733d22626f726465722d74223e4f726967696e616c20617574686f72656420666978747572653c2f703e3c2f61736964653e3c64697620636c6173733d2273706163652d792d34223e3c73656374696f6e3e3c64697620636c6173733d2273706163652d792d32223e3c6120687265663d222f666978747572652d7365726965732d323334383639363436393938303835313934322f666978747572652d6f70656e223e3c7370616e20636c6173733d22666f6e742d626f6c64223e436861707465722039313030313c2f7370616e3e3c2f613e3c6120687265663d222f666978747572652d7365726965732d323334383639363436393938303835313934322f666978747572652d756e617661696c61626c65223e3c7370616e20636c6173733d22666f6e742d626f6c64223e436861707465722039313030323c2f7370616e3e3c2f613e3c2f6469763e3c2f73656374696f6e3e3c2f6469763e",
+      "body_sha256": "8a2e398a727f6d369cf23a1fca20729b326af962e5bc25cc76118471d752f3a0"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://colorizedmangas.com",
+      "path": "/fixture-series-2348696469980851942/fixture-open",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c6d61696e3e3c696d67207372633d2268747470733a2f2f636f6c6f72697a65646d616e6761732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f323334383639363436393938303835313934322f312e706e67223e3c696d67207372633d2268747470733a2f2f636f6c6f72697a65646d616e6761732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f323334383639363436393938303835313934322f322e706e67223e3c696d67207372633d2268747470733a2f2f636f6c6f72697a65646d616e6761732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f323334383639363436393938303835313934322f332e706e67223e3c2f6d61696e3e",
+      "body_sha256": "abacc5c2e4387c54c2458905a7fd9484667ba2725bc06531ba411e2ae9357898"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://colorizedmangas.com",
+      "path": "/fixture-series-2348696469980851942/fixture-unavailable",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "417574686f7265642064656e696564207369626c696e6720286e6f74207265616c2070726f74656374656420636f6e74656e74292e",
+      "body_sha256": "809da8f7587ce1d503527ee59d97ac66c0fc603f8ab310e093ea49ceb9491151"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://colorizedmangas.com",
+      "path": "/owned-tsugi-fixture-pages/2348696469980851942/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6338dd500f44000d250395cc8c199e0000000049454e44ae426082",
+      "body_sha256": "c7fc652809e028a02a2140323b5c2968ce691be7b2a0378d24fc99963f51ecdb",
+      "slot": 0,
+      "expected_rgb": [
+        203,
+        128,
+        127
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://colorizedmangas.com",
+      "path": "/owned-tsugi-fixture-pages/2348696469980851942/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6390972d042200041e015bcd9c2e100000000049454e44ae426082",
+      "body_sha256": "a8fc8d596b6ca55cbeb41d307a865b0c89a27ec08f0ba37a25cd574ae6f229e1",
+      "slot": 1,
+      "expected_rgb": [
+        31,
+        29,
+        113
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "/fixture-series-2348696469980851942",
+    "unlocked_chapter": "/fixture-series-2348696469980851942/fixture-open",
+    "unavailable_chapter": "/fixture-series-2348696469980851942/fixture-unavailable",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://colorizedmangas.com/owned-tsugi-fixture-pages/2348696469980851942/1.png",
+      "https://colorizedmangas.com/owned-tsugi-fixture-pages/2348696469980851942/2.png",
+      "https://colorizedmangas.com/owned-tsugi-fixture-pages/2348696469980851942/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  },
+  "catalogue_mode": "queryless_shared_catalogue"
+}

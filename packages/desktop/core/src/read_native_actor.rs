@@ -97,6 +97,7 @@ struct NativeTransport{
     package_root:PathBuf,owned_runtime:PathBuf,owned_sources:PathBuf,
     catalog:Option<Rc<NativePolicyCatalog>>,runtime:Option<Rc<TrustedRuntime>>,
     active:Option<ActiveHost>,last_used:Instant,switch_blocked:bool,
+    #[cfg(test)] actor101_fixture:Option<(Arc<crate::read_source_broker::actor_fixture::ActorReplay>,PathBuf)>,
 }
 impl NativeTransport{
     fn catalog(&self)->Result<Rc<NativePolicyCatalog>>{self.catalog.clone().ok_or(UNAVAILABLE)}
@@ -145,7 +146,7 @@ impl NativeTransport{
             // Revalidate exact current native DB source approval and current
             // catalog descriptor for every actual operation, including downloads.
             state.validate_active_permission(&active.artifact,&active.descriptor)?;
-            let plan=BrokerPlan::Manifest{profile:active.broker.clone(),binding:active.host.actor_binding(),target};
+            let plan=BrokerPlan::Manifest{profile:active.broker.clone(),binding:active.host.actor_binding(),target,#[cfg(test)] replay:self.actor101_fixture.as_ref().map(|(r,_)|r.clone())};
             let bytes=serde_json::to_vec(&body).map_err(|_|INVALID)?;
             active.host.request(op,bytes,stop,Some(plan))
         })();
@@ -254,7 +255,7 @@ impl NativeReaderActor{
         // leaves all unproved packages unavailable and no source can launch.
         let catalog=match NativePolicyCatalog::load(&catalog_root){Ok(v)=>v.map(Rc::new),Err(_)=>{log::warn!("Reader reviewed source policy catalog refused");None}};
         Ok(Self{state,transport:NativeTransport{package_root:package_root.to_owned(),owned_runtime,owned_sources,
-            catalog,runtime:None,active:None,last_used:Instant::now(),switch_blocked:false},downloads,profile:profile.to_owned(),tracker,updates:NativeLibraryUpdate::default(),session:None,worker:NativeDownloadWorker::new(),
+            catalog,runtime:None,active:None,last_used:Instant::now(),switch_blocked:false,#[cfg(test)] actor101_fixture:None},downloads,profile:profile.to_owned(),tracker,updates:NativeLibraryUpdate::default(),session:None,worker:NativeDownloadWorker::new(),
             download_pending:true,download_blocked:false,local_review:None,cleanup_review:None,pending_mihon:None,pending_admission:None,download_error:cleanup_recovery_error})
     }
  pub fn review_local(&mut self,path:&Path,stop:&AtomicBool)->Result<Value>{
@@ -440,7 +441,14 @@ impl NativeReaderActor{
         self.pending_admission=None;
         self.transport.close()?;
         let catalog=self.transport.catalog()?;let runtime=self.transport.runtime(stop)?;
-        let (passive,descriptors)=diagnose("extension","passive-acquisition",self.state.acquire_keiyoushi_passive(action,&runtime,&catalog,stop))?;
+        #[cfg(test)]
+        let acquired=if let Some((replay,root))=self.transport.actor101_fixture.as_ref(){
+            if is_update||package.as_str()!=replay.pin().package{Err(INVALID)}
+            else{self.state.acquire_actor101_fixture(root,&runtime,&catalog,replay.pin())}
+        }else{self.state.acquire_keiyoushi_passive(action,&runtime,&catalog,stop)};
+        #[cfg(not(test))]
+        let acquired=self.state.acquire_keiyoushi_passive(action,&runtime,&catalog,stop);
+        let (passive,descriptors)=diagnose("extension","passive-acquisition",acquired)?;
         let mut approved=self.state.approve_install(passive,&catalog,&descriptors,|description|confirm("Tsugi extension installation",description)&&!stop.load(Ordering::Acquire))?.ok_or("Extension installation cancelled.")?;
         self.transport.close()?;check_stop(stop)?;
         let (host,witness)=match runtime.launch_source(&approved.launch_proof()?,&self.transport.owned_sources,stop){Ok(v)=>v,Err(e)=>{if e==UNREAPED{self.transport.switch_blocked=true;}return Err(e)}};
@@ -730,5 +738,172 @@ mod tests{
         assert_eq!(fs::read(&archive).unwrap(),original);
         assert!(!parent.join("read-tools").exists());
         fs::remove_dir_all(parent).unwrap();
+    }
+    #[cfg(target_os="windows")]
+    #[test]
+    #[ignore="requires exact five receipt-proven signed distributions, genuine standard worker and blocked network"]
+    fn actual_fixture101_production_actor(){
+        use crate::read_source_broker::actor_fixture::{ActorReplay,ACTOR_CASES};
+        let key=std::env::var("TSUGI_ACTOR101_CASE").expect("selected exact actor case");
+        let pin=ACTOR_CASES.iter().find(|p|p.source==key).expect("exact actor pin");
+        let replay=Arc::new(ActorReplay::new(pin).expect("exact previously accepted response fixture"));
+        let f=&replay.fixture;let a=&f.assertions;
+        let runtime=PathBuf::from(std::env::var_os("TSUGI_NATIVE_READER_RUNTIME_QA_ROOT").expect("pinned runtime fixture"));
+        let assets=PathBuf::from(std::env::var_os("TSUGI_ACTOR101_FIXTURE_ROOT").expect("pinned official publisher distribution fixture"));
+        let parent=std::env::temp_dir().join("tsugi-family101-actor-qa");fs::create_dir(&parent).expect("exclusive owned disposable profile");
+        let profile=parent.join("reading-native");let stop=AtomicBool::new(false);
+        let marker=parent.join("owned-test-marker");let mut guard=fs::OpenOptions::new().write(true).create_new(true).open(&marker).unwrap();
+        let mut nonce=[0u8;16];getrandom::fill(&mut nonce).unwrap();guard.write_all(&nonce).unwrap();drop(guard);
+        fn safe_tree(path:&std::path::Path,budget:&mut(usize,u64)){
+            use std::os::windows::fs::MetadataExt;
+            let meta=fs::symlink_metadata(path).expect("owned fixture path");
+            assert_eq!(meta.file_attributes()&0x400,0,"unexpected reparse point");
+            budget.0+=1;assert!(budget.0<=4096);
+            if meta.is_dir(){for entry in fs::read_dir(path).unwrap(){safe_tree(&entry.unwrap().path(),budget);}}
+            else{assert!(meta.is_file());budget.1+=meta.len();assert!(budget.1<=512*1024*1024);
+                let handle=fs::OpenOptions::new().read(true).open(path).unwrap();
+                crate::read_native_state::storage::verify_file_handle(&handle,false).expect("ordinary single-link file");}
+        }
+        let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(||{
+            let (chapter,prior_digest,prior_session,prior_generation);
+            let catalogue=|mode:&str,query:&str|serde_json::from_value::<ReadAction>(json!({"kind":"catalogue","source":pin.source,"mode":mode,"page":1,"query":query})).unwrap();
+            {
+                let mut actor=NativeReaderActor::open(&runtime,&profile).expect("private disposable test profile");
+                actor.transport.actor101_fixture=Some((replay.clone(),assets.clone()));
+                let catalog=actor.transport.catalog().expect("exact 101 policy catalog");
+                assert_eq!(actor.state.registry_source_inventory().unwrap()["totalCount"],1);
+                assert_eq!(catalog.source_fixture_popular(pin.package,pin.code,crate::read_source_broker::actor_fixture::hex32(pin.jar_sha),&f.source_ids,pin.source),Some(!f.search_only()));
+                let install=||ReadAction::InstallExtension{package:pin.package.into()};
+                let decline=actor.execute_with_confirm(install(),&stop,|title,description|{
+                    assert_eq!(title,"Tsugi extension installation");assert!(description.contains(pin.jar_sha)&&description.contains(pin.source));false
+                });
+                assert!(matches!(decline,Err("Extension installation cancelled.")));
+                assert_eq!(actor.state.registry_source_inventory().unwrap()["totalCount"],1);
+                assert!(actor.transport.active.is_none()&&actor.pending_admission.is_none());assert_eq!(replay.stats().attempts,0);
+                let installed=actor.execute_with_confirm(install(),&stop,|title,description|{
+                    assert_eq!(title,"Tsugi extension installation");assert!(description.contains(pin.jar_sha)&&description.contains(pin.source));true
+                }).expect("actual native install action, verified closed signed factory and atomic activation");
+                match installed{NativeReaderResponse::Data{value,..}=>assert_eq!(value["status"],"installed"),_=>panic!("expected native install receipt")}
+                assert!(actor.transport.active.is_none()&&actor.pending_admission.is_none());
+                let inventory=actor.state.inventory_with_catalog(Some(&catalog)).unwrap();
+                let rows=inventory["nodes"].as_array().unwrap();assert_eq!(rows.len(),2);
+                let row=rows.iter().find(|r|r["id"]==pin.source).unwrap();
+                assert_eq!(row["nativePageEvidence"],"authored-fixture");assert_eq!(row["nativePopularSupported"],!f.search_only());assert_eq!(row["permissionRecordedForVersion"],false);
+                eprintln!("ACTOR101_DECLINE_AND_SIGNED_ATOMIC_DISPOSABLE_ACTIVATION");
+                let denied=actor.execute_with_confirm(ReadAction::ReviewSourcePermissions{source:pin.source.into()},&stop,|title,description|{
+                    assert_eq!(title,"Tsugi source metadata access");assert!(description.contains(&f.metadata_origin));false
+                }).expect("metadata decline");
+                match denied{NativeReaderResponse::Data{value,..}=>assert_eq!(value["status"],"review-required"),_=>panic!("expected denied data")}
+                assert!(actor.execute_with_confirm(catalogue("search",&f.catalogue.query),&stop,|_,_|panic!("implicit permission")).is_err());
+                assert_eq!(replay.stats().attempts,0);assert!(actor.transport.active.is_none());
+                match actor.execute_with_confirm(ReadAction::ReviewSourcePermissions{source:pin.source.into()},&stop,|title,description|{
+                    assert_eq!(title,"Tsugi source metadata access");assert!(description.contains(&f.metadata_origin));true
+                }).expect("actual reviewed source permission"){
+                    NativeReaderResponse::Data{value,..}=>assert_eq!(value["status"],"approved"),_=>panic!("expected data")
+                }
+                eprintln!("ACTOR101_METADATA_DECLINE_NO_CALLBACK_THEN_APPROVAL");
+                let exact=|actor:&NativeReaderActor,listed:&Value,title:&str,locator:&str|{
+                    listed["mangas"].as_array().unwrap().iter().filter_map(|row|{
+                        let id=i32::try_from(row["id"].as_i64()?).ok()?;
+                        let target=actor.state.manga_target(id).ok()?;
+                        (row["title"]==title&&row["sourceId"]==pin.source&&target.locator==locator).then_some(id)
+                    }).collect::<Vec<_>>()
+                };
+                let popular=actor.execute_with_confirm(catalogue("popular",""),&stop,|_,_|panic!("catalogue cannot grant permission"));
+                if f.search_only(){assert!(popular.is_err());assert_eq!(replay.stats().attempts,0);}
+                else{
+                    let NativeReaderResponse::Data{value,..}=popular.expect("actual Popular") else{panic!("expected catalogue")};
+                    assert_eq!(exact(&actor,&value,&f.catalogue.expected_catalogue_title,&f.catalogue.exact_manga_locator).len(),1);
+                    if let Some(other)=&f.catalogue.queryless_distractor{
+                        assert_eq!(value["mangas"].as_array().unwrap().len(),2);assert_eq!(exact(&actor,&value,&other.title,&other.locator).len(),1);
+                    }
+                }
+                let listed=match actor.execute_with_confirm(catalogue("search",&f.catalogue.query),&stop,|_,_|panic!("search cannot grant permission")).expect("exact selected search"){
+                    NativeReaderResponse::Data{value,..}=>value,_=>panic!("expected search data")
+                };
+                let matches=exact(&actor,&listed,&f.catalogue.expected_catalogue_title,&f.catalogue.exact_manga_locator);
+                assert_eq!(matches.len(),1,"exact selected title and locator");
+                if let Some(other)=&f.catalogue.queryless_distractor{
+                    assert_eq!(listed["mangas"].as_array().unwrap().len(),1);assert!(exact(&actor,&listed,&other.title,&other.locator).is_empty());
+                }
+                assert_eq!(replay.stats().attempts,f.expected_catalogue());
+                let manga=matches[0];
+                let details=act(&mut actor,json!({"kind":"manga","id":manga}),&stop);
+                assert_ne!(details["cachedOnly"],true);assert_eq!(replay.hits("Details",200),f.expected_details());
+                let chapters=details["chapters"].as_array().unwrap();assert_eq!(chapters.len(),2);
+                let exact_chapter=|locator:&str|{
+                    let ids=chapters.iter().filter_map(|row|{
+                        let id=i32::try_from(row["id"].as_i64()?).ok()?;
+                        (actor.state.chapter_target(id).ok()?.chapter_locator==locator).then_some(id)
+                    }).collect::<Vec<_>>();assert_eq!(ids.len(),1);ids[0]
+                };
+                chapter=exact_chapter(&a.unlocked_chapter);let locked=exact_chapter(&a.unavailable_chapter);
+                let opened=act(&mut actor,json!({"kind":"chapter","id":chapter}),&stop);
+                assert_eq!(opened["pageCount"],a.exact_page_count as u64);assert_eq!(opened["isRead"],false);
+                let session=opened["session"].as_str().unwrap().to_owned();
+                let manifest=actor.session.as_ref().unwrap().manifest.as_ref().unwrap();
+                assert!(manifest.pages.iter().enumerate().all(|(i,p)|p["index"]==i as u64&&p["imageUrl"]==a.ordered_page_urls[i]));
+                prior_digest=manifest.digest;prior_session=session.clone();
+                prior_generation=actor.transport.active.as_ref().unwrap().host.actor_binding().generation;
+                assert_eq!(replay.image_hits(0)+replay.image_hits(1),0);
+                let background=actor.execute_with_confirm(ReadAction::Page{chapter_id:chapter,index:0,interactive:false},&stop,|_,_|panic!("background cannot prompt"));
+                assert!(matches!(background,Err("Network origin requires review on a selected page.")));
+                assert_eq!(replay.image_hits(0)+replay.image_hits(1),0);
+                let refused=actor.execute_with_confirm(ReadAction::Page{chapter_id:chapter,index:0,interactive:true},&stop,|title,_|{assert_eq!(title,"Tsugi source media origin");false});
+                assert!(matches!(refused,Err("Media origin approval cancelled.")));
+                assert_eq!(replay.image_hits(0)+replay.image_hits(1),0);
+                for i in [0,1]{
+                    let page=actor.execute_with_confirm(ReadAction::Page{chapter_id:chapter,index:i,interactive:i==0},&stop,|title,description|{
+                        assert_eq!(i,0);assert_eq!(title,"Tsugi source media origin");assert!(description.contains(&f.declared_media_origin));true
+                    }).expect("actual selected authored page through production actor");
+                    match page{NativeReaderResponse::Page{image,delivery}=>{
+                        assert_eq!(image.mime,"image/png");assert_eq!(image.bytes,f.image(i).bytes());assert_eq!(delivery.index,i);
+                        actor.record_delivered(delivery).expect("verified actual page receipt");
+                    },_=>panic!("expected actual decoded image")}
+                }
+                assert_eq!(replay.image_hits(0),1);assert_eq!(replay.image_hits(1),1);
+                for (index,finished) in [(2,false),(1,true)]{
+                    assert!(actor.execute_with_confirm(serde_json::from_value(json!({"kind":"progress","chapterId":chapter,"session":session,"index":index,"finished":finished})).unwrap(),&stop,|_,_|panic!("progress cannot prompt")).is_err());
+                }
+                act(&mut actor,json!({"kind":"progress","chapterId":chapter,"session":session,"index":1,"finished":false}),&stop);
+                act(&mut actor,json!({"kind":"close-chapter","chapterId":chapter,"session":session}),&stop);
+                let before=replay.image_hits(0)+replay.image_hits(1);
+                let locked_result=actor.execute_with_confirm(serde_json::from_value(json!({"kind":"chapter","id":locked})).unwrap(),&stop,|_,_|panic!("unavailable chapter must not grant access"));
+                assert!(locked_result.is_err());assert_eq!(before,replay.image_hits(0)+replay.image_hits(1));assert!(!actor.has_open_chapter());
+                if f.locked_metadata(){assert_eq!(replay.locked_metadata_hits(),1);assert_eq!(replay.stats().expected_access_refusals,0);}
+                else{assert_eq!(replay.hits("Pages",403),1);assert_eq!(replay.stats().expected_access_refusals,1);}
+                assert_eq!(replay.stats().denied,0);assert!(replay.stats().admitted.iter().enumerate().all(|(i,n)|*n==f.expected_first_route_hits(i)));
+                actor.transport.close().expect("first actor host reaped");
+                eprintln!("ACTOR101_EXACT_SEARCH_DETAILS_MANIFEST_FIRST_MIDDLE_LOCKED_REFUSAL");
+            }
+            let prior_stats=replay.stats();let prior_pages=replay.hits("Pages",200);
+            {
+                let mut actor=NativeReaderActor::open(&runtime,&profile).expect("fresh exact private test profile reopen");
+                actor.transport.actor101_fixture=Some((replay.clone(),assets.clone()));
+                let opened=act(&mut actor,json!({"kind":"chapter","id":chapter}),&stop);
+                assert_eq!(opened["pageCount"],a.exact_page_count as u64);assert_eq!(opened["lastPageRead"],1);assert_eq!(opened["isRead"],false);
+                let session=opened["session"].as_str().unwrap().to_owned();assert_ne!(session,prior_session);
+                assert_eq!(actor.session.as_ref().unwrap().digest,prior_digest);
+                assert_ne!(actor.transport.active.as_ref().unwrap().host.actor_binding().generation,prior_generation);
+                let stale=actor.execute_with_confirm(serde_json::from_value(json!({"kind":"progress","chapterId":chapter,"session":prior_session,"index":1,"finished":false})).unwrap(),&stop,|_,_|panic!("stale session cannot prompt"));
+                assert!(stale.is_err());
+                assert_eq!(act(&mut actor,json!({"kind":"close-chapter","chapterId":chapter,"session":prior_session}),&stop)["closed"],false);
+                assert_eq!(actor.session.as_ref().unwrap().token,session);
+                let page=actor.execute_with_confirm(ReadAction::Page{chapter_id:chapter,index:1,interactive:false},&stop,|_,_|panic!("exact durable media permission changed")).expect("reopened page");
+                match page{NativeReaderResponse::Page{image,delivery}=>{assert_eq!(image.bytes,f.image(1).bytes());assert_eq!(delivery.index,1);actor.record_delivered(delivery).unwrap();},_=>panic!("expected exact resumed page")}
+                act(&mut actor,json!({"kind":"close-chapter","chapterId":chapter,"session":session}),&stop);
+                actor.transport.close().expect("reopened actor host reaped");
+                assert_eq!(replay.image_hits(0),1);assert_eq!(replay.image_hits(1),2);assert_eq!(replay.stats().denied,0);
+                let after=replay.stats();assert_eq!(after.attempts,prior_stats.attempts+2);
+                assert_eq!(after.expected_access_refusals,prior_stats.expected_access_refusals);
+                assert_eq!(replay.hits("Pages",200),prior_pages+1);
+                assert_eq!(after.admitted.iter().sum::<usize>(),prior_stats.admitted.iter().sum::<usize>()+2);
+            }
+            eprintln!("ACTOR101_FRESH_ACTOR_REOPEN_EXACT_UNFINISHED_MIDDLE");
+        }));
+        // On uncertainty, leave the exclusively owned fixture quarantined; no recursive removal until actual proof succeeds.
+        result.expect("actual production actor stage failed; leave isolated root");
+        assert_eq!(fs::read(&marker).unwrap(),nonce);safe_tree(&parent,&mut(0,0));fs::remove_dir_all(&parent).expect("disposable actor root removed");assert!(!parent.exists());
+        eprintln!("ACTOR101_RESULT source={} policy={} fixture={} controlled_disposable_actor=true cleaned=true live_provider=false",pin.source,pin.policy_sha,pin.fixture_sha);
     }
 }

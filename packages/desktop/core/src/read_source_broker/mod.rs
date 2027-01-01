@@ -650,3 +650,6 @@ pub(crate) mod profiles;
 pub(crate) mod manifest;
 #[cfg(test)]
 mod tests;
+
+#[cfg(all(test,windows,feature="native-reader"))]
+pub(crate) mod actor_fixture;

@@ -364,3 +364,54 @@ impl NativeReaderState{
         check_factory(&artifact.launch_proof()?,w)
     }
 }
+
+// Test-only immutable code distribution path. Existing exact production
+// approve_install/pair_contained/permission gates remain responsible for admission.
+#[cfg(test)]
+impl NativeReaderState {
+    pub(crate) fn acquire_actor101_fixture(&mut self,root:&Path,runtime:&TrustedRuntime,catalog:&NativePolicyCatalog,
+        pin:&'static crate::read_source_broker::actor_fixture::CasePin)->Result<(PassiveArtifact,Vec<PolicyDescriptor>)>{
+        use crate::read_source_broker::actor_fixture::{ACTOR_CASES,hex32};
+        use std::fs;
+        production_profile(self)?;runtime.verify_retained()?;catalog.verify_retained()?;
+        if !root.is_absolute()||!ACTOR_CASES.iter().any(|p|std::ptr::eq(p,pin))||pin.count!=1{return Err(NOT_READY)}
+        const INDEX_SHA:&str="12798723a7c1d1e209affc7a5666c823fd33d08b8ededc9099821e2946d6fa7c";
+        const INDEX_SIZE:usize=1891428;
+        const SIGNER:&str="9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2";
+        const REPO:&str="https://github.com/keiyoushi/extensions/raw/repo/index.json";
+        let url=format!("https://github.com/keiyoushi/extensions/releases/download/{}/{}",pin.tag,pin.filename);
+        let bounded=|name:&str,limit:usize|->Result<Vec<u8>>{
+            let p=root.join(name);let meta=fs::symlink_metadata(&p).map_err(|_|NOT_READY)?;
+            if !meta.is_file()||meta.file_type().is_symlink()||meta.len()>limit as u64{return Err(NOT_READY)}
+            let data=fs::read(&p).map_err(|_|NOT_READY)?;
+            if data.len() as u64!=meta.len(){return Err(NOT_READY)}Ok(data)
+        };
+        let index=bounded("index.json",INDEX_SIZE)?;
+        if index.len()!=INDEX_SIZE||sha(&index)!=INDEX_SHA{return Err(NOT_READY)}
+        let release:Value=serde_json::from_slice(&bounded("release.json",8*1024*1024)?).map_err(|_|NOT_READY)?;
+        if release["id"]!=pin.release_id||release["tag_name"]!=pin.tag||release["draft"]!=false||release["prerelease"]!=false{return Err(NOT_READY)}
+        let list=release["assets"].as_array().filter(|a|a.len()<=2000).ok_or(NOT_READY)?;
+        let mut rows=list.iter().filter(|a|a["name"]==pin.filename||a["browser_download_url"]==url);
+        let row=rows.next().ok_or(NOT_READY)?;
+        if rows.next().is_some()||row["id"]!=pin.asset_id||row["state"]!="uploaded"||row["name"]!=pin.filename||
+            row["browser_download_url"]!=url||row["size"].as_u64()!=Some(pin.size as u64)||row["digest"]!=format!("sha256:{}",pin.jar_sha){return Err(NOT_READY)}
+        let bytes=bounded("publisher.jar",pin.size)?;
+        if bytes.len()!=pin.size||sha(&bytes)!=pin.jar_sha{return Err(NOT_READY)}
+        let review=self.review_repository(REPO,&index)?;
+        if review.signer.as_deref()!=Some(SIGNER){return Err(NOT_READY)}
+        let id=review.id().to_owned();self.commit_repository(review,&id,true)?;
+        let action=ReadAction::InstallExtension{package:pin.package.into()};let target=self.review_jar_target(&action)?;
+        if target.target.metadata.jar_url.as_deref()!=Some(url.as_str())||target.target.code!=pin.code||
+            target.target.metadata.version!=pin.version||target.target.ids!=BTreeSet::from([pin.source.into()])||
+            target.target.signer!=SIGNER{return Err(NOT_READY)}
+        let descriptors=catalog.descriptors_for(pin.package,pin.code,hex32(pin.jar_sha),&target.target.ids)?;
+        if descriptors.len()!=1||descriptors[0].catalog_digest()!=hex32(pin.policy_sha)||
+            descriptors[0].source().to_string()!=pin.source{return Err(NOT_READY)}
+        let published=PublishedAsset{owner:self.instance,target:target.target.clone(),sha:pin.jar_sha.into(),size:pin.size,evidence:DigestEvidence::Published};
+        let tool=PassiveVerifier{java:runtime.passive_verifier_java().to_owned(),classpath:runtime.passive_verifier_classpath().to_owned()};
+        let mut passive=self.passive_jar_bytes(&action,target,Some(published),&bytes,&tool)?;
+        runtime.verify_retained()?;catalog.verify_retained()?;passive.verify_retained()?;
+        permission::validate_candidate_descriptors(&passive.candidate,&descriptors)?;
+        Ok((passive,descriptors))
+    }
+}
