@@ -599,12 +599,12 @@ fn minimal_child_environment(system_root:&str,local:&Path,temp:&Path)->Result<Ve
     env.push(0);
     Ok(env)
 }
-const PROBE_MARKERS:[&[u8];6]=[
+const PROBE_MARKERS:[&[u8];5]=[
     b"QA-PROBE enter\n",b"QA-PROBE args\n",b"QA-PROBE env\n",
-    b"QA-PROBE file\n",b"QA-PROBE net\n",b"QA-PROBE decoy\n",
+    b"QA-PROBE file\n",b"QA-PROBE net\n",
 ];
 fn probe_phase(n:u8)->&'static str{
-    match n{0=>"before-entry",1=>"entry",2=>"arguments",3=>"environment",4=>"protected-file",5=>"loopback",6=>"decoy",_=>"invalid"}
+    match n{0=>"before-entry",1=>"entry",2=>"arguments",3=>"environment",4=>"protected-file",5=>"loopback",_=>"invalid"}
 }
 // The trusted, separately pinned probe only. No Wasm/guest output is used
 // as diagnostic text. Parse the exact ordered prefix after Job reap, require
@@ -800,6 +800,13 @@ fn launch<T: Send + 'static>(
         let gate = (|| -> Result<()> {
             check(AssignProcessToJobObject(j.0, proc.0), "assign exact job")?;
             validate_child(proc.0, profile.sid, j.0)?;
+            // Inspect the suspended child's handle slot before startup can reuse it.
+            let mut copy = null_mut();
+            if DuplicateHandle(proc.0, decoy, GetCurrentProcess(), &mut copy, 0, 0, DUPLICATE_SAME_ACCESS) != 0 {
+                drop(Handle(copy));
+                bail!("decoy handle slot occupied");
+            }
+            ensure!(GetLastError() == ERROR_INVALID_HANDLE, "decoy exclusion unverified");
             Ok(())
         })();
         if let Err(e) = gate {
@@ -1000,7 +1007,6 @@ fn run(error_mode:&QaErrorMode) -> Result<serde_json::Value> {
     let probe_args = [
         sentinel.0.as_os_str().to_os_string(),
         OsString::from(addr.port().to_string()),
-        OsString::from((decoy.0 as usize).to_string()),
     ];
     let progress=std::sync::Arc::new(ProbeTrace::default());
     let reader_progress=progress.clone();
@@ -1152,7 +1158,7 @@ mod profile_layout_tests{
    let mut output=PROBE_MARKERS.concat();output.extend_from_slice(b"{}");
    let progress=AtomicU8::new(0);
    assert_eq!(probe_payload(&output,&progress).unwrap(),b"{}");
-   assert_eq!(progress.load(Ordering::Acquire),6);
+   assert_eq!(progress.load(Ordering::Acquire),PROBE_MARKERS.len() as u8);
    for n in 0..PROBE_MARKERS.len(){
        progress.store(0,Ordering::Release);
        let truncated=PROBE_MARKERS[..n].concat();

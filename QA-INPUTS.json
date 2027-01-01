@@ -99,9 +99,9 @@
     },
     {
       "path": "controller/src/bin/containment-probe.rs",
-      "bytes": 2818,
-      "sha256": "b494adfbd026ba163e52ee6051a1a9724e32ea9f0dd8e2f90e7e4ff6d00b7ffb",
-      "git_blob": "742a56846daf23636310df468a6d2cb5b51f0323"
+      "bytes": 2455,
+      "sha256": "10c4bf8f1229eafe6800340d42a0ca219ec76f95d3932f7ee0e626bc31c774c6",
+      "git_blob": "b248c9b6d13e1dede5dbfc06ce19210ee61d17d2"
     },
     {
       "path": "controller/src/fixture.rs",
@@ -135,9 +135,9 @@
     },
     {
       "path": "controller/src/win.rs",
-      "bytes": 53002,
-      "sha256": "7c356fdac6e6fc48a1256e3d07e4bb6123d8eedfadb5f7064274e1d597b5854f",
-      "git_blob": "141ed390cb4abcfccad4c90fc86368c0febc5632"
+      "bytes": 53372,
+      "sha256": "7e6353651682cefe605f58fefbbcebeca82deeaeb4cf094acc1b3fbeccc8bed8",
+      "git_blob": "1d7123387e3c9b40d508eee05fd7eeaccd07e938"
     },
     {
       "path": "loopback-worker/Cargo.lock",
