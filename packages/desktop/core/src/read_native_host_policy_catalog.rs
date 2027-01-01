@@ -152,9 +152,9 @@ mod tests{
     fn actual_reviewed_policy_catalog_pins(){
         let root=std::path::PathBuf::from(std::env::var_os("TSUGI_NATIVE_READER_POLICY_QA_ROOT").unwrap());
         let c=NativePolicyCatalog::load(&root).unwrap().unwrap();
-        assert_eq!(c.index.len(),115);
+        assert_eq!(c.index.len(),116);
         let mut fixture_count=0;let mut search_only=0;let mut page_count=0;
-        let mut source_count=0;let mut reviewable=0;
+        let mut source_count=0;let mut reviewable=0;let mut exact_static_images=0;
         for ((package,code),r) in &c.index{
             let (_pin,bytes)=file_bytes(&root.join(&r.descriptor_path),MAX_DESCRIPTOR).unwrap();
             let descriptors=load_reviewed_policy(&bytes,r.descriptor_sha,package,*code,r.jar_sha,&r.ids).unwrap();
@@ -174,9 +174,16 @@ mod tests{
             }
             source_count+=descriptors.len();
             reviewable+=descriptors.iter().filter(|d|d.reviewable_media()).count();
-            assert!(descriptors.iter().all(|d|d.capabilities()&16==0));
+            if package=="eu.kanade.tachiyomi.extension.all.peppercarrot"{
+                assert_eq!(*code,106002);assert_eq!(r.jar_sha,decode_digest("2167649fd5fbbf6e881ab3504051bfccba940e13ab63332a410555f70fe572f4").unwrap());
+                assert_eq!(r.descriptor_sha,decode_digest("c1197321894399e4d4841276079438411db17ce627dd023cd9560f7db2f7afd6").unwrap());
+                assert_eq!(r.ids,BTreeSet::from(["279282683217001983".to_owned()]));assert!(r.fixture_sources.is_empty());
+                assert_eq!(descriptors.len(),1);assert_eq!(descriptors[0].capabilities(),29);assert!(!descriptors[0].reviewable_media());
+                assert_eq!(descriptors[0].metadata_origins(),&["https://www.peppercarrot.com"]);assert_eq!(descriptors[0].media_origins(),&["https://www.peppercarrot.com"]);
+                exact_static_images+=1;
+            }else{assert!(descriptors.iter().all(|d|d.capabilities()&16==0));}
             assert_eq!(c.has_reviewed_package_sources(package,*code,&r.ids),descriptors.iter().any(|d|d.capabilities()&15!=0));
         }
-        assert_eq!(source_count,116);assert_eq!(fixture_count,101);assert_eq!(search_only,22);assert_eq!(page_count,106);assert!(reviewable>0);
+        assert_eq!(source_count,117);assert_eq!(fixture_count,101);assert_eq!(search_only,22);assert_eq!(page_count,107);assert_eq!(exact_static_images,1);assert!(reviewable>0);
     }
 }

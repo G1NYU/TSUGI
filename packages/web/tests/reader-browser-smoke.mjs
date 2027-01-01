@@ -213,6 +213,7 @@ import { verifySharedSidebarCorrectionsBrowser } from './shared-sidebar-correcti
 import { verifyWorkspaceAtmosphereBrowser } from './workspace-atmosphere-browser.mjs';
 import { verifyReaderExtensionRecoveryBrowser } from './reader-extension-recovery-browser.mjs';
 import { verifyRedoReaderBrowser } from './redo-reader-browser.mjs';
+import { verifyScancoreNormalLaneBrowser } from './scancore-lane-browser.mjs';
 import { verifyReaderProviderTransitionBrowser } from './reader-provider-transition-browser.mjs';
 import { verifyKotatsuFeedBrowser } from './reader-feed-kotatsu-browser.mjs';
 import { verifyKotatsuHealthBrowser, verifyKotatsuSourceAssessmentBrowser } from './reader-kotatsu-health-browser.mjs';
@@ -926,6 +927,7 @@ readerSmoke: try {
   const independentFailures = [];
   const attemptedVerifiers = new Set();
   const independentVerifiers = [
+    ['verifyScancoreNormalLaneBrowser', browser => verifyScancoreNormalLaneBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyReaderProviderTransitionBrowser', browser => verifyReaderProviderTransitionBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyKotatsuFeedBrowser', browser => verifyKotatsuFeedBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyKotatsuHealthBrowser', browser => verifyKotatsuHealthBrowser({browser,origin,installDesktopFixture,screenshotDir})],

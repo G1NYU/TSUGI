@@ -1,8 +1,6 @@
-//! Separate dormant Scancore runtime/source launcher. No production runtime
-//! constructor, activation, host selection, or factory admission mint.
-//! Reuse native held bundle/source/Job/pipe C++ authority, not a second
-//! sandbox or a caller-selected command line. The final source-built V2
-//! manifest pin must be reviewed before a real factory can mint.
+//! Separate exact reviewed Scancore runtime/source launcher. One held native
+//! bundle/source/Job/pipe C++ authority, not a second sandbox or a
+//! caller-selected command line. A scope exists only for reviewed live pins.
 use super::{RegistryExpected,Result,INVALID,scancore_declared_base};
 use sha2::{Digest,Sha256};
 
@@ -35,7 +33,11 @@ fn source_scope(runtime:[u8;32],registry:&RegistryExpected)->Result<[u8;32]>{
 #[cfg(all(windows,feature="native-reader"))]
 mod windows{
     use super::*;
-    use super::super::{RuntimeManifest,MAX_MANIFEST};
+    use super::super::{RuntimeManifest,MAX_MANIFEST,ObservedFactory,InventoryRow,verify_runtime_observation};
+    use crate::{read_scancore_parent::{ScancoreRuntimeAdmission,relay::MediaRelay},read_source_broker::{ActorBinding,manifest::PolicyDescriptor},
+        read_native_host_transport::{Op,PipeHost,broker_lab::BrokerPlan},read_runtime::private_storage::CurrentUser};
+    use serde_json::Value;
+    use std::time::Duration;
     use crate::{read_native_host_runtime::generation_name,
         read_native_host_transport::{ChildControl,UNREAPED},
         read_native_state::registry::artifact::production::ScancoreRegistryProof};
@@ -80,6 +82,9 @@ mod windows{
         // invoked by any production code or automatically by a unit test.
         #[cfg(test)]
         fn prepare_authored(package_root:&Path,owned_root:&Path,sources_root:&Path,pin:[u8;32])->Result<Rc<Self>>{
+            Self::prepare_pinned(package_root,owned_root,sources_root,pin)
+        }
+        fn prepare_pinned(package_root:&Path,owned_root:&Path,sources_root:&Path,pin:[u8;32])->Result<Rc<Self>>{
             use std::{fs::OpenOptions,io::Read,os::windows::fs::{OpenOptionsExt,MetadataExt}};
             if !package_root.is_absolute()||!owned_root.is_absolute()||!sources_root.is_absolute()
                 ||package_root.file_name()!=Some(OsStr::new("reader-scancore-runtime"))
@@ -166,9 +171,175 @@ mod windows{
     /// sequence relay from hello onward and confirm cleanup before switch.
     /// No generic Mango host witness; no factory admission or renderer access.
     struct PendingScancoreChild{child:ScancoreChild,pipes:TransferredPipes,staged_jar:PathBuf,registry:RegistryExpected}
+    /// Build-owned exact live gate. Any different catalog, cover pin, source,
+    /// signed inventory or held runtime fails closed. No renderer flag.
+    pub(crate) struct ReviewedScancoreScope{runtime_sha:[u8;32],source_scope:[u8;32],registry_sha:[u8;32],policy_sha:[u8;32]}
+    impl ReviewedScancoreScope{
+        pub(crate) fn requires_source(source:&str)->bool{source=="279282683217001983"}
+        pub(crate) fn requires_package(package:&str)->bool{package=="eu.kanade.tachiyomi.extension.all.peppercarrot"}
+        pub(crate) fn for_source(source:&str)->Option<Self>{
+            // Official exact PepperCarrot signed JAR, live native run
+            // 53191562397 / artifact SHA256 8e0adcc23484cec1ebf28171638e22db8ca26e14fe25a33d5236a07f217ec749.
+            // The independently reviewed product descriptor and cover are
+            // separate build pins; the test-only broker is not a grant.
+            const PEPPER_POLICY_SHA:&str="c1197321894399e4d4841276079438411db17ce627dd023cd9560f7db2f7afd6";
+            const PEPPER_COVER_BYTES:&[u8]=include_bytes!("../../reader-policies/covers/ad925a7d72020473b65911046f2b4edd2028c596fb8999793b778d99f4309f4b.json");
+            if source!="279282683217001983"||
+                option_env!("TSUGI_NATIVE_READER_POLICY_CATALOG_SHA256")!=Some("e2f88b2f73b29176fa6d94e145302f24df3891148043ebab18f037ea57532f9d")||
+                hex(&Sha256::digest(PEPPER_COVER_BYTES))!="ad925a7d72020473b65911046f2b4edd2028c596fb8999793b778d99f4309f4b"{
+                return None
+            }
+            let decode=super::super::digest;
+            Some(Self{
+                runtime_sha:decode("3c6622b028db43029da936639a1c7d76d1532ea88e0c227b66b04d5b53d0cef5").ok()?,
+                source_scope:decode("2d5176b62f7707beb6a0eaaa27396028c29ffcb4ac1d87302a926d9fd0b46ece").ok()?,
+                registry_sha:decode("8d747c31f5453821c9b0c37caf0d3eebaa55cadfb42b3dd9ada415d33efa5007").ok()?,
+                policy_sha:decode(PEPPER_POLICY_SHA).ok()?,
+            })
+        }
+        // Passive UI policy evidence, not an installed artifact or consent
+        // witness. Actual launch still proves the full registry and held JAR.
+        pub(crate) fn matches_descriptor(&self,d:&PolicyDescriptor)->bool{
+            d.source()==279282683217001983&&d.package()=="eu.kanade.tachiyomi.extension.all.peppercarrot"&&
+            d.version_code()==106002&&super::super::digest("2167649fd5fbbf6e881ab3504051bfccba940e13ab63332a410555f70fe572f4").is_ok_and(|sha|sha==d.package_sha256())&&
+            d.catalog_digest()==self.policy_sha&&d.source_ids().len()==1&&d.source_ids().contains("279282683217001983")&&
+            d.exact_static_scope()==Some(("en","/en/webcomic/ep01_Potion-of-Flight.html"))
+        }
+    }
+    // Build-reviewed static identity excludes the ephemeral launch
+    // generation but includes the entire signed source inventory. The actual
+    // per-process registry comparison below still checks generation/FileId.
+    fn canonical_registry_digest(mut value:Value)->Result<[u8;32]>{
+        // The build pin is lexical-order canonical JSON even if a future
+        // workspace dependency enables serde_json/preserve_order.
+        value.sort_all_objects();
+        let bytes=serde_json::to_vec(&value).map_err(|_|INVALID)?;
+        Ok(Sha256::digest(bytes).into())
+    }
+    fn reviewed_registry_digest(r:&RegistryExpected)->Result<[u8;32]>{
+        canonical_registry_digest(serde_json::json!({"repo":r.repo,"package":r.package,"signer":hex(&r.signer),
+            "jarSha":hex(&r.jar_sha),"jarSize":r.jar_size,"version":r.version,"versionCode":r.code,"entrypoint":r.entrypoint,
+            "source":r.source.to_string(),"sources":r.sources}))
+    }
+    #[cfg(test)]
+    #[test]
+    fn exact_live_registry_digest_is_order_independent(){
+        let value=serde_json::json!({"repo":"https://github.com/keiyoushi/extensions/raw/repo/index.pb",
+            "package":"eu.kanade.tachiyomi.extension.all.peppercarrot","signer":"9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+            "jarSha":"2167649fd5fbbf6e881ab3504051bfccba940e13ab63332a410555f70fe572f4","jarSize":194896,"version":"1.6.2",
+            "versionCode":106002,"entrypoint":"keiyoushi.source.Generated","source":"279282683217001983",
+            "sources":{"279282683217001983":["all","https://www.peppercarrot.com"]}});
+        assert_eq!(hex(&canonical_registry_digest(value.clone()).unwrap()),"8d747c31f5453821c9b0c37caf0d3eebaa55cadfb42b3dd9ada415d33efa5007");
+        let mut changed=value;changed["sources"]["279282683217001983"][0]=serde_json::json!("en");
+        assert_ne!(hex(&canonical_registry_digest(changed).unwrap()),"8d747c31f5453821c9b0c37caf0d3eebaa55cadfb42b3dd9ada415d33efa5007");
+    }
+    fn exact_descriptor(r:&RegistryExpected,d:&PolicyDescriptor,policy_sha:[u8;32])->bool{
+        policy_sha!=[0;32]&&d.catalog_digest()==policy_sha&&d.source()==r.source&&d.package()==r.package&&
+            d.version_code()==r.code&&d.package_sha256()==r.jar_sha&&r.sources.keys().eq(d.source_ids().iter())
+    }
+    /// One actual held C++ Scancore owner; never aliases Mango or accepts
+    /// caller-supplied admission/binding. Retains the exact signed registry
+    /// handle, native bundle, process/Job and global relay sequence.
+    pub(crate) struct ScancoreContainedHost{
+        pipe:PipeHost<ScancoreChild>,runtime:Rc<HeldScancoreRuntime>,registry:RegistryExpected,
+        admission:ScancoreRuntimeAdmission,binding:ActorBinding,jar_sha:String,policy_sha:[u8;32],
+    }
+    impl ScancoreContainedHost{
+        pub(crate) fn launch(scope:ReviewedScancoreScope,proof:&ScancoreRegistryProof<'_>,descriptor:&PolicyDescriptor,
+            package_root:&Path,owned_root:&Path,sources_root:&Path,stop:&AtomicBool)->Result<Self>{
+            if proof.launch().requested_source()!=Some(proof.selected_source()){return Err(INVALID)}
+            Self::launch_inner(scope,proof,descriptor,package_root,owned_root,sources_root,stop)
+        }
+        pub(crate) fn admit_passive(scope:ReviewedScancoreScope,proof:&ScancoreRegistryProof<'_>,descriptor:&PolicyDescriptor,
+            package_root:&Path,owned_root:&Path,sources_root:&Path,stop:&AtomicBool)->Result<ScancoreClosedFactoryWitness>{
+            if proof.launch().requested_source().is_some(){return Err(INVALID)}
+            let mut active=Self::launch_inner(scope,proof,descriptor,package_root,owned_root,sources_root,stop)?;
+            // No registry activation from cancellation/reap alone. Exact
+            // exact shutdown response and natural clean exit0/Job0 are independently required.
+            if let Err(e)=active.pipe.close_clean(){return Err(if active.pipe.close_for_switch().is_ok(){e}else{UNREAPED})}
+            active.runtime.verify_retained()?;
+            if stop.load(Ordering::Acquire){return Err(INVALID)}
+            Ok(ScancoreClosedFactoryWitness{registry:active.registry,runtime_sha:active.runtime.manifest_sha,policy_sha:active.policy_sha})
+        }
+        fn launch_inner(scope:ReviewedScancoreScope,proof:&ScancoreRegistryProof<'_>,descriptor:&PolicyDescriptor,
+            package_root:&Path,owned_root:&Path,sources_root:&Path,stop:&AtomicBool)->Result<Self>{
+            let registry=RegistryExpected::from_registry(proof)?;
+            if source_scope(scope.runtime_sha,&registry)?!=scope.source_scope||
+                reviewed_registry_digest(&registry)?!=scope.registry_sha||
+                !scope.matches_descriptor(descriptor)||!exact_descriptor(&registry,descriptor,scope.policy_sha)||stop.load(Ordering::Acquire){return Err(INVALID)}
+            let user=CurrentUser::get()?;for root in [owned_root,sources_root]{user.create_root(root)?;user.verify(root,true)?;}
+            let runtime=HeldScancoreRuntime::prepare_pinned(package_root,owned_root,sources_root,scope.runtime_sha)?;
+            let pending=runtime.clone().launch_registry(registry,proof.launch().jar_path(),stop)?;
+            let PendingScancoreChild{child,pipes,staged_jar,registry}=pending;
+            let generation=match crate::read_native_host_runtime::next_broker_generation(){
+                Ok(v)=>v,Err(e)=>return Err(if child.cancel(){e}else{UNREAPED})};
+            let binding=ActorBinding{source:registry.source,package_sha256:registry.jar_sha,generation};
+            let jar_sha=hex(&registry.jar_sha);
+            let staged=match staged_jar.to_str(){Some(v)=>v.to_owned(),None=>return Err(if child.cancel(){INVALID}else{UNREAPED})};
+            let mut relay=MediaRelay::held(binding.clone(),registry.package.clone(),staged,hex(&registry.signer));
+            let TransferredPipes{input,output,errors}=pipes;
+            let mut pipe=PipeHost::from_pipes_with(child,input,output,errors,1,move|w,input,output|{
+                match w{Some(w) if w.op==Op::Inventory=>relay.bootstrap(w,input,output),
+                    Some(w)=>relay.exchange(w,input,output),None=>relay.shutdown(input,output)}
+            })?;
+            let validated=(||{
+                let bytes=pipe.request(Op::Inventory,binding.source,vec![],stop,Duration::from_secs(15))?;
+                let v:Value=serde_json::from_slice(&bytes).map_err(|_|INVALID)?;
+                let rows=v["inventory"].as_array().ok_or(INVALID)?;
+                let inventory=rows.iter().map(|row|Ok(InventoryRow{
+                    id:row["id"].as_str().ok_or(INVALID)?.to_owned(),
+                    lang:row["lang"].as_str().ok_or(INVALID)?.to_owned(),
+                    base_url:row["baseUrl"].as_str().ok_or(INVALID)?.to_owned(),
+                })).collect::<Result<Vec<_>>>()?;
+                runtime.verify_retained()?;
+                if !pipe.alive()||stop.load(Ordering::Acquire){return Err(INVALID)}
+                let observed=ObservedFactory{runtime_sha:runtime.manifest_sha,host_version:v["version"].as_str().ok_or(INVALID)?.to_owned(),
+                    binding:binding.clone(),launch_generation:registry.launch_generation.clone(),package:registry.package.clone(),
+                    signer:registry.signer,jar_size:registry.jar_size,version:registry.version.clone(),code:registry.code,
+                    entrypoint:registry.entrypoint.clone(),jar:registry.jar.try_clone().map_err(|_|INVALID)?,inventory};
+                verify_runtime_observation(runtime.manifest_sha,&registry,&observed)
+            })();
+            let admission=match validated{Ok(v)=>v,Err(e)=>return Err(if pipe.close_for_switch().is_ok(){e}else{UNREAPED})};
+            Ok(Self{pipe,runtime,registry,admission,binding,jar_sha,policy_sha:scope.policy_sha})
+        }
+        pub(crate) fn source(&self)->i64{self.binding.source}
+        pub(crate) fn jar_sha(&self)->&str{&self.jar_sha}
+        pub(crate) fn actor_binding(&self)->ActorBinding{self.binding.clone()}
+        pub(crate) fn admission(&self)->&ScancoreRuntimeAdmission{&self.admission}
+        pub(crate) fn sequence(&self)->u64{self.pipe.sequence()}
+        pub(crate) fn validate_current(&self,proof:&ScancoreRegistryProof<'_>,descriptor:&PolicyDescriptor)->Result<()>{
+            self.runtime.verify_retained()?;
+            let now=RegistryExpected::from_registry(proof)?;
+            if !self.pipe.alive()||!self.registry.same_current(&now)||!exact_descriptor(&now,descriptor,self.policy_sha)||!self.admission.matches(&self.binding,
+                &now.sources.get(&now.source.to_string()).ok_or(INVALID)?.0){return Err(INVALID)}
+            Ok(())
+        }
+        pub(crate) fn request(&mut self,proof:&ScancoreRegistryProof<'_>,descriptor:&PolicyDescriptor,op:Op,payload:Vec<u8>,stop:&AtomicBool,broker:BrokerPlan)->Result<Vec<u8>>{
+            self.validate_current(proof,descriptor)?;
+            if !matches!(op,Op::Catalogue|Op::Manga|Op::Chapter|Op::Page|Op::ResolveImage|Op::Cover)||!broker.matches_binding(&self.binding){return Err(INVALID)}
+            if op==Op::Cover&&!matches!(&broker,BrokerPlan::Manifest{target:crate::read_native_host_transport::broker_lab::Target::Cover{..},..}){return Err(INVALID)}
+            self.pipe.request_scoped(op,self.binding.source,payload,stop,Duration::from_secs(15),Some(broker))
+        }
+        // Exact shutdown/Job reap uses the same bounded parent lifecycle. A clean
+        // passive factory witness is deliberately not minted by this owner.
+        pub(crate) fn close(mut self)->Result<()>{self.pipe.close_for_switch()}
+    }
+    // Fields private to the native holder. No authored fixture or generic
+    // actor can forge this exact closed passive registry witness.
+    pub(crate) struct ScancoreClosedFactoryWitness{registry:RegistryExpected,runtime_sha:[u8;32],policy_sha:[u8;32]}
+    impl ScancoreClosedFactoryWitness{
+        pub(crate) fn source(&self)->i64{self.registry.source}
+        pub(crate) fn matches_passive(&self,proof:&ScancoreRegistryProof<'_>,descriptor:&PolicyDescriptor)->Result<()>{
+            if proof.launch().requested_source().is_some()||self.runtime_sha==[0;32]{return Err(INVALID)}
+            let current=RegistryExpected::from_registry(proof)?;
+            if self.registry.same_current(&current)&&exact_descriptor(&current,descriptor,self.policy_sha){Ok(())}else{Err(INVALID)}
+        }
+    }
     #[cfg(all(test,feature="native-reader-contained-fixture"))]
     mod authored_launch_fixture{use super::*;include!("read_scancore_native_launcher_fixture.rs");}
 }
+#[cfg(all(windows,feature="native-reader"))]
+pub(crate) use windows::{ScancoreContainedHost,ReviewedScancoreScope,ScancoreClosedFactoryWitness};
 
 #[cfg(test)]
 mod tests{

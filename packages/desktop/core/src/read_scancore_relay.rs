@@ -67,6 +67,34 @@ impl MediaRelay{
     #[cfg(test)]
     fn authored(binding:ActorBinding)->Self{Self{owner:Owner{binding,package:"com.tsugi.fixture.scancore".into(),
         jar:r"C:\owned\exact-held.jar".into(),signer:"03".repeat(32)},outer:0,ask:0,closed:false}}
+    // Only the native held launcher can produce this identity. The
+    // bootstrap consumes global ids 1/2; subsequent Work starts at 3.
+    pub(in crate::read_scancore_parent) fn held(binding:ActorBinding,package:String,jar:String,signer:String)->Self{
+        Self{owner:Owner{binding,package,jar,signer},outer:0,ask:0,closed:false}
+    }
+    pub(in crate::read_scancore_parent) fn bootstrap(&mut self,w:Work,input:&mut impl Write,output:&mut impl BufRead)->Result<Vec<u8>>{
+        let result=(||{
+            alive(&w)?;
+            if self.closed||self.outer!=0||self.ask!=0||w.op!=Op::Inventory||w.seq!=2||
+                w.src!=self.owner.binding.source||!w.payload.is_empty()||w.broker.is_some(){return Err(FAILED)}
+            write_line(input,&json!({"id":1,"method":"hello","params":{}}))?;
+            let hello:Response<Value>=serde_json::from_slice(&read_line(output,MAX_META)?).map_err(|_|FAILED)?;
+            if hello.id!=1||hello.result["version"]!="21"{return Err(FAILED)}alive(&w)?;
+            write_line(input,&json!({"id":2,"method":"load","params":{"pkg":self.owner.package,"apk":self.owner.jar,"signer":self.owner.signer}}))?;
+            let inventory:Response<Value>=serde_json::from_slice(&read_line(output,MAX_DOCUMENT)?).map_err(|_|FAILED)?;
+            if inventory.id!=2||inventory.result.as_array().is_none_or(|a|a.is_empty()||a.len()>128){return Err(FAILED)}
+            alive(&w)?;self.outer=2;
+            serde_json::to_vec(&json!({"version":"21","inventory":inventory.result})).map_err(|_|FAILED)
+        })();if result.is_err(){self.closed=true}result
+    }
+    pub(in crate::read_scancore_parent) fn shutdown(&mut self,input:&mut impl Write,output:&mut impl BufRead)->Result<Vec<u8>>{
+        if self.closed||self.outer<2{return Err(FAILED)}
+        let seq=self.outer.checked_add(1).filter(|n|*n<=i64::MAX as u64).ok_or(FAILED)?;
+        self.closed=true;self.outer=seq;
+        write_line(input,&json!({"id":seq,"method":"shutdown","params":{}}))?;
+        let response:Response<Value>=serde_json::from_slice(&read_line(output,MAX_META)?).map_err(|_|FAILED)?;
+        if response.id!=seq{return Err(FAILED)}Ok(vec![])
+    }
     fn request(&self,w:&Work)->Result<Value>{
         alive(w)?;let b=&self.owner.binding;
         if self.closed||w.seq!=self.outer.checked_add(1).ok_or(FAILED)?||w.seq>i64::MAX as u64||w.src!=b.source||b.source==0
@@ -74,6 +102,36 @@ impl MediaRelay{
             ||!hex(&self.owner.signer,64)||w.payload.len()>REQUEST_MAX-18{return Err(FAILED)}
         let Some(BrokerPlan::Manifest{binding,target,..})=w.broker.as_ref()else{return Err(FAILED)};
         if binding!=b{return Err(FAILED)}
+        // The metadata path accepts only the native actor's canonical
+        // typed Work plus its existing exact scoped broker target.
+        let metadata=match(w.op,target){
+            (Op::Catalogue,Target::Catalogue{page,search})=>{
+                let expected=json!({"mode":if search.is_some(){"search"}else{"popular"},"page":page,"query":search.as_deref().unwrap_or("")});
+                if serde_json::to_vec(&expected).map_err(|_|FAILED)?!=w.payload{return Err(FAILED)}
+                Some(if let Some(query)=search{("search",json!({"query":query,"page":page,"filters":[]}))}else{("popular",json!({"page":page}))})
+            },
+            (Op::Manga,Target::Details(manga))=>{
+                let body:Value=serde_json::from_slice(&w.payload).map_err(|_|FAILED)?;
+                let raw=body.get("manga").filter(|v|v.get("url").and_then(Value::as_str)==Some(manga.locator.as_str())).ok_or(FAILED)?;
+                let details=body.get("fetchDetails").and_then(Value::as_bool).ok_or(FAILED)?;
+                let chapters=body.get("fetchChapters").and_then(Value::as_bool).ok_or(FAILED)?;
+                if details==chapters||serde_json::to_vec(&json!({"manga":raw,"chapters":[],"fetchDetails":details,"fetchChapters":chapters})).map_err(|_|FAILED)?!=w.payload{return Err(FAILED)}
+                Some((if details{"details"}else{"chapters"},json!({"url":manga.locator})))
+            },
+            (Op::Chapter,Target::Pages(chapter))=>{
+                let body:Value=serde_json::from_slice(&w.payload).map_err(|_|FAILED)?;
+                let raw=body.get("chapter").filter(|v|v.get("url").and_then(Value::as_str)==Some(chapter.locator.as_str())).ok_or(FAILED)?;
+                let name=raw.get("name").and_then(Value::as_str).filter(|s|text(s,4096)).ok_or(FAILED)?;
+                if serde_json::to_vec(&json!({"chapter":raw})).map_err(|_|FAILED)?!=w.payload{return Err(FAILED)}
+                Some(("pages",json!({"url":chapter.locator,"name":name})))
+            },
+            _=>None,
+        };
+        if let Some((method,mut params))=metadata{
+            params["pkg"]=json!(self.owner.package);params["apk"]=json!(self.owner.jar);
+            params["signer"]=json!(self.owner.signer);params["source"]=json!(b.source.to_string());
+            return Ok(json!({"id":w.seq,"method":method,"params":params}))
+        }
         if let (Op::Cover,Target::Cover{receipt,..})=(w.op,target){
             let mut expected=json!({"imageUrl":receipt.image_url()});
             if serde_json::to_vec(&expected).map_err(|_|FAILED)?!=w.payload{return Err(FAILED)}
@@ -116,7 +174,7 @@ impl MediaRelay{
         let size=u32::from_be_bytes(f[36..40].try_into().map_err(|_|FAILED)?)as usize;
         if status!=200||m>128||m==0||size==0||40usize.checked_add(m).and_then(|n|n.checked_add(size))!=Some(f.len()){return Err(FAILED)}
         let mime=std::str::from_utf8(&f[40..40+m]).map_err(|_|FAILED)?;
-        if (matches!(w.op,Op::Page|Op::Cover)&&(!image(mime)||size>MAX_MEDIA))||(w.op==Op::ResolveImage&&(!document(mime)||size>MAX_DOCUMENT)){return Err(FAILED)}
+        if (matches!(w.op,Op::Page|Op::Cover)&&(!image(mime)||size>MAX_MEDIA))||(matches!(w.op,Op::ResolveImage|Op::Catalogue|Op::Manga|Op::Chapter)&&(!document(mime)||size>MAX_DOCUMENT)){return Err(FAILED)}
         Ok(json!({"id":0,"method":"answer","params":{"ask":self.ask,"result":{"status":"200","mime":mime,"bodyHex":encode(&f[40+m..])}}}))
     }
     // Caller must use the existing bounded Job-owning pipe runner semantics:
@@ -147,6 +205,12 @@ impl MediaRelay{
                     if r.id!=w.seq||nested==0||!text(&r.result.image_url,4096){return Err(FAILED)}
                     // Native session independently validates approved media receipt.
                     serde_json::to_vec(&json!({"imageUrl":r.result.image_url})).map_err(|_|FAILED)?},
+                Op::Catalogue|Op::Manga|Op::Chapter=>{
+                    if line.len()>MAX_DOCUMENT{return Err(FAILED)}
+                    let r:Response<Value>=serde_json::from_slice(&line).map_err(|_|FAILED)?;
+                    if r.id!=w.seq||nested==0{return Err(FAILED)}
+                    serde_json::to_vec(&r.result).map_err(|_|FAILED)?
+                },
                 Op::Cover=>{let r:Response<Media>=serde_json::from_slice(&line).map_err(|_|FAILED)?;
                     if r.id!=w.seq||nested==0{return Err(FAILED)}
                     super::cover::cover_wire(&r.result.mime,decode(&r.result.body_hex)?)?},
@@ -182,6 +246,30 @@ mod tests{
         let mut f=((36+mime.len()+body.len()) as u32).to_be_bytes().to_vec();f.extend(&frame[..18]);f.extend(&frame[19..29]);
         f.extend(200u16.to_be_bytes());f.extend((mime.len()as u16).to_be_bytes());f.extend((body.len()as u32).to_be_bytes());
         f.extend(mime.as_bytes());f.extend(body);f
+    }
+    #[test]
+    fn scancore_bootstrap_and_typed_metadata_never_reset_sequence(){
+        let(p,b)=fixture();let p=Arc::new(p);let mut r=MediaRelay::authored(b.clone());
+        let bootstrap=||Work{op:Op::Inventory,seq:2,src:b.source,payload:vec![],broker:None,cancel:Arc::new(AtomicBool::new(false)),deadline:Instant::now()+Duration::from_secs(8)};
+        let output=vec![json!({"id":1,"result":{"version":"21"}}),json!({"id":2,"result":[{"id":"42","lang":"en","baseUrl":"https://fixture.example.com"}]})];
+        let mut input=vec![];
+        let got=r.bootstrap(bootstrap(),&mut input,&mut lines(&output)).unwrap();
+        assert_eq!(serde_json::from_slice::<Value>(&got).unwrap()["version"],"21");
+        let sent:Vec<Value>=std::str::from_utf8(&input).unwrap().lines().map(|l|serde_json::from_str(l).unwrap()).collect();
+        assert_eq!((sent[0]["id"].as_u64(),sent[1]["id"].as_u64()),(Some(1),Some(2)));
+        let query=|seq,body|work(Op::Catalogue,seq,&b,body,Some(BrokerPlan::Manifest{profile:p.clone(),binding:b.clone(),target:Target::Catalogue{page:1,search:Some("one".into())}}));
+        let body=json!({"mode":"search","page":1,"query":"one"});
+        let request=r.request(&query(3,body.clone())).unwrap();
+        assert_eq!(request["id"],3);assert_eq!(request["method"],"search");assert_eq!(request["params"]["query"],"one");
+        assert!(r.request(&query(1,body.clone())).is_err());
+        assert!(r.request(&query(3,json!({"mode":"search","page":1,"query":"other"}))).is_err());
+        let mut shutdown_input=vec![];
+        r.shutdown(&mut shutdown_input,&mut lines(&[json!({"id":3,"result":{"ok":true}})])).unwrap();
+        assert_eq!(serde_json::from_slice::<Value>(&shutdown_input).unwrap(),json!({"id":3,"method":"shutdown","params":{}}));
+        assert!(r.shutdown(&mut vec![],&mut lines(&[])).is_err());
+        assert!(r.bootstrap(bootstrap(),&mut vec![],&mut lines(&output)).is_err());
+        let mut bad=MediaRelay::authored(b.clone());
+        assert!(bad.bootstrap(bootstrap(),&mut vec![],&mut lines(&[ask(1,"https://fixture.example.com")])).is_err());
     }
     #[test]
     fn scancore_relay_exact_parent_media_and_callback_mapping(){

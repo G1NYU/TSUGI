@@ -26,8 +26,16 @@ struct SourceSpec{
     id:String,#[serde(default)]family:Family,#[serde(default)]dynamic_media:bool,rate_ms:u64,manga_locator:Option<String>,chapter_locator:Option<String>,
     routes:Vec<RouteSpec>,media:Vec<MediaSpec>,
     #[serde(default)] page_resolver:Vec<MediaSpec>,
+    // Opt-in reviewed single literal manga/chapter with finite ordered image rows.
+    #[serde(default)] exact_static_chapter:bool,
     // Explicit reviewed in-memory search/popular capability; not an origin.
     #[serde(default)]local_catalogue:Vec<Mode>,
+}
+impl SourceSpec{
+    fn exact_static_scope(&self)->Option<(&str,&str)>{
+        if !self.exact_static_chapter{return None}
+        Some((self.manga_locator.as_deref()?,self.chapter_locator.as_deref()?))
+    }
 }
 #[derive(Clone,Copy,Default,PartialEq,Eq,Deserialize)]
 #[serde(rename_all="snake_case")]
@@ -46,6 +54,7 @@ struct RouteSpec{
     #[serde(default)] queryless_search:bool,
     // Shared independently reviewed first-page Popular literal; never a new origin or path.
     #[serde(default)] shared_auxiliary:bool,
+    #[serde(default)] max_response_bytes:Option<usize>,
 }
 #[derive(Clone,Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -79,6 +88,12 @@ impl PolicyDescriptor{
     pub(crate) fn media_origins(&self)->&[String]{&self.media_origins}
     pub(crate) fn capabilities(&self)->u32{self.capabilities}
     pub(crate) fn reviewable_media(&self)->bool{self.spec.dynamic_media}
+    // Native projection can withhold unsupported rows without claiming the
+    // whole source/language inventory is readable. Legacy modes unchanged.
+    pub(crate) fn exact_static_scope(&self)->Option<(&str,&str)>{self.spec.exact_static_scope()}
+    pub(crate) fn permits_manga_locator(&self,raw:&str)->bool{!self.spec.exact_static_chapter||self.spec.manga_locator.as_deref()==Some(raw)}
+    pub(crate) fn permits_chapter_locator(&self,raw:&str)->bool{!self.spec.exact_static_chapter||self.spec.chapter_locator.as_deref()==Some(raw)}
+
 }
 pub(crate) struct SourceApproval<'a>{
     pub(crate) source:i64,pub(crate) package:&'a str,pub(crate) version_code:i64,
@@ -133,6 +148,11 @@ fn manga_locator(pattern:&str,raw:&str)->Result<Vec<String>,Failure>{
     if pattern=="/"{if raw=="/"{return Ok(Vec::new())}return Err(Failure::Rejected)}
     locator(pattern,raw)
 }
+fn exact_literal_locator(pattern:&str,raw:&str)->Result<Vec<String>,Failure>{
+    split_pattern(pattern,pattern.starts_with('/'))?;
+    if pattern=="/"||pattern.ends_with('/')||pattern.contains('{')||pattern.contains('}')||raw!=pattern{return Err(Failure::Rejected)}
+    Ok(Vec::new())
+}
 fn locator_count(pattern:&str)->Result<usize,Failure>{
     let parts=split_pattern(pattern,pattern.starts_with('/'))?;
     let count=parts.iter().filter(|p|**p=="{id}").count();
@@ -148,9 +168,17 @@ fn json_part_index(token:&str,prefix:char)->Option<usize>{
     let raw=token.strip_prefix('{')?.strip_suffix(":json}")?.strip_prefix(prefix)?;
     let n=raw.parse::<usize>().ok()?;(n<4&&n.to_string()==raw).then_some(n)
 }
-fn validate_route(r:&RouteSpec,manga:usize,chapter:usize,singleton_manga:bool)->Result<(),Failure>{
+fn validate_route(r:&RouteSpec,manga:usize,chapter:usize,singleton_manga:bool,exact_chapter:Option<&str>)->Result<(),Failure>{
     origin(&r.origin)?;
     let path=split_pattern(&r.path,true)?;
+    if let Some(chapter_path)=exact_chapter{
+        // Every route is a literal closed GET with an explicit finite body cap.
+        if r.head||r.queryless_search||!r.query.is_empty()||r.path=="/"||r.path.ends_with('/')||r.path.contains('{')||r.path.contains('}')||
+            !r.max_response_bytes.is_some_and(|n|(1..=MAX_DOCUMENT.min(256*1024)).contains(&n))||
+            r.mode==Mode::Search||r.shared_auxiliary&&r.mode!=Mode::Details||r.mode==Mode::Pages&&r.path!=chapter_path{return Err(Failure::Rejected)}
+        return Ok(())
+    }
+    if r.max_response_bytes.is_some(){return Err(Failure::Rejected)}
     if r.shared_auxiliary {
         if !matches!(r.mode,Mode::Details|Mode::Pages)||r.head||r.queryless_search||!r.query.is_empty()||
             r.path=="/"||r.path.contains('{')||r.path.contains('}') {return Err(Failure::Rejected)}
@@ -212,17 +240,24 @@ pub(crate) fn load_reviewed_policy(bytes:&[u8],expected_digest:[u8;32],package:&
             // Exact previously reviewed source-specific transport semantics.
             // No arbitrary route or new media permission can ride on this row.
             if !reviewed_package_artifact(package,version_code,&m.package_sha256,source_ids)||
-                spec.manga_locator.is_some()||spec.chapter_locator.is_some()||!spec.routes.is_empty()||!spec.media.is_empty()||!spec.page_resolver.is_empty()||!spec.local_catalogue.is_empty(){return Err(Failure::Rejected)}
+                spec.manga_locator.is_some()||spec.chapter_locator.is_some()||!spec.routes.is_empty()||!spec.media.is_empty()||!spec.page_resolver.is_empty()||!spec.local_catalogue.is_empty()||spec.exact_static_chapter{return Err(Failure::Rejected)}
             let (origin,rate,pages)=fixed_reviewed_info(source,package,version_code,package_sha256).ok_or(Failure::Rejected)?;
             if rate!=spec.rate_ms||spec.dynamic_media&&!pages{return Err(Failure::Rejected)}
             metadata_origins.insert(origin.to_owned());capabilities=POPULAR|SEARCH|DETAILS|(if pages{PAGES}else{0});
         }else{
+            let exact_chapter=if spec.exact_static_chapter{
+                let m=spec.manga_locator.as_deref().ok_or(Failure::Rejected)?;
+                let c=spec.chapter_locator.as_deref().ok_or(Failure::Rejected)?;
+                exact_literal_locator(m,m)?;exact_literal_locator(c,c)?;
+                if !c.starts_with('/')||spec.dynamic_media||!spec.local_catalogue.is_empty()||!spec.page_resolver.is_empty()||spec.media.is_empty(){return Err(Failure::Rejected)}
+                Some(c)
+            }else{None};
             let singleton_manga=spec.manga_locator.as_deref()==Some("/");
-            let manga=if singleton_manga{0}else{spec.manga_locator.as_deref().map(locator_count).transpose()?.unwrap_or(0)};
-            let chapter=spec.chapter_locator.as_deref().map(locator_count).transpose()?.unwrap_or(0);
+            let manga=if singleton_manga||exact_chapter.is_some(){0}else{spec.manga_locator.as_deref().map(locator_count).transpose()?.unwrap_or(0)};
+            let chapter=if exact_chapter.is_some(){0}else{spec.chapter_locator.as_deref().map(locator_count).transpose()?.unwrap_or(0)};
             let mut routes=BTreeSet::new();let mut media_routes=BTreeSet::new();
             for r in &spec.routes{
-                validate_route(r,manga,chapter,singleton_manga)?;
+                validate_route(r,manga,chapter,singleton_manga,exact_chapter)?;
                 if !routes.insert((r.mode.bit(),r.origin.as_str(),r.path.as_str())){return Err(Failure::Rejected)}
                 metadata_origins.insert(r.origin.clone());capabilities|=r.mode.bit();
             }
@@ -232,7 +267,7 @@ pub(crate) fn load_reviewed_policy(bytes:&[u8],expected_digest:[u8;32],package:&
                 if !spec.routes.iter().any(|r|r.mode==Mode::Popular&&r.origin==aux.origin&&r.path==aux.path&&
                     !r.shared_auxiliary&&!r.head&&!r.queryless_search&&r.query.is_empty())||
                     !spec.routes.iter().any(|r|r.mode==aux.mode&&r.origin==aux.origin&&!r.shared_auxiliary&&
-                        (r.path.contains("{m")&&aux.mode==Mode::Details||r.path.contains("{c")&&aux.mode==Mode::Pages||
+                        (exact_chapter.is_some()&&aux.mode==Mode::Details||r.path.contains("{m")&&aux.mode==Mode::Details||r.path.contains("{c")&&aux.mode==Mode::Pages||
                         r.query.iter().any(|q|match (&q.value,aux.mode){
                             (QueryValue::MangaSegment{..},Mode::Details)|(QueryValue::ChapterSegment{..},Mode::Pages)=>true,_=>false
                         }))){
@@ -256,7 +291,17 @@ pub(crate) fn load_reviewed_policy(bytes:&[u8],expected_digest:[u8;32],package:&
                 if !matches!(mode,Mode::Popular|Mode::Search)||capabilities&bit!=0||metadata_origins.is_empty(){return Err(Failure::Rejected)}
                 capabilities|=bit;
             }
-            for r in &spec.media{validate_media(r)?;if !media_routes.insert((r.origin.as_str(),r.path.as_str())){return Err(Failure::Rejected)}media_origins.insert(r.origin.clone());}
+            for r in &spec.media{
+                validate_media(r)?;
+                if exact_chapter.is_some()&&(r.path.contains('{')||r.path.contains('}')||r.path.ends_with('/')){return Err(Failure::Rejected)}
+                if !media_routes.insert((r.origin.as_str(),r.path.as_str())){return Err(Failure::Rejected)}media_origins.insert(r.origin.clone());
+            }
+            if exact_chapter.is_some(){
+                // Literal chapter grants only the given ordered media inventory, same reviewed origin.
+                if metadata_origins.len()!=1||metadata_origins!=media_origins||capabilities!=(POPULAR|DETAILS|PAGES)||
+                    spec.routes.iter().filter(|r|r.mode==Mode::Pages).count()!=1||
+                    !spec.routes.iter().any(|r|r.mode==Mode::Details&&!r.shared_auxiliary){return Err(Failure::Rejected)}
+            }
             if spec.dynamic_media&&(capabilities&PAGES==0||(manga==0&&!singleton_manga)||chapter==0){return Err(Failure::Rejected)}
             // A resolver grants no new origin and requires static exact media policy.
             if !spec.page_resolver.is_empty(){
@@ -268,7 +313,7 @@ pub(crate) fn load_reviewed_policy(bytes:&[u8],expected_digest:[u8;32],package:&
                 }
             }
             if !spec.media.is_empty(){
-                if capabilities&PAGES==0||(manga==0&&!singleton_manga)||chapter==0{return Err(Failure::Rejected)}
+                if capabilities&PAGES==0||exact_chapter.is_none()&&((manga==0&&!singleton_manga)||chapter==0){return Err(Failure::Rejected)}
                 capabilities|=IMAGE;
             }
         }
@@ -331,7 +376,7 @@ fn resolve_route(r:&RouteSpec,ctx:&Context<'_>)->Result<Route,Failure>{
     if raw!=url.as_str()||url.query().is_some(){return Err(Failure::Rejected)}
     Ok(Route{host:url.host_str().ok_or(Failure::Rejected)?.to_owned(),path,
         methods:if r.head{&[Method::Get,Method::Head]}else{&[Method::Get]},
-        query_keys:&[],post_keys:&[],kind:Kind::Document,max_response:MAX_DOCUMENT,
+        query_keys:&[],post_keys:&[],kind:Kind::Document,max_response:r.max_response_bytes.unwrap_or(MAX_DOCUMENT),
         referrer_paths:&[],allow_rsc:false,require_rsc:false,request_shape:None,expected_query:Some(query)})
 }
 
@@ -376,6 +421,9 @@ pub(crate) struct ManifestSourceBroker{
     capabilities:u32,broker:Option<SourceBroker>,fixed:Option<ReviewedSourceBroker>,
 }
 impl ManifestSourceBroker{
+    pub(crate) fn exact_static_scope(&self)->Option<(&str,&str)>{self.spec.exact_static_scope()}
+    pub(crate) fn permits_manga_locator(&self,raw:&str)->bool{!self.spec.exact_static_chapter||self.spec.manga_locator.as_deref()==Some(raw)}
+    pub(crate) fn permits_chapter_locator(&self,raw:&str)->bool{!self.spec.exact_static_chapter||self.spec.chapter_locator.as_deref()==Some(raw)}
     pub(crate) fn from_approved(d:&PolicyDescriptor,a:SourceApproval<'_>)->Result<Self,Failure>{
         if a.source!=d.source||a.package!=d.package||a.version_code!=d.version_code||a.package_sha256!=d.package_sha256||
             a.catalog_digest!=d.catalog_digest||a.capabilities==0||a.capabilities&!d.capabilities!=0{return Err(Failure::Rejected)}
@@ -422,7 +470,15 @@ impl ManifestSourceBroker{
     }
     fn manga(&self,b:&ActorBinding,target:&StoredMangaTarget<'_>)->Result<Vec<String>,Failure>{
         self.check(b,target.source,target.package_sha256,target.generation,target.manga_handle)?;
-        manga_locator(self.spec.manga_locator.as_deref().ok_or(Failure::Rejected)?,target.manga_locator)
+        self.manga_target_locator(target.manga_locator)
+    }
+    fn manga_target_locator(&self,raw:&str)->Result<Vec<String>,Failure>{
+        let pattern=self.spec.manga_locator.as_deref().ok_or(Failure::Rejected)?;
+        if self.spec.exact_static_chapter{exact_literal_locator(pattern,raw)}else{manga_locator(pattern,raw)}
+    }
+    fn chapter_target_locator(&self,raw:&str)->Result<Vec<String>,Failure>{
+        let pattern=self.spec.chapter_locator.as_deref().ok_or(Failure::Rejected)?;
+        if self.spec.exact_static_chapter{exact_literal_locator(pattern,raw)}else{locator(pattern,raw)}
     }
     fn begin(&self,b:ActorBinding,seq:u64,mode:Mode,ctx:Context<'_>,deadline:Instant)->Result<BrokerOperation<'_>,Failure>{
         if self.capabilities&mode.bit()==0{return Err(Failure::Rejected)}
@@ -466,7 +522,7 @@ impl ManifestSourceBroker{
         if let Some(fixed)=&self.fixed{if self.capabilities&PAGES==0{return Err(Failure::Rejected)}return fixed.begin_pages(b,seq,target,deadline)}
         let manga=self.manga(&b,&target.manga)?;
         if target.chapter_handle<=0{return Err(Failure::Rejected)}
-        let chapter=locator(self.spec.chapter_locator.as_deref().ok_or(Failure::Rejected)?,target.chapter_locator)?;
+        let chapter=self.chapter_target_locator(target.chapter_locator)?;
         self.begin(b,seq,Mode::Pages,Context{page:1,search:None,manga:&manga,chapter:&chapter},deadline)
     }
     /// Called only after actual reviewed native chapter manifest storage.
@@ -521,8 +577,16 @@ impl ManifestSourceBroker{
         self.check(&b,page.source,page.package_sha256,page.generation,page.manga_handle)?;
         if self.capabilities&IMAGE==0||page.chapter_handle<=0||page.manifest_digest==[0;32]||
             page.pages.is_empty()||page.pages.len()>10000||page.slot>=page.pages.len(){return Err(Failure::Rejected)}
-        manga_locator(self.spec.manga_locator.as_deref().ok_or(Failure::Rejected)?,page.manga_locator)?;
-        locator(self.spec.chapter_locator.as_deref().ok_or(Failure::Rejected)?,page.chapter_locator)?;
+        self.manga_target_locator(page.manga_locator)?;
+        self.chapter_target_locator(page.chapter_locator)?;
+        if self.spec.exact_static_chapter{
+            if page.pages.len()!=self.spec.media.len(){return Err(Failure::Rejected)}
+            for (i,(row,approved)) in page.pages.iter().zip(&self.spec.media).enumerate(){
+                let exact=format!("{}{}",approved.origin,approved.path);
+                if row.as_object().is_none_or(|o|o.len()!=3)||row.get("index").and_then(|v|v.as_u64())!=Some(i as u64)||
+                    row.get("url").and_then(|v|v.as_str())!=Some("")||row.get("imageUrl").and_then(|v|v.as_str())!=Some(exact.as_str()){return Err(Failure::Rejected)}
+            }
+        }
         let base=page.pages[0].get("index").and_then(|v|v.as_u64()).filter(|n|*n<=1).ok_or(Failure::Rejected)?;
         let row=&page.pages[page.slot];
         if row.get("index").and_then(|v|v.as_u64())!=Some(base+page.slot as u64){return Err(Failure::Rejected)}
@@ -532,7 +596,7 @@ impl ManifestSourceBroker{
             self.spec.media.iter().filter(|m|m.origin==host&&path_matches(&m.path,url.path())).count()!=1{return Err(Failure::Rejected)}
         // Bind one exact current image URL; no inferred CDN, adjacent page or redirect.
         let route=Route{host:url.host_str().ok_or(Failure::Rejected)?.to_owned(),path:url.path().to_owned(),methods:&[Method::Get],
-            query_keys:&[],post_keys:&[],kind:Kind::Image,max_response:MAX_IMAGE,referrer_paths:&[],allow_rsc:false,require_rsc:false,
+            query_keys:&[],post_keys:&[],kind:Kind::Image,max_response:if self.spec.exact_static_chapter{MAX_IMAGE.min(4*1024*1024)}else{MAX_IMAGE},referrer_paths:&[],allow_rsc:false,require_rsc:false,
             request_shape:None,expected_query:Some(BTreeMap::new())};
         self.broker.as_ref().ok_or(Failure::Rejected)?.begin_routes_mode(b,seq,ReaderOp::Image,None,deadline,vec![route],true)
     }
@@ -624,5 +688,83 @@ mod shared_auxiliary_tests {
         let mut v=input();v["sources"][0]["routes"].as_array_mut().unwrap().remove(1);assert!(descriptor(v).is_err());
         let mut v=input();v["sources"][0]["routes"].as_array_mut().unwrap().remove(3);assert!(descriptor(v).is_err());
         let mut v=input();v["sources"][0]["routes"].as_array_mut().unwrap().remove(0);assert!(descriptor(v).is_err());
+    }
+}
+
+#[cfg(test)]
+mod exact_static_chapter_tests {
+    use super::*;
+    use serde_json::json;
+    fn descriptor(v:serde_json::Value)->Result<PolicyDescriptor,Failure>{
+        let bytes=serde_json::to_vec(&v).unwrap();
+        load_reviewed_policy(&bytes,Sha256::digest(&bytes).into(),"org.fixture.extension",1,[42;32],&BTreeSet::from(["42".into()])).map(|mut p|p.remove(0))
+    }
+    fn input()->serde_json::Value{
+        let o="https://fixture.example.com";
+        json!({"schema":1,"package":"org.fixture.extension","version_code":1,"package_sha256":"2a".repeat(32),"sources":[{
+            "id":"42","rate_ms":2000,"exact_static_chapter":true,"manga_locator":"en","chapter_locator":"/en/chapter/first.html",
+            "routes":[{"mode":"popular","origin":o,"path":"/metadata/version.txt","query":[],"max_response_bytes":1024},
+                {"mode":"details","origin":o,"path":"/metadata/version.txt","query":[],"max_response_bytes":1024,"shared_auxiliary":true},
+                {"mode":"details","origin":o,"path":"/en/catalogue.html","query":[],"max_response_bytes":262144},
+                {"mode":"pages","origin":o,"path":"/en/chapter/first.html","query":[],"max_response_bytes":262144}],
+            "media":[{"origin":o,"path":"/images/first/00.jpg"},{"origin":o,"path":"/images/first/01.jpg"}]}]})
+    }
+    fn broker(d:&PolicyDescriptor)->ManifestSourceBroker{
+        ManifestSourceBroker::from_approved(d,SourceApproval{source:42,package:d.package(),version_code:d.version_code(),package_sha256:[42;32],
+            catalog_digest:d.catalog_digest(),metadata_origins:d.metadata_origins(),media_origins:d.media_origins(),capabilities:d.capabilities()}).unwrap()
+    }
+    fn target(locator:&str)->StoredMangaTarget<'_>{StoredMangaTarget{source:42,package_sha256:[42;32],generation:7,manga_handle:11,manga_locator:locator}}
+    #[test]
+    fn literal_metadata_authority_is_finite_bound_and_capped(){
+        let d=descriptor(input()).unwrap();assert_eq!(d.capabilities(),POPULAR|DETAILS|PAGES|IMAGE);assert!(!d.reviewable_media());assert_eq!(d.exact_static_scope(),Some(("en","/en/chapter/first.html")));assert!(d.permits_manga_locator("en")&&!d.permits_manga_locator("fr"));assert!(d.permits_chapter_locator("/en/chapter/first.html")&&!d.permits_chapter_locator("/en/chapter/second.html"));
+        let b=ActorBinding{source:42,package_sha256:[42;32],generation:7};let broker=broker(&d);let dl=Instant::now()+Duration::from_secs(8);
+        let o=broker.begin_catalogue(b.clone(),1,CatalogueTarget{mode:CatalogueMode::Popular,page:1},dl).unwrap();
+        assert_eq!(o.broker.policy.route("https://fixture.example.com/metadata/version.txt",Method::Get).unwrap().1.max_response,1024);drop(o);
+        assert!(broker.begin_catalogue(b.clone(),2,CatalogueTarget{mode:CatalogueMode::Popular,page:2},dl).is_err());
+        assert!(broker.begin_catalogue(b.clone(),2,CatalogueTarget{mode:CatalogueMode::Search("anything"),page:1},dl).is_err());
+        for bad in ["fr","en/","/en","EN","en?token=x"]{assert!(broker.begin_details(b.clone(),2,target(bad),dl).is_err());}
+        let o=broker.begin_details(b.clone(),2,target("en"),dl).unwrap();
+        assert_eq!(o.broker.policy.route("https://fixture.example.com/en/catalogue.html",Method::Get).unwrap().1.max_response,262144);
+        assert!(o.broker.policy.route("https://fixture.example.com/fr/catalogue.html",Method::Get).is_err());
+        assert!(o.broker.policy.route("https://fixture.example.com/en/catalogue.html?x=1",Method::Get).is_err());
+        assert!(o.broker.policy.route("https://fixture.example.com/en/catalogue.html",Method::Head).is_err());drop(o);
+        for bad in ["/en/chapter/second.html","/en/chapter/first.html?x=1","/fr/chapter/first.html"]{
+            assert!(broker.begin_pages(b.clone(),3,StoredChapterTarget{manga:target("en"),chapter_handle:22,chapter_locator:bad},dl).is_err());}
+        let o=broker.begin_pages(b.clone(),3,StoredChapterTarget{manga:target("en"),chapter_handle:22,chapter_locator:"/en/chapter/first.html"},dl).unwrap();
+        assert_eq!(o.broker.policy.route("https://fixture.example.com/en/chapter/first.html",Method::Get).unwrap().1.max_response,262144);drop(o);
+    }
+    #[test]
+    fn exact_ordered_manifest_rejects_replaced_reordered_and_added_rows(){
+        let d=descriptor(input()).unwrap();let broker=broker(&d);let b=ActorBinding{source:42,package_sha256:[42;32],generation:7};let dl=Instant::now()+Duration::from_secs(8);
+        let rows=[json!({"index":0,"url":"","imageUrl":"https://fixture.example.com/images/first/00.jpg"}),json!({"index":1,"url":"","imageUrl":"https://fixture.example.com/images/first/01.jpg"})];
+        let stored=|pages,slot|StoredPageLocator{source:42,package_sha256:[42;32],generation:7,manga_handle:11,chapter_handle:22,manga_locator:"en",chapter_locator:"/en/chapter/first.html",manifest_digest:[8;32],pages,slot};
+        let o=broker.begin_exact_page_image(b.clone(),1,stored(&rows,1),dl).unwrap();
+        assert_eq!(o.broker.policy.route("https://fixture.example.com/images/first/01.jpg",Method::Get).unwrap().1.max_response,4*1024*1024);
+        assert!(o.broker.policy.route("https://fixture.example.com/images/first/00.jpg",Method::Get).is_err());drop(o);
+        let mut bad=rows.clone();bad[0]["imageUrl"]=rows[1]["imageUrl"].clone();assert!(broker.begin_exact_page_image(b.clone(),2,stored(&bad,1),dl).is_err());
+        let mut bad=rows.clone();bad[0]["url"]=json!("/resolver");assert!(broker.begin_exact_page_image(b.clone(),2,stored(&bad,1),dl).is_err());
+        let mut bad=rows.clone();bad[1]["extra"]=json!(true);assert!(broker.begin_exact_page_image(b.clone(),2,stored(&bad,1),dl).is_err());
+        let mut bad=rows.clone();bad[1]["index"]=json!(2);assert!(broker.begin_exact_page_image(b.clone(),2,stored(&bad,1),dl).is_err());
+        let reversed=[rows[1].clone(),rows[0].clone()];assert!(broker.begin_exact_page_image(b.clone(),2,stored(&reversed,1),dl).is_err());
+        assert!(broker.begin_exact_page_image(b.clone(),2,stored(&rows[..1],0),dl).is_err());
+        assert!(broker.begin_exact_page_image(b.clone(),2,StoredPageLocator{chapter_locator:"/en/chapter/second.html",..stored(&rows,1)},dl).is_err());
+        assert!(broker.begin_exact_page_image(b.clone(),2,StoredPageLocator{manga_locator:"fr",..stored(&rows,1)},dl).is_err());
+    }
+    #[test]
+    fn literal_policy_cannot_add_wildcards_cross_origin_or_unbound_pages(){
+        for (ptr,value) in [
+            ("/sources/0/exact_static_chapter",json!(false)),("/sources/0/manga_locator",json!("{id}")),
+            ("/sources/0/chapter_locator",json!("/en/chapter/{id}")),("/sources/0/dynamic_media",json!(true)),
+            ("/sources/0/routes/1/path",json!("/metadata/not-popular.txt")),("/sources/0/routes/2/head",json!(true)),
+            ("/sources/0/routes/2/query",json!([{"key":"x","value":{"kind":"fixed","value":"one"}}])),
+            ("/sources/0/routes/2/max_response_bytes",json!(262145)),("/sources/0/routes/2/max_response_bytes",json!(null)),
+            ("/sources/0/routes/2/origin",json!("https://other.example.com")),("/sources/0/routes/3/path",json!("/en/chapter/other.html")),
+            ("/sources/0/routes/3/mode",json!("search")),("/sources/0/media/0/path",json!("/images/first/{id}")),
+            ("/sources/0/media/0/origin",json!("https://other.example.com")),("/sources/0/page_resolver",json!([{"origin":"https://fixture.example.com","path":"/pages/1"}]))
+        ]{
+            let mut v=input(); if let Some(p)=v.pointer_mut(ptr){*p=value;}else{let (parent,key)=ptr.rsplit_once('/').unwrap();v.pointer_mut(parent).unwrap()[key]=value;}
+            assert!(descriptor(v).is_err(),"unexpected literal policy acceptance: {ptr}");
+        }
+        let mut v=input();v["sources"][0]["routes"].as_array_mut().unwrap().remove(2);assert!(descriptor(v).is_err());
     }
 }

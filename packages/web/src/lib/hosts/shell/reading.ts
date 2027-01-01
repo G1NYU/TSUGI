@@ -204,7 +204,7 @@ async function transferImage(action: ImageAction, signal?: AbortSignal, cacheTag
   // On the Scancore lane, drain the owned single-slot response before
   // observing component cancellation or a newer consent epoch.
   if(!scancore)signal?.throwIfAborted();
-  if (!isReaderPagePath(result.path) || (scancore&&!matchesScancoreCoverResponse(result,action)) || (action.kind === 'page' && result.index !== action.index)
+  if (!(scancore?matchesScancoreCoverResponse(result,action):isReaderPagePath(result.path)) || (action.kind === 'page' && result.index !== action.index)
       || (action.kind === 'engine-read' && (action.request.kind === 'cover'
         ? result.mangaId !== action.request.manga.id
         : result.index !== action.request.index || result.session !== action.request.session)))

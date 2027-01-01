@@ -116,7 +116,7 @@ export async function verifyReaderProviderTransitionBrowser({browser,origin,inst
       assert.deepEqual(await proof(),[['Partial','ORIGINAL_HTML'],['Partial','SECOND_HTML'],['Stale','ORIGINAL_HTML'],['Replacement','ORIGINAL_HTML'],['Replacement','SECOND_HTML'],['Replacement','ORIGINAL_HTML']]);
       assert.equal(await page.evaluate(()=>window.__readerFixture.redoFixture.catalogueOwner),'ORIGINAL_HTML');
       assert.ok(await page.evaluate(()=>window.__readerFixture.requests.some(a=>a.kind==='engine-read'&&a.request.kind==='manga'&&a.request.manga.id==='ORIGINAL_HTML:-9223372036854775808')));
-      assert.equal(await page.evaluate(before=>window.__readerFixture.requests.slice(before).filter(a=>['global-catalogue','source-inventory','sources'].includes(a.kind)).length,before),0,'normal search never calls legacy source engine');
+      assert.equal(await page.evaluate(before=>window.__readerFixture.requests.slice(before).filter(a=>['global-catalogue','sources','catalogue'].includes(a.kind)).length,before),0,'normal search never calls a legacy provider catalogue; installed metadata may refresh on ordinary Sources entry');
       console.log('PASS saved Kotatsu top search, partial failure, latest explicit query, hidden replay cancellation, single-worker exact replay',width);
       await page.getByRole('navigation',{name:'Reading sections'}).getByRole('button',{name:'Extensions',exact:true}).click();
       await aidoku.focus();await page.keyboard.press('Enter');

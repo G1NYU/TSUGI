@@ -33,11 +33,12 @@ impl NativeLaunchProof<'_>{
 /// Dormant Scancore input from the exact current activated Native Reader
 /// registry record. It borrows the original no-write/no-delete held JAR.
 pub(crate) struct ScancoreRegistryProof<'a>{
-    launch:NativeLaunchProof<'a>,repo:String,sources:std::collections::BTreeMap<String,(String,String)>,
+    launch:NativeLaunchProof<'a>,repo:String,selected_source:String,sources:std::collections::BTreeMap<String,(String,String)>,
 }
 impl ScancoreRegistryProof<'_>{
     pub(crate) fn launch(&self)->&NativeLaunchProof<'_>{&self.launch}
     pub(crate) fn repo(&self)->&str{&self.repo}
+    pub(crate) fn selected_source(&self)->&str{&self.selected_source}
     pub(crate) fn sources(&self)->&std::collections::BTreeMap<String,(String,String)>{&self.sources}
 }
 /// User approved the exact passively verified candidate. The original held
@@ -122,6 +123,23 @@ fn active_record(state:&NativeReaderState,source_id:&str)->Result<(String,Active
     if stored!=ids(&old.metadata)||stored.len()>256||!stored.contains(source_id){return Err(NOT_READY);}
     Ok((pkg,old,entrypoint,stored))
 }
+fn reviewed_routes_for_gate(c:&NativePolicyCatalog,package:&str,code:i64,ids:&BTreeSet<String>)->Option<&'static str>{
+    use crate::read_scancore_parent::factory::ReviewedScancoreScope;
+    let routes=c.reviewed_routes(package,code,ids)?;
+    if ReviewedScancoreScope::requires_package(package){
+        let scope=ReviewedScancoreScope::for_source("279282683217001983")?;
+        let sha=permission::sha_bytes("2167649fd5fbbf6e881ab3504051bfccba940e13ab63332a410555f70fe572f4").ok()?;
+        let ds=c.descriptors_for(package,code,sha,ids).ok()?;
+        if !ds.iter().any(|d|scope.matches_descriptor(d)){return None}
+    }
+    Some(routes)
+}
+fn exact_live_pepper_metadata(package:&str,repo:&str,signer:&str,code:i64,metadata:&Package)->bool{
+    package=="eu.kanade.tachiyomi.extension.all.peppercarrot"&&repo=="https://github.com/keiyoushi/extensions/raw/repo/index.pb"&&
+    signer=="9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2"&&code==106002&&metadata.version=="1.6.2"&&
+    metadata.sources.len()==1&&metadata.sources[0].id=="279282683217001983"&&metadata.sources[0].language=="all"&&
+    metadata.sources[0].home=="https://www.peppercarrot.com"
+}
 impl NativeReaderState{
 
     /// Actual typed Extensions projection uses the same trusted pinned
@@ -130,15 +148,39 @@ impl NativeReaderState{
         production_profile(self)?;if let Some(catalog)=catalog{catalog.verify_retained()?;}
         let ReadAction::Extensions{offset,query,store,language,languages,installed,updates_only,obsolete_only,content_warning,reviewed_only}=action else{return Err(NOT_READY);};
         let languages=languages.unwrap_or_else(||language.into_iter().collect());
-        let available=|package:&str,code:i64,ids:&BTreeSet<String>|catalog.and_then(|c|c.reviewed_routes(package,code,ids));
-        self.extension_catalogue_checked(offset,query.as_deref().unwrap_or(""),store.as_deref(),&languages,installed,
-            updates_only,obsolete_only,content_warning,Some(&available),reviewed_only)
+        let available=|package:&str,code:i64,ids:&BTreeSet<String>|catalog.and_then(|c|reviewed_routes_for_gate(c,package,code,ids));
+        let mut result=self.extension_catalogue_checked(offset,query.as_deref().unwrap_or(""),store.as_deref(),&languages,installed,
+            updates_only,obsolete_only,content_warning,Some(&available),reviewed_only)?;
+        // Passive exact live-policy label, not a downloaded JAR or a grant.
+        // The real install path still performs its full signed held-artifact
+        // and clean contained factory admission checks.
+        if let (Some(catalog),Some(scope))=(catalog,crate::read_scancore_parent::factory::ReviewedScancoreScope::for_source("279282683217001983")){
+            let expected=permission::sha_bytes("2167649fd5fbbf6e881ab3504051bfccba940e13ab63332a410555f70fe572f4")?;
+            if let Some(nodes)=result["nodes"].as_array_mut(){for node in nodes{
+                if node["pkgName"]!="eu.kanade.tachiyomi.extension.all.peppercarrot"||node["versionName"]!="1.6.2"||
+                    node["versionCodeLong"]!="106002"||node["storeIndexUrl"]!="https://github.com/keiyoushi/extensions/raw/repo/index.pb"||
+                    node["nativeRoutes"]!="pages"||!matches!(node["admission"].as_str(),Some("review-required"|"installed")){continue}
+                let exact=if node["isInstalled"]==true{
+                    active_record(self,"279282683217001983").ok().filter(|(package,old,_,_)|
+                        exact_live_pepper_metadata(package,&old.repo,&old.signer,old.code,&old.metadata)&&old.sha=="2167649fd5fbbf6e881ab3504051bfccba940e13ab63332a410555f70fe572f4")
+                        .map(|(_,_,_,ids)|ids)
+                }else{
+                    artifact_target(self,"https://github.com/keiyoushi/extensions/raw/repo/index.pb","eu.kanade.tachiyomi.extension.all.peppercarrot").ok()
+                        .filter(|t|exact_live_pepper_metadata(&t.package,&t.repo,&t.signer,t.code,&t.metadata)).map(|t|t.ids)
+                };
+                if exact.and_then(|ids|catalog.descriptors_for("eu.kanade.tachiyomi.extension.all.peppercarrot",106002,expected,&ids).ok())
+                    .is_some_and(|ds|ds.iter().any(|d|scope.matches_descriptor(d))){
+                    node["nativeScancoreScope"]=json!("peppercarrot-en-episode-1");node["nativePageEvidence"]=json!("live-exact-scope");
+                }
+            }}
+        }
+        Ok(result)
     }
     /// Registry inventory stays native; live source capability is separately
     /// verified by the contained factory and exact durable source permission.
     pub(crate) fn inventory_with_catalog(&self,catalog:Option<&NativePolicyCatalog>)->Result<Value>{
         production_profile(self)?;if let Some(catalog)=catalog{catalog.verify_retained()?;}
-        let available=|package:&str,code:i64,ids:&BTreeSet<String>|catalog.and_then(|c|c.reviewed_routes(package,code,ids));
+        let available=|package:&str,code:i64,ids:&BTreeSet<String>|catalog.and_then(|c|reviewed_routes_for_gate(c,package,code,ids));
         let mut inventory=self.registry_source_inventory_checked(Some(&available))?;
         let nodes=inventory["nodes"].as_array_mut().ok_or(NOT_READY)?;
         for node in nodes.iter_mut(){
@@ -157,8 +199,23 @@ impl NativeReaderState{
                 node["nativePageEvidence"]=json!("authored-fixture");
                 node["nativePopularSupported"]=json!(popular);
             }
+            // Only the independently reviewed exact live product scope,
+            // not the authored fixture cohort or an arbitrary source ID,
+            // gets this passive policy evidence. Consent remains separate.
+            let live_descriptor=crate::read_scancore_parent::factory::ReviewedScancoreScope::for_source(id).and_then(|scope|{
+                let (package,old,_,_)=active_record(self,id).ok()?;
+                if !exact_live_pepper_metadata(&package,&old.repo,&old.signer,old.code,&old.metadata)||
+                    old.sha!="2167649fd5fbbf6e881ab3504051bfccba940e13ab63332a410555f70fe572f4"{return None}
+                catalog.and_then(|c|self.descriptor_for_source(c,id).ok().flatten().filter(|d|scope.matches_descriptor(d)))
+            });
+            let live=live_descriptor.is_some();
+            if let Some(d)=live_descriptor{
+                node["nativePageEvidence"]=json!("live-exact-scope");
+                node["nativePopularSupported"]=json!(d.capabilities()&crate::read_source_broker::manifest::POPULAR!=0);
+                node["nativeScancoreScope"]=json!("peppercarrot-en-episode-1");
+            }
             node["permissionRecordedForVersion"]=json!(recorded);
-            node["networkPolicyVerified"]=json!(false);
+            node["networkPolicyVerified"]=json!(live);
         }
         Ok(inventory)
     }
@@ -175,6 +232,11 @@ impl NativeReaderState{
         let mut matches=descriptors.into_iter().filter(|d|d.source()==source);
         let selected=matches.next();
         if matches.next().is_some(){return Err(NOT_READY);}
+        if let Some(d)=selected.as_ref(){
+            use crate::read_scancore_parent::factory::ReviewedScancoreScope;
+            if (ReviewedScancoreScope::requires_source(source_id)||d.exact_static_scope().is_some())&&
+                !ReviewedScancoreScope::for_source(source_id).is_some_and(|scope|scope.matches_descriptor(d)){return Ok(None)}
+        }
         Ok(selected)
     }
     /// Exact native Uninstall after the actor's explicit confirmation and
@@ -265,7 +327,7 @@ impl NativeReaderState{
         let url=target.target.metadata.jar_url.as_deref().ok_or(NOT_READY)?;
         if !crate::read_runtime::reviewed_keiyoushi_jar(&target.target.repo,url){return Err("This repository has no supported reviewed JAR. APK conversion is not available.");}
         if target.target.code>i64::from(i32::MAX)||target.target.ids.len()>128{return Err("This extension manifest exceeds native host identity limits.");}
-        if !catalog.has_reviewed_package_sources(&target.target.package,target.target.code,&target.target.ids){
+        if reviewed_routes_for_gate(catalog,&target.target.package,target.target.code,&target.target.ids).is_none(){
             return Err("This package/version/source set does not yet have a reviewed native source policy.");
         }
         let official=crate::read_runtime::official_keiyoushi_jar_metadata(&target.target.repo,url)?;
@@ -335,6 +397,41 @@ impl NativeReaderState{
             evidence:candidate.evidence,jar,root,artifact_path:path,entrypoint,consumed:false};
         Ok(PendingAdmission{candidate,consent,verified})
     }
+    /// Dormant passive proof: exact approved candidate, signed inventory,
+    /// current reviewed policy and selected source. Does not activate or
+    /// turn the passive artifact into an active requested-source grant.
+    pub(crate) fn scancore_passive_registry_proof<'a>(&self,approved:&'a mut ApprovedPassiveArtifact,catalog:&NativePolicyCatalog,
+        descriptors:&[PolicyDescriptor],selected_source:&str)->Result<ScancoreRegistryProof<'a>>{
+        production_profile(self)?;
+        check_current_catalog(catalog,&approved.passive.candidate,descriptors)?;
+        if descriptors[0].catalog_digest()!=approved.policy_catalog_digest||approved.id.requested_source.is_some()||
+            !approved.id.source_ids.contains(selected_source)||!descriptors.iter().any(|d|d.source().to_string()==selected_source){return Err(NOT_READY)}
+        self.recheck_install_candidate(&approved.passive.candidate,&approved.consent.review_id)?;
+        let offer=&approved.passive.candidate.offer;
+        let sources=offer.metadata.sources.iter().map(|s|(s.id.clone(),(s.language.clone(),s.home.clone()))).collect::<std::collections::BTreeMap<_,_>>();
+        if sources.len()!=approved.id.source_ids.len()||sources.keys().ne(approved.id.source_ids.iter()){return Err(NOT_READY)}
+        let repo=offer.repo.clone();let selected_source=selected_source.to_owned();
+        let launch=approved.launch_proof()?;
+        Ok(ScancoreRegistryProof{launch,repo,selected_source,sources})
+    }
+    /// Only a distinct Scancore holder that actually returned clean exit0 and
+    /// naturally drained Job can supply this closed passive witness. No old
+    /// Mango or authored fixture witness is accepted.
+    pub(crate) fn pair_scancore_contained(&self,mut approved:ApprovedPassiveArtifact,catalog:&NativePolicyCatalog,
+        descriptors:&[PolicyDescriptor],w:&crate::read_scancore_parent::factory::ScancoreClosedFactoryWitness)->Result<PendingAdmission>{
+        {
+            let source=w.source().to_string();
+            let proof=self.scancore_passive_registry_proof(&mut approved,catalog,descriptors,&source)?;
+            let descriptor=descriptors.iter().find(|d|d.source().to_string()==source).ok_or(NOT_READY)?;
+            w.matches_passive(&proof,descriptor)?;
+        }
+        let ApprovedPassiveArtifact{passive,consent,..}=approved;
+        self.recheck_install_candidate(&passive.candidate,&consent.review_id)?;
+        let PassiveArtifact{candidate,jar,root,path,entrypoint}=passive;
+        let verified=VerifiedAdmission{owner:candidate.owner,review_id:candidate.id.clone(),offer:candidate.offer.clone(),size:candidate.size,
+            evidence:candidate.evidence,jar,root,artifact_path:path,entrypoint,consumed:false};
+        Ok(PendingAdmission{candidate,consent,verified})
+    }
     /// Restart: exact signed source ownership and current reviewed signer,
     /// exact active held JAR hash and no unreviewed alternate/source fallback.
     pub(crate) fn active_artifact_for_source(&self,policy:NativePolicyApproval)->Result<ActiveArtifact>{
@@ -370,9 +467,9 @@ impl NativeReaderState{
         let sources=old.metadata.sources.iter().map(|s|(s.id.clone(),(s.language.clone(),s.home.clone())))
             .collect::<std::collections::BTreeMap<_,_>>();
         if sources.len()!=source_ids.len()||sources.keys().ne(source_ids.iter()){return Err(NOT_READY)}
-        let repo=artifact.repo.clone();
+        let repo=artifact.repo.clone();let selected_source=source_id.to_owned();
         let launch=artifact.launch_proof()?;
-        Ok(ScancoreRegistryProof{launch,repo,sources})
+        Ok(ScancoreRegistryProof{launch,repo,selected_source,sources})
     }
     /// Before each operation/callback grant, use the currently trusted exact
     /// descriptor and recheck durable permission. On failure native actor

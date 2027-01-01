@@ -9,7 +9,7 @@ export type SourceExtensionMetadata = {
 export type SourceMetadata = {
   id: string; name: string; lang: string; displayName?: string; supportsLatest: boolean;
   contentWarning?: string | null; isConfigurable?: boolean; extension?: SourceExtensionMetadata | null;
-  nativePageEvidence?: 'authored-fixture'; nativePopularSupported?: boolean; permissionRecordedForVersion?: boolean; networkPolicyVerified?: boolean;
+  nativePageEvidence?: 'authored-fixture'|'live-exact-scope'; nativeScancoreScope?: string; nativePopularSupported?: boolean; permissionRecordedForVersion?: boolean; networkPolicyVerified?: boolean;
 };
 
 export function normalizedContentWarning(value: unknown): ContentWarning | 'UNKNOWN' {

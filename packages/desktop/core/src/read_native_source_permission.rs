@@ -242,6 +242,9 @@ impl NativeReaderState{
     pub(crate) fn approve_source_permissions(&mut self,d:&PolicyDescriptor,
         confirm_metadata:impl FnOnce(&str)->bool,confirm_media:impl FnOnce(&str)->bool)->Result<Option<NativePolicyApproval>>{
         descriptor_current(self,d)?;
+        let exact_scancore=crate::read_scancore_parent::factory::ReviewedScancoreScope::requires_source(&d.source().to_string())||d.exact_static_scope().is_some();
+        let cover_scope=crate::read_source_broker::manifest::scancore_cover::reviewed_pepper_cover_scope(d);
+        if exact_scancore&&!cover_scope{return Err("This source has no current reviewed native request policy.")}
         let metadata_origins=canonical_origins(d.metadata_origins())?;
         let reviewed_media=canonical_origins(d.media_origins())?;
         let caps=d.capabilities();
@@ -253,7 +256,9 @@ impl NativeReaderState{
         if !confirm_metadata(&description){return Ok(None);}
         let mut media_origins=Vec::new();let mut approved=caps&META;
         if caps&IMAGE!=0&&!reviewed_media.is_empty(){
-            let description=format!("Also allow this source to retrieve pages from its exact reviewed native chapter manifest?\nSource ID: {}\nMedia origins: {}\nNo arbitrary URL, authentication or redirect.",d.source(),reviewed_media.join(", "));
+            let description=if cover_scope{
+                format!("Also allow this source to retrieve the six reviewed English Episode 1 page images and one independently pinned cover image?\nSource ID: {}\nMedia origins: {}\nOnly exact reviewed page and cover paths; no arbitrary URL, authentication or redirect.",d.source(),reviewed_media.join(", "))
+            }else{format!("Also allow this source to retrieve pages from its exact reviewed native chapter manifest?\nSource ID: {}\nMedia origins: {}\nNo arbitrary URL, authentication or redirect.",d.source(),reviewed_media.join(", "))};
             if confirm_media(&description){media_origins=reviewed_media;approved|=IMAGE;}
         }
         descriptor_current(self,d)?;

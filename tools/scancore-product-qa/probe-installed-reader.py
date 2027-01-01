@@ -1,0 +1,199 @@
+"""Actual standard-account installed TSUGI UIA acceptance; no fixture/debug/IPC.
+Only independently authorized public CC BY Pepper&Carrot English Episode 1.
+No provider/media fetching by the test driver; all requests via installed app.
+Every screen image stays in memory. Report only UIA labels, dimensions/hash and
+fresh-process resume. Prior independent native byte hashes are separate proof.
+"""
+from __future__ import annotations
+import hashlib, json, os, re, subprocess as sp, sys, time
+from pathlib import Path
+import site
+site.addsitedir(str(Path(__file__).parent/"python-deps"))
+from pywinauto import Desktop
+from PIL import Image,ImageGrab,ImageChops,ImageStat
+from probe_portable_reader import ReaderUI,until,active_root,windows_of,request_close,win32
+SOURCE="279282683217001983"
+PKG="eu.kanade.tachiyomi.extension.all.peppercarrot"
+JAR_SHA="2167649fd5fbbf6e881ab3504051bfccba940e13ab63332a410555f70fe572f4"
+SIGNER="9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2"
+REPO="https://github.com/keiyoushi/extensions/raw/repo/index.pb"
+BASE="https://www.peppercarrot.com"
+TITLE="Pepper&Carrot"
+CHAPTER="Episode 1: The Potion of Flight"
+NATIVE_RECEIPT_SHA="d76438cdd02f3d67830ac8e90b2e1af73c7344ad966e3f5b9fdaac532d5e3684"
+PAGE_DIMS=[(1100,765),(1200,287),(1200,1660),(1200,1660),(1200,1660),(1200,24)]
+COVER_DIMS=(747,1080)
+
+def single(ui,label,kind="Button",partial=False,timeout=60):
+    def get():
+        if active_root()!=ui.hwnd:return None
+        try:
+            matches=[c for c in ui.root.descendants(control_type=kind)
+                     if c.is_enabled() and c.is_visible() and
+                        ((label in c.element_info.name) if partial else label==c.element_info.name)]
+            return matches[0] if len(matches)==1 else None
+        except Exception:return None
+    return until(get,timeout,f"Expected exact unique foreground {kind}: {label}")
+
+def click(ui,label,partial=False,timeout=60):
+    single(ui,label,partial=partial,timeout=timeout).invoke()
+
+def text(ui,label,partial=False,timeout=60):
+    return ui.wait(label,partial=partial,timeout=timeout)
+
+def native_yes(proc,title,required):
+    def find():
+        return next((h for h,t in windows_of(proc.pid).items() if t==title and active_root()==h),None)
+    hwnd=until(find,120,"Expected exact native consent dialog: "+title)
+    win=Desktop(backend="uia",allow_magic_lookup=False).window(handle=hwnd).wrapper_object()
+    # Do not log or persist dialog content; require exact immutable scope text
+    # before selecting approval of the user-authorized disposable source.
+    body="\n".join(c.element_info.name for c in win.descendants() if c.element_info.name)
+    if not all(token in body for token in required):raise AssertionError("Native consent identity differs: "+title)
+    yes=[c for c in win.descendants(control_type="Button") if c.element_info.name in ("Yes","&Yes") and c.is_enabled()]
+    assert len(yes)==1 and active_root()==hwnd
+    yes[0].invoke()
+
+def launch(exe):
+    env=dict(os.environ)
+    for key in ("AIOSTREAMS_WEB_DIR","WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"):
+        env.pop(key,None)
+    proc=sp.Popen([str(exe)],cwd=exe.parent,env=env)
+    try:
+        hwnd=until(lambda:next((h for h,t in windows_of(proc.pid).items() if t.lower()=="tsugi"),None),45,"Installed app main window missing")
+        until(lambda:active_root()==hwnd,15,"Installed app must own foreground")
+        return proc,ReaderUI(hwnd)
+    except BaseException:
+        proc.terminate();proc.wait(timeout=10);raise
+
+def clean_close(proc,ui):
+    assert proc.poll() is None
+    request_close(ui.hwnd)
+    assert proc.wait(timeout=35)==0,"Installed Reader did not close normally"
+
+def select_repo_and_source(proc,ui):
+    ui.enter()
+    click(ui,"Add sources")
+    click(ui,"Scancore",partial=True)
+    # Fresh account must use normal registered official repo action, never DB injection.
+    click(ui,"Add Keiyoushi repository")
+    native_yes(proc,"Tsugi reading repository",[REPO,SIGNER])
+    text(ui,"Verified reading: English, Episode 1",partial=True)
+    click(ui,"Install")
+    native_yes(proc,"Tsugi extension installation",[PKG,"1.6.2","106002",JAR_SHA,SIGNER,REPO,SOURCE])
+    click(ui,"Open source")
+    text(ui,"Network permissions")
+    click(ui,"Review network access")
+    native_yes(proc,"Tsugi source metadata access",[PKG,SOURCE,BASE])
+    native_yes(proc,"Tsugi source media access",[SOURCE,BASE,"six reviewed English Episode 1 page images and one independently pinned cover image"])
+    text(ui,"Network permission approved")
+    click(ui,"Close")
+    # Open only the selected sole official source, not a random global search.
+    text(ui,"Your sources")
+    click(ui,TITLE,partial=True)
+
+def rectangle_image(ui,label,dims,thin=False):
+    """Actual accessible source image bounds and visible screen pixels; no media output."""
+    def sample():
+        if active_root()!=ui.hwnd:return None
+        try:
+            c=single(ui,label,"Image",timeout=.4)
+            r=c.rectangle(); user,ct,t=win32(); bounds,top=t.RECT(),t.POINT(0,0)
+            if not (user.GetClientRect(ui.hwnd,ct.byref(bounds)) and user.ClientToScreen(ui.hwnd,ct.byref(top))):return None
+            left,upper,right,lower=r.left,r.top,r.right,r.bottom
+            w,h=right-left,lower-upper
+            if w<80 or h<(4 if thin else 40):return None
+            if (left<top.x or upper<top.y or right>top.x+bounds.right or lower>top.y+bounds.bottom):return None
+            ratio=dims[0]/dims[1]
+            if abs(w/h-ratio)/ratio>(.35 if thin else .20):return None
+            # Reading page images use Fit height (all image bounds in owned HWND).
+            raw=ImageGrab.grab(bbox=(left,upper,right,lower)).convert("RGB")
+            inset=max(1,min(w//12,h//12))
+            interior=raw.crop((inset,inset,w-inset,h-inset))
+            normalized=interior.resize((32,32),Image.Resampling.BILINEAR)
+            stat=ImageStat.Stat(normalized)
+            if not thin:
+                colors=normalized.getcolors(1024)
+                if colors is None or len(colors)<24 or max(stat.stddev)<9:return None
+            else:
+                # The actual source's final image is a 1200x24 JPEG strip,
+                # potentially uniform; require a visible boundary against its
+                # surrounding reader backdrop, not fake color entropy.
+                if upper-3<top.y or lower+3>top.y+bounds.bottom:return None
+                surround=ImageGrab.grab(bbox=(left,upper-3,right,upper-1)).convert("RGB")
+                delta=sum(abs(a-b) for a,b in zip(stat.mean,ImageStat.Stat(surround).mean))/3
+                if delta<12:return None
+            evidence={"label":label,"width":w,"height":h,"normalizedRgbSha256":hashlib.sha256(normalized.tobytes()).hexdigest()}
+            return normalized,evidence
+        except (AssertionError,OSError):return None
+    return until(sample,75,"Visible decoded image pixels not proven: "+label)
+
+def same_image(a,b):
+    # Bilinear normalization is a visual receipt, not a provider byte hash.
+    return sum(ImageStat.Stat(ImageChops.difference(a,b)).mean)/3<3
+
+def run(exe,out):
+    assert os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true"
+    assert exe.name=="Tsugi.exe" and not (exe.parent.parent/".portable").exists()
+    assert not out.exists() and out.name=="SCANCORE-INSTALLED-READER.json"
+    proc=ui=None
+    try:
+        proc,ui=launch(exe)
+        select_repo_and_source(proc,ui)
+        # Native source-only alt label: no generic fallback or metadata artwork.
+        cover,cover_evidence=rectangle_image(ui,"Source cover for "+TITLE,COVER_DIMS)
+        click(ui,TITLE,partial=True)
+        text(ui,CHAPTER,partial=True)
+        click(ui,"Add to library")
+        click(ui,"Start or resume reading")
+        text(ui,CHAPTER,partial=True)
+        click(ui,"Reader settings")
+        click(ui,"Single",partial=True)
+        click(ui,"Fit height")
+        click(ui,"Close settings")
+        evidence=[];pixels=[]
+        for i,dims in enumerate(PAGE_DIMS):
+            page,p=rectangle_image(ui,f"Reading page {i+1}",dims,thin=i==5)
+            evidence.append(p);pixels.append(page)
+            if i<5:click(ui,"Next page")
+        assert len({p["normalizedRgbSha256"] for p in evidence})==6,"Visible pages did not differ"
+        # Do not mark the chapter finished. Back to verified page4, save through
+        # normal reader close and terminate the application normally.
+        click(ui,"Previous page")
+        rectangle_image(ui,"Reading page 5",PAGE_DIMS[4])
+        click(ui,"Previous page")
+        mid,middle_evidence=rectangle_image(ui,"Reading page 4",PAGE_DIMS[3])
+        assert same_image(mid,pixels[3]),"Page4 changed within chapter"
+        click(ui,"Chapters")
+        text(ui,CHAPTER,partial=True)
+        first_pid=proc.pid;clean_close(proc,ui);proc=None
+        proc,ui=launch(exe)
+        assert proc.pid!=first_pid
+        ui.enter()
+        click(ui,"Library")
+        click(ui,TITLE,partial=True)
+        click(ui,"Start or resume reading")
+        reopened,resume_evidence=rectangle_image(ui,"Reading page 4",PAGE_DIMS[3])
+        assert same_image(mid,reopened),"Fresh-process resume visible page mismatch"
+        click(ui,"Chapters")
+        text(ui,CHAPTER,partial=True)
+        clean_close(proc,ui);proc=None
+        record={"sourceCommit":os.environ["GITHUB_SHA"],"actualInstalledApp":True,"scope":"peppercarrot-en-episode-1",
+                "actualVisiblePages":6,"resumePage":4,"freshProcessResume":True,"coverVisible":True,
+                "priorNativeReceiptSha256":NATIVE_RECEIPT_SHA,"rawProviderBytesVerifiedInThisTest":False,
+                "mediaArtifacts":0,"cover":cover_evidence,"pages":evidence,"middle":middle_evidence,"resume":resume_evidence,
+                "creator":"David Revoy (art, scenario, Hereva creation)","license":"https://creativecommons.org/licenses/by/4.0/",
+                "creditUrl":"https://www.peppercarrot.com/en/webcomic-sources/ep01_Potion-of-Flight.html"}
+        out.write_text(json.dumps(record,separators=(",",":"))+"\n",encoding="utf-8")
+        print("PASS actual installed normal TSUGI app source cover, six visible pages and fresh-process page4 resume; hashes only.")
+    finally:
+        if proc is not None and proc.poll() is None:
+            owned=next(iter(windows_of(proc.pid)),None)
+            if owned:request_close(owned)
+            try:proc.wait(timeout=12)
+            except sp.TimeoutExpired:
+                proc.terminate();proc.wait(timeout=10)
+
+if __name__=="__main__":
+    if len(sys.argv)!=3:raise SystemExit("Exact installed exe and receipt path required")
+    run(Path(sys.argv[1]).resolve(strict=True),Path(sys.argv[2]))

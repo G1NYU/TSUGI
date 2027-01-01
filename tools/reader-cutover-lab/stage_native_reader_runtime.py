@@ -55,6 +55,32 @@ def verify_policy(root,pin):
         m=json.loads(p.read_bytes())
         need(e["package"] not in packages and m["package"]==e["package"] and m["version_code"]==e["version_code"] and m["package_sha256"]==e["jar_sha256"] and {x["id"] for x in m["sources"]}==set(e["source_ids"]),"exact policy identity")
         required.add(n);packages.add(e["package"])
+    # Exact private Scancore candidate's one independently pinned cover.
+    # Older catalogue digests keep their original manifest-only inventory.
+    if pin=="e2f88b2f73b29176fa6d94e145302f24df3891148043ebab18f037ea57532f9d":
+        package="eu.kanade.tachiyomi.extension.all.peppercarrot"
+        code=106002
+        source="279282683217001983"
+        jar="2167649fd5fbbf6e881ab3504051bfccba940e13ab63332a410555f70fe572f4"
+        descriptor="c1197321894399e4d4841276079438411db17ce627dd023cd9560f7db2f7afd6"
+        cover="ad925a7d72020473b65911046f2b4edd2028c596fb8999793b778d99f4309f4b"
+        names=[e for e in d["entries"] if e["package"]==package]
+        need(len(d["entries"])==116 and sum(len(e["source_ids"]) for e in d["entries"])==117 and len(names)==1,"exact private source inventory")
+        entry=names[0]
+        need(entry["version_code"]==code and entry["jar_sha256"]==jar and entry["source_ids"]==[source] and
+             entry["manifest_sha256"]==descriptor and entry["manifest_path"]=="manifests/"+descriptor+".json","exact parent cover descriptor")
+        rel="covers/"+cover+".json"
+        p=root/rel
+        def reparse(path):
+            return path.is_symlink() or bool(getattr(path.lstat(),"st_file_attributes",0)&0x400)
+        need(p.parent.is_dir() and not reparse(p.parent) and p.is_file() and not reparse(p) and
+             p.resolve().is_relative_to(root) and p.stat().st_nlink==1 and sha(p)==cover,"exact plain private cover descriptor")
+        expected={"catalog_digest":descriptor,"package":package,"package_sha256":jar,"role":"cover",
+                  "routes":[{"origin":"https://www.peppercarrot.com","path":"/0_sources/0ther/artworks/low-res/2016-02-24_vertical-cover_remake_by-David-Revoy.jpg"}],
+                  "schema":1,"source":source,"version_code":code}
+        need(json.loads(p.read_bytes())==expected,"exact cover authority binding")
+        need({x.name for x in p.parent.iterdir()}=={p.name},"exact cover directory")
+        required.add(rel)
     need(required=={p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()},"no source artifact or extra policy")
     return d
 def verify_stubs(stubs,class_pin,script_pin):

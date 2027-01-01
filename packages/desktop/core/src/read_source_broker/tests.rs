@@ -850,9 +850,9 @@ fn actual_bundled_reviewed_catalog_preserves_exact_fixed_profile_without_real_me
     use sha2::{Digest,Sha256};
     use std::collections::BTreeSet;
     let catalog=include_str!("../../../reader-policies/catalog.json");
-    assert_eq!(format!("{:x}",Sha256::digest(catalog.as_bytes())),"6a2476af4a0446895fa8ed87d9c7f2ddba7eedbb9f7d6e9a6ee8234b70e62472");
+    assert_eq!(format!("{:x}",Sha256::digest(catalog.as_bytes())),"e2f88b2f73b29176fa6d94e145302f24df3891148043ebab18f037ea57532f9d");
     let doc:serde_json::Value=serde_json::from_str(catalog).unwrap();
-    let entries=doc["entries"].as_array().unwrap();assert_eq!(doc["schema"],1);assert_eq!(entries.len(),115);
+    let entries=doc["entries"].as_array().unwrap();assert_eq!(doc["schema"],1);assert_eq!(entries.len(),116);
     let manifests=[
         ("manifests/64a0be4a8c1e51f2f39bc784321a572e36c7ec1aa5ac888c720ca17ac5f29af0.json",include_str!("../../../reader-policies/manifests/64a0be4a8c1e51f2f39bc784321a572e36c7ec1aa5ac888c720ca17ac5f29af0.json")),
         ("manifests/66fc7815d34edaf598239b9f9c6fdc423df71d06a0c4b805f9a2eb32f23657d0.json",include_str!("../../../reader-policies/manifests/66fc7815d34edaf598239b9f9c6fdc423df71d06a0c4b805f9a2eb32f23657d0.json")),

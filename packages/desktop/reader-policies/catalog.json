@@ -2262,6 +2262,16 @@
           }
         ]
       }
+    },
+    {
+      "package": "eu.kanade.tachiyomi.extension.all.peppercarrot",
+      "version_code": 106002,
+      "jar_sha256": "2167649fd5fbbf6e881ab3504051bfccba940e13ab63332a410555f70fe572f4",
+      "manifest_sha256": "c1197321894399e4d4841276079438411db17ce627dd023cd9560f7db2f7afd6",
+      "manifest_path": "manifests/c1197321894399e4d4841276079438411db17ce627dd023cd9560f7db2f7afd6.json",
+      "source_ids": [
+        "279282683217001983"
+      ]
     }
   ]
 }

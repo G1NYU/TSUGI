@@ -349,13 +349,20 @@ impl NativeReaderState {
         let unread:i64=db(self.db.query_row("SELECT count(*) FROM chapter WHERE manga_id=?1 AND is_read=0",[id],|r|r.get(0)))?;
         let genre:Value=serde_json::from_str(&genre).map_err(|_|"Invalid stored Reader genre metadata.")?;
         let local_cover=source=="0"&&self.is_local_manga(id)?;
-        let thumbnail=if local_cover||(self.cover_supported&&stored_snapshot(&snapshot,&loc)?["thumbnailUrl"].as_str().is_some_and(locator)){
+        // Native typed Scancore provenance is persisted with the existing raw
+        // snapshot. Reuse this selected row; no per-cover DB query or generic
+        // numeric cache for revoked/stale Scancore metadata.
+        let raw=if self.cover_supported||snapshot.contains("\"nativeEngine\":\"scancore\""){Some(stored_snapshot(&snapshot,&loc)?)}else{None};
+        let scancore=source!="0"&&raw.as_ref().is_some_and(|v|v["nativeEngine"]=="scancore");
+        let thumbnail=if !scancore&&(local_cover||(self.cover_supported&&raw.as_ref().is_some_and(|v|v["thumbnailUrl"].as_str().is_some_and(locator)))){
             Some(format!("native-cover:{id}"))
         }else{None};
-        Ok(json!({"id":id,"sourceId":source,"readerIdentity":identity("tsugi-manga-v1",&source,&loc),
+        let mut result=json!({"id":id,"sourceId":source,"readerIdentity":identity("tsugi-manga-v1",&source,&loc),
             "title":title,"author":author,"artist":artist,"description":description,"genre":genre,
             "thumbnailUrl":thumbnail,"inLibrary":library,"unreadCount":unread,"categories":{"nodes":categories},
-            "lastReadChapter":latest}))
+            "lastReadChapter":latest});
+        if scancore{result["scancoreCover"]=Value::Null;}
+        Ok(result)
     }
     /// Reviewed portable progress merge: exact identity and current snapshot,
     /// never import a partial offset whose originating page manifest is unknown.
@@ -563,6 +570,26 @@ mod tests {
         pub(super) fn path(&self)->&Path {&self.0}
     }
     impl Drop for TestDir {fn drop(&mut self){let _=std::fs::remove_dir_all(&self.0);}}
+    #[test]
+    fn scancore_cover_provenance_never_projects_generic_numeric_cache(){
+        let dir=TestDir::new();let path=dir.path().join("reader-v1.sqlite");
+        let mut s=NativeReaderState::open(&path).unwrap();
+        let mut scoped=m("9007199254740995","/scancore");
+        scoped.raw["nativeEngine"]=json!("scancore");scoped.raw["thumbnailUrl"]=json!("https://example.invalid/scoped.png");
+        let id=s.upsert_manga(scoped).unwrap();s.set_cover_capability(true);
+        let mut ordinary=m("9007199254740996","/ordinary");ordinary.raw["thumbnailUrl"]=json!("https://example.invalid/ordinary.png");
+        let ordinary_id=s.upsert_manga(ordinary).unwrap();
+        let row=s.cached_manga(id).unwrap()["manga"].clone();
+        assert!(row["thumbnailUrl"].is_null()&&row.as_object().unwrap().contains_key("scancoreCover"));
+        assert!(!row.to_string().contains("example.invalid"));
+        let row=s.cached_manga(ordinary_id).unwrap()["manga"].clone();
+        assert_eq!(row["thumbnailUrl"],format!("native-cover:{ordinary_id}"));assert!(row.get("scancoreCover").is_none());
+        s.set_library(id,true).unwrap();s.set_cover_capability(false);
+        let library=s.library_page(0).unwrap();
+        assert!(library["nodes"][0]["thumbnailUrl"].is_null()&&library["nodes"][0].as_object().unwrap().contains_key("scancoreCover"));
+        drop(s);let s=NativeReaderState::open(&path).unwrap();
+        assert!(s.cached_manga(id).unwrap()["manga"].as_object().unwrap().contains_key("scancoreCover"));
+    }
     #[test]
     fn exact_identity_restart_and_atomic_state(){
         let dir=TestDir::new();

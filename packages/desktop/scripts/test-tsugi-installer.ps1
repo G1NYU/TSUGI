@@ -10,9 +10,12 @@ param(
     [switch]$UpdaterMode,
     [switch]$CurrentHelper,
     [switch]$StandardWorker,
-    [string]$PinnedHelperDirectory
+    [string]$PinnedHelperDirectory,
+    [switch]$ScancoreProductProbe,
+    [string]$ScancoreProbePython
 )
 $ErrorActionPreference = 'Stop'
+if ($ScancoreProductProbe -and (-not $StandardWorker -or $AllUsers -or $Version -cne '1.1.15' -or $PreviousVersion -or $UpdaterMode -or $env:GITHUB_ACTIONS -cne 'true' -or -not $ScancoreProbePython)) {throw 'Exact fresh standard-user Scancore product acceptance only'}
 if ($MachineDefault -and (-not $AllUsers -or $UpdaterMode -or $env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted')) { throw 'Default protected machine-scope smoke requires disposable hosted Windows CI' }
 $setup = (Resolve-Path -LiteralPath $Installer).Path
 if ([bool]$PreviousInstaller -ne [bool]$PreviousVersion) { throw 'Both previous installer and version are required for an upgrade test' }
@@ -75,7 +78,7 @@ $sentinel = Join-Path $data "installer-smoke-$id.txt"
 $createdDataDir = -not (Test-Path -LiteralPath $data)
 $runtime = Join-Path $data 'read-tools'
 $runtimeCreated = $false
-$nativeReaderTransition = $Version -ceq '1.1.12' -or $Version -ceq '1.1.13' -or $Version -ceq '1.1.14'
+$nativeReaderTransition = $Version -ceq '1.1.12' -or $Version -ceq '1.1.13' -or $Version -ceq '1.1.14' -or $Version -ceq '1.1.15'
 $legacyReaderSentinel = Join-Path $runtime 'preserve-legacy-user-data.txt'
 $legacyReaderHash = $null
 function Assert-LegacyReaderData {
@@ -347,9 +350,10 @@ try {
     if ($nativeReaderTransition) {
         $pins=@{
             'reader-runtime/manifest.json'='fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345'
-            'reader-policies/catalog.json'=$(if ($Version -ceq '1.1.14') {'6a2476af4a0446895fa8ed87d9c7f2ddba7eedbb9f7d6e9a6ee8234b70e62472'} else {'912af59f705abe4f272599969e1ce99ab8e5eef2d536072c3a0bb9d445f0b2d3'})
+            'reader-policies/catalog.json'=$(if ($Version -ceq '1.1.15') {'e2f88b2f73b29176fa6d94e145302f24df3891148043ebab18f037ea57532f9d'} elseif ($Version -ceq '1.1.14') {'6a2476af4a0446895fa8ed87d9c7f2ddba7eedbb9f7d6e9a6ee8234b70e62472'} else {'912af59f705abe4f272599969e1ce99ab8e5eef2d536072c3a0bb9d445f0b2d3'})
             'reader-licenses/manifest.json'='f7458afc67bf2af4d391674edee4dc277a30a1d7afd3a2653f4beb1e728127b8'
         }
+        if ($Version -ceq '1.1.15') {$pins['reader-scancore-runtime/manifest.json']='3c6622b028db43029da936639a1c7d76d1532ea88e0c227b66b04d5b53d0cef5'}
         foreach ($name in $pins.Keys) {
             $p=Join-Path $expected "current/$name"
             if (-not (Test-Path -LiteralPath $p -PathType Leaf) -or (Get-FileHash -LiteralPath $p).Hash.ToLowerInvariant() -cne $pins[$name]) {throw "Native Reader transition pin missing/mismatched: $name"}
@@ -468,6 +472,12 @@ try {
             if ($redo.ExitCode -ne 0) { throw "Installed EXE could not open the packaged Kotatsu registry: $($redo.ExitCode)" }
         }
         if (Test-Path -LiteralPath (Join-Path $target 'current/read-tools')) { throw 'Reader wrote into Program Files' }
+    }
+    if ($ScancoreProductProbe) {
+        $probeRoot=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../../tools/scancore-product-qa')).Path
+        $receipt=Join-Path (Split-Path -Parent $env:RUNNER_TEMP) 'worker-evidence/SCANCORE-INSTALLED-READER.json'
+        & $ScancoreProbePython (Join-Path $probeRoot 'probe-installed-reader.py') (Join-Path $target 'current/Tsugi.exe') $receipt
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $receipt -PathType Leaf)) {throw 'Actual installed Reader acceptance failed'}
     }
     # An unowned directory in the application root is never native staging
     # inventory. Confirm Setup/Uninstall leaves it and the profile sentinel.

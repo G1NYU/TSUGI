@@ -9,11 +9,14 @@ param(
     [string]$PreviousVersion,
     [switch]$UpdaterMode,
     [switch]$CurrentHelper,
-    [switch]$FinalMigration
+    [switch]$FinalMigration,
+    [switch]$ScancoreProductProbe,
+    [string]$ScancoreProbeDependencies
 )
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 if (-not $IsWindows -or $env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted') { throw 'Disposable hosted Windows CI only' }
+if ($ScancoreProductProbe -and ($Version -cne '1.1.15' -or $PreviousVersion -or $UpdaterMode -or $FinalMigration -or -not $ScancoreProbeDependencies -or -not (& (Join-Path $PSScriptRoot 'assert-reader-scancore-private.ps1')))) {throw 'Exact fresh private Scancore installed app lane required'}
 if ([bool]$PreviousInstaller -ne [bool]$PreviousVersion -or ($CurrentHelper -and -not $UpdaterMode) -or ($FinalMigration -and ($UpdaterMode -or $PreviousVersion -cne '1.1.7'))) { throw 'Invalid installer smoke lane' }
 $principal=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Creating the test account requires administrative hosted runner parent' }
@@ -28,6 +31,7 @@ $previousHash=$null
 $previousCommit=$null
 if ($PreviousVersion) {
     $previousPins=@{
+        '1.1.14'=@{ sha='98c0b10b9cfb75a90a982e427c29bba31e2efff23e79a2215f76b4eacf13837d'; commit='9b6ba26e4d35b3d7ba850907efcc5a0d04dce29e' }
         '1.1.13'=@{ sha='8d3da1c761134c744c440e25aa072d1eeb7681386623369c68bea7513c54a078'; commit='cae1d31e1a1321c03dc109e8d0db364d9d294e97' }
         '1.1.11'=@{ sha='ed8b3e6dc962944010d93a1e8f2e8a944abe662540ebb0a0f8f9941c323be47b'; commit='ef989756554cc4def85fefe202ccefd88f651e3c' }
         '1.1.9'=@{ sha='08b86fca3199f9736dc2e8a98d68f8bfcdca2054123d20bbd0860870835e1da4'; commit='6f9630ef8d07460fccd123c4ffadcbcb22308713' }
@@ -65,6 +69,16 @@ foreach ($dir in @('worker-temp','worker-evidence')) {
 foreach ($scriptName in @('test-tsugi-installer.ps1','test-tsugi-standard-installer-entry.ps1','verify-music-tools.ps1')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $scriptName) -Destination (Join-Path $root "packages/desktop/scripts/$scriptName")
 }
+if ($ScancoreProductProbe) {
+    $probe=New-Item -ItemType Directory -Path (Join-Path $root 'tools/scancore-product-qa') -Force
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../../../tools/scancore-product-qa/probe-installed-reader.py') -Destination $probe.FullName
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'read-runtime/portable-qa/probe-portable-reader.py') -Destination (Join-Path $probe.FullName 'probe_portable_reader.py')
+    $deps=(Resolve-Path -LiteralPath $ScancoreProbeDependencies).Path
+    if (@(Get-ChildItem -LiteralPath $deps -Recurse -Force|Where-Object {$_.Attributes -band [IO.FileAttributes]::ReparsePoint}).Count) {throw 'Unexpected link in UIA dependencies'}
+    Copy-Item -LiteralPath $deps -Destination (Join-Path $probe.FullName 'python-deps') -Recurse
+    $probePython=(Get-Command python.exe).Source
+    if (!(Test-Path -LiteralPath $probePython -PathType Leaf)) {throw 'Exact hosted Python unavailable'}
+}
 foreach ($scriptName in @('pin-test-installer.ps1','final-installed-migration.ps1','versioned-acceptance-common.ps1')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "../../../tools/tsugi-updater-qa/$scriptName") -Destination (Join-Path $root "tools/tsugi-updater-qa/$scriptName")
 }
@@ -82,6 +96,8 @@ Copy-Item -LiteralPath $infoPath -Destination $copyInfo
 $infoHash=FileHash $infoPath
 if ((FileHash $copySetup) -cne $info.installer_sha256 -or (FileHash $copyZip) -cne $info.portable_payload_sha256 -or (FileHash $copyInfo) -cne $infoHash) { throw 'Worker candidate copy changed' }
 $settings=@{Installer=$copySetup;PortableZip=$copyZip;Version=$Version;StandardWorker=$true}
+if ($ScancoreProductProbe) {$settings.ScancoreProductProbe=$true;$settings.ScancoreProbePython=$probePython}
+
 if ($PreviousVersion) {
     $copyPrevious=Join-Path $root 'previous-setup.exe'
     Copy-Item -LiteralPath $PreviousInstaller -Destination $copyPrevious
@@ -154,6 +170,21 @@ if ($PreviousVersion -and (FileHash $copyPrevious) -cne $previousHash) { throw '
 Write-Host 'PASS actual official installer smoke under genuine nonadmin token, private profile and real interactive desktop.'
 # A successful smoke removed the exact installed app. Retire only this
 # disposable worker/account and owned staging directory, preserving evidence.
-Remove-LocalUser -SID $user.SID -ErrorAction SilentlyContinue
-Get-CimInstance Win32_UserProfile | Where-Object { $_.SID -eq $sid -and -not $_.Loaded -and -not $_.Special } | Remove-CimInstance -ErrorAction SilentlyContinue
+if ($ScancoreProductProbe) {
+    # Never remove the disposable profile while relevant processes/Jobs may still hold it.
+    foreach ($process in @(Get-CimInstance Win32_Process|Where-Object {$_.SessionId -eq $parent.SessionId -and $_.Name -match '^(?i:java|javaw|Tsugi|msedgewebview2|python|pwsh)\.exe$'})) {
+        $related=($process.ExecutablePath -and ($process.ExecutablePath.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase) -or $process.ExecutablePath.StartsWith([string]$proof.profile+'\',[StringComparison]::OrdinalIgnoreCase))) -or ($process.CommandLine -and ($process.CommandLine.Contains($root) -or $process.CommandLine.Contains([string]$proof.profile)))
+        try {$owner=Invoke-CimMethod -InputObject $process -MethodName GetOwnerSid -ErrorAction Stop} catch {if($related){throw 'Ambiguous owned process; retain disposable profile'};continue}
+        if ($owner.ReturnValue -ne 0) {if($related){throw 'Unresolved related process; retain disposable profile'};continue}
+        if ($owner.Sid -ceq $sid -or $related) {throw 'Owned Reader child still active; retain disposable profile'}
+    }
+    $profile=@(Get-CimInstance Win32_UserProfile|Where-Object {$_.SID -eq $sid})
+    if ($profile.Count -ne 1 -or $profile[0].Loaded -or $profile[0].Special) {throw 'Disposable Reader profile still loaded'}
+    $profile[0]|Remove-CimInstance -ErrorAction Stop
+    if (@(Get-CimInstance Win32_UserProfile|Where-Object {$_.SID -eq $sid}).Count) {throw 'Disposable Reader profile still registered'}
+    Remove-LocalUser -SID $user.SID -ErrorAction Stop
+} else {
+    Remove-LocalUser -SID $user.SID -ErrorAction SilentlyContinue
+    Get-CimInstance Win32_UserProfile | Where-Object { $_.SID -eq $sid -and -not $_.Loaded -and -not $_.Special } | Remove-CimInstance -ErrorAction SilentlyContinue
+}
 Remove-Item -LiteralPath $root -Recurse -Force

@@ -30,6 +30,11 @@ struct QualifiedChapter {engine:Engine,source:String,id:String,language:String}
 #[serde(rename_all="lowercase")]
 enum Engine {Mihon}
 impl SessionPageRequest {
+    pub(crate) fn from_native(source:i64,chapter_id:i32,language:&str,session:&str,index:usize)->Result<Self>{
+        if source==0||chapter_id<=0||language.is_empty()||language.len()>32||
+            !language.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'){return Err(CHANGED)}
+        Ok(Self{chapter:QualifiedChapter{engine:Engine::Mihon,source:source.to_string(),id:chapter_id.to_string(),language:language.into()},session:session.into(),index})
+    }
     pub(crate) fn chapter_id(&self)->Result<i32>{
         let id=self.chapter.id.parse::<i32>().map_err(|_|CHANGED)?;
         if id<=0||id.to_string()!=self.chapter.id{return Err(CHANGED)} Ok(id)
@@ -47,10 +52,13 @@ impl SessionPageRequest {
 /// pinned runtime identity and exact selected language from current stored
 /// extension metadata against the actual signed factory inventory. The old
 /// generic native worker cannot supply such a witness.
+#[derive(Clone)]
 pub(crate) struct ScancoreRuntimeAdmission {
     binding:ActorBinding, language:String, runtime_sha:[u8;32],
 }
 impl ScancoreRuntimeAdmission {
+    pub(crate) fn language(&self)->&str{&self.language}
+    pub(crate) fn runtime_sha(&self)->[u8;32]{self.runtime_sha}
     #[cfg(test)]
     pub(crate) fn authored_for_cover(binding:ActorBinding,language:&str,runtime_sha:[u8;32])->Self{Self{binding,language:language.into(),runtime_sha}}
     pub(crate) fn matches(&self,binding:&ActorBinding,language:&str)->bool{

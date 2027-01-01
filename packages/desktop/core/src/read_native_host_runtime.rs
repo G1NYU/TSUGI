@@ -220,7 +220,7 @@ impl NativeContainedHost{
     pub(crate) fn close(mut self)->Result<(),&'static str>{self.pipe.close_for_switch()}
 }
 static NEXT_BROKER_GENERATION:AtomicU64=AtomicU64::new(1);
-fn next_broker_generation()->Result<u64,&'static str>{NEXT_BROKER_GENERATION.fetch_update(Ordering::AcqRel,Ordering::Acquire,|n|n.checked_add(1)).map_err(|_|INVALID)}
+pub(crate) fn next_broker_generation()->Result<u64,&'static str>{NEXT_BROKER_GENERATION.fetch_update(Ordering::AcqRel,Ordering::Acquire,|n|n.checked_add(1)).map_err(|_|INVALID)}
 fn canonical_source(id:&str)->Option<i64>{
     let n=id.parse::<i64>().ok()?;if n!=0&&n.to_string()==id{Some(n)}else{None}
 }
@@ -310,6 +310,6 @@ pub(super) fn launch_native_source(runtime:Rc<TrustedRuntime>,proof:&NativeLaunc
 }
 }
 #[cfg(feature="native-reader")]
-pub(crate) use native_source::{ContainedFactoryWitness,NativeContainedHost};
+pub(crate) use native_source::{ContainedFactoryWitness,NativeContainedHost,next_broker_generation};
 #[cfg(feature="native-reader")]
 use native_source::launch_native_source;

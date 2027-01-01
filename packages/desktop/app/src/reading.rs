@@ -188,8 +188,111 @@ struct CachedImage {
     path: String,
     mime: &'static str,
     bytes: Vec<u8>,
+    // Legacy page and web capture slots retain their existing behavior.
+    single_use: bool,
 }
 type Cache = Arc<Mutex<Option<CachedImage>>>;
+
+#[derive(Clone,PartialEq,Eq)]
+struct QualifiedCoverIdentity { manga_id:i32, source:String, language:String, receipt:String }
+impl QualifiedCoverIdentity {
+    fn value(&self)->Value{json!({"mangaId":self.manga_id,"source":self.source,"language":self.language,"receipt":self.receipt})}
+}
+#[derive(Default)]
+struct QualifiedCoverGate { epoch:u64, owner:Option<QualifiedCoverIdentity>, page_revoked_after:u64 }
+fn qualified_cover_identity(action:&ReadAction)->Result<Option<QualifiedCoverIdentity>,&'static str>{
+    #[cfg(feature="native-reader")]
+    if let ReadAction::ScancoreCover{manga_id,source,language,receipt}=action{
+        if *manga_id<=0||source.parse::<i64>().ok().is_none_or(|n|n==0||n.to_string()!=*source)||
+            language.is_empty()||language.len()>32||!language.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-')||
+            receipt.len()!=64||receipt.bytes().all(|b|b==b'0')||!receipt.bytes().all(|b|b.is_ascii_digit()||matches!(b,b'a'..=b'f')){
+            return Err("Invalid native qualified cover receipt.")
+        }
+        return Ok(Some(QualifiedCoverIdentity{manga_id:*manga_id,source:source.clone(),language:language.clone(),receipt:receipt.clone()}))
+    }
+    let _=action;Ok(None)
+}
+fn changes_qualified_owner(action:&ReadAction,owner:&QualifiedCoverIdentity)->bool{
+    match action{
+        ReadAction::Catalogue{source,..}|ReadAction::GlobalCatalogue{source,..}=>source!=&owner.source,
+        ReadAction::Manga{id}|ReadAction::CachedManga{id}=>*id!=owner.manga_id,
+        #[cfg(feature="native-reader")]
+        ReadAction::ReviewSourcePermissions{..}|ReadAction::RevokeSourcePermissions{..}=>true,
+        ReadAction::EngineRead{..}|ReadAction::OpenSourceWebview{..}|ReadAction::AddStore{..}|ReadAction::RemoveStore{..}|
+        ReadAction::RefreshExtensions|ReadAction::InstallExtension{..}|ReadAction::UpdateExtension{..}|ReadAction::UninstallExtension{..}|
+        ReadAction::ApplySourcePreference{..}|ReadAction::ApplyMihonImport{..}|ReadAction::ApplyImageCacheCleanup{..}=>true,
+        _=>false,
+    }
+}
+fn advance_cover_gate(gate:&mut QualifiedCoverGate,cache:&Cache,next:Option<QualifiedCoverIdentity>)->Result<(),&'static str>{
+    let epoch=gate.epoch.checked_add(1).ok_or("Native qualified cover counter exhausted.")?;
+    let mut slot=cache.lock().map_err(|_|"Reading image cache unavailable.")?;
+    if slot.as_ref().is_some_and(|image|image.single_use){*slot=None;}
+    gate.epoch=epoch;gate.owner=next;Ok(())
+}
+fn reserve_qualified_cover(gate:&Mutex<QualifiedCoverGate>,cache:&Cache,action:&ReadAction)->Result<u64,&'static str>{
+    let requested=qualified_cover_identity(action)?;
+    let mut gate=gate.lock().map_err(|_|"Native qualified cover unavailable.")?;
+    #[cfg(feature="native-reader")]
+    if matches!(action,ReadAction::RevokeSourcePermissions{..}){
+        // Revoke must invalidate any previously staged native page too, even
+        // when actor cancellation/reaping later fails. An earlier in-flight
+        // native page response cannot restage after this submission epoch.
+        let epoch=gate.epoch.checked_add(1).ok_or("Native qualified cover counter exhausted.")?;
+        let mut slot=cache.lock().map_err(|_|"Reading image cache unavailable.")?;
+        *slot=None;gate.epoch=epoch;gate.owner=None;gate.page_revoked_after=epoch;
+        return Ok(epoch)
+    }
+    if requested.is_some()||gate.owner.as_ref().is_some_and(|owner|changes_qualified_owner(action,owner)){
+        advance_cover_gate(&mut gate,cache,requested)?;
+    }
+    Ok(gate.epoch)
+}
+fn invalidate_qualified_cover(gate:&Mutex<QualifiedCoverGate>,cache:&Cache)->Result<(),&'static str>{
+    let mut gate=gate.lock().map_err(|_|"Native qualified cover unavailable.")?;
+    if gate.owner.is_some(){advance_cover_gate(&mut gate,cache,None)?;}
+    Ok(())
+}
+fn take_cached_image(cache:&Cache,path:&str,stop:&AtomicBool)->Option<(&'static str,Vec<u8>)>{
+    let mut cache=cache.lock().ok()?;
+    let image=cache.as_ref().filter(|image|image.path==path)?;
+    if image.single_use{
+        let image=cache.take()?;
+        if stop.load(Ordering::Acquire){return None}
+        return Some((image.mime,image.bytes));
+    }
+    Some((image.mime,image.bytes.clone()))
+}
+#[cfg(feature="native-reader")]
+fn check_qualified_cover_epoch(gate:&Mutex<QualifiedCoverGate>,epoch:u64,stop:&AtomicBool,expected:&QualifiedCoverIdentity)->Result<(),&'static str>{
+    let gate=gate.lock().map_err(|_|"Native qualified cover unavailable.")?;
+    if gate.epoch!=epoch||gate.owner.as_ref()!=Some(expected)||stop.load(Ordering::Acquire){return Err("Native qualified cover changed.")}
+    Ok(())
+}
+#[cfg(feature="native-reader")]
+fn stage_native_image(cache:&Cache,gate:&Mutex<QualifiedCoverGate>,epoch:u64,serial:&mut u64,image:aiostreams_desktop_core::read_runtime::PageImage)->Result<Value,&'static str>{
+    let gate=gate.lock().map_err(|_|"Native Reader image unavailable.")?;
+    if gate.page_revoked_after>epoch{return Err("Native Reader source permission changed.")}
+    stage_image(cache,serial,image)
+}
+#[cfg(feature="native-reader")]
+fn stage_qualified_cover(cache:&Cache,gate:&Mutex<QualifiedCoverGate>,epoch:u64,stop:&AtomicBool,expected:&QualifiedCoverIdentity,
+    identity:Value,image:aiostreams_desktop_core::read_runtime::PageImage)->Result<Value,&'static str>{
+    if identity!=expected.value()||image.bytes.is_empty()||image.bytes.len()>4*1024*1024||
+        !matches!(image.mime,"image/png"|"image/jpeg"|"image/gif"|"image/webp"){
+        return Err("Invalid native qualified cover response.")
+    }
+    let gate=gate.lock().map_err(|_|"Native qualified cover unavailable.")?;
+    if gate.epoch!=epoch||gate.owner.as_ref()!=Some(expected)||stop.load(Ordering::Acquire){return Err("Native qualified cover changed.")}
+    let mut nonce=[0u8;32];getrandom::fill(&mut nonce).map_err(|_|"Native qualified cover unavailable.")?;
+    if nonce==[0;32]{return Err("Native qualified cover unavailable.")}
+    let path=format!("{PAGE_PREFIX}cover-{}",nonce.iter().map(|b|format!("{b:02x}")).collect::<String>());
+    let mut slot=cache.lock().map_err(|_|"Reading image cache unavailable.")?;
+    if stop.load(Ordering::Acquire){return Err("Native qualified cover changed.")}
+    *slot=Some(CachedImage{path:path.clone(),mime:image.mime,bytes:image.bytes,single_use:true});
+    let mut response=expected.value();response["path"]=json!(path);Ok(response)
+}
+
 type Emit = Arc<dyn Fn(Outbound) + Send + Sync>;
 const UPDATING: &str = "Reader is preparing to install an update.";
 const GLOBAL_SEARCH_LIMIT: usize = 3;
@@ -341,7 +444,7 @@ type WebPageReply = Box<dyn FnOnce(Result<Value,&'static str>) + Send + 'static>
 enum Work {
     #[cfg(feature="native-reader")]
     WebPage(PageBinding,Arc<Mutex<PageSession>>,String,usize,Arc<AtomicBool>,ReaderRequestPermit,WebPageReply),
-    Read(String, ReadAction, ReaderRequestPermit),
+    Read(String, ReadAction, ReaderRequestPermit, u64),
     PrepareUpdate(ReaderUpdateGuard, UpdateReply),
 }
 
@@ -351,6 +454,7 @@ pub struct Worker {
     stop: Arc<AtomicBool>,
     thread: Mutex<Option<JoinHandle<()>>>,
     cache: Cache,
+    cover_gate: Arc<Mutex<QualifiedCoverGate>>,
     emit: Emit,
     #[cfg(feature="native-reader")]
     web_cancel: Mutex<Option<Arc<AtomicBool>>>,
@@ -366,6 +470,8 @@ impl Worker {
         let worker_admission = admission.clone();
         let stop = Arc::new(AtomicBool::new(false));
         let cache: Cache = Arc::new(Mutex::new(None));
+        let cover_gate=Arc::new(Mutex::new(QualifiedCoverGate::default()));
+        let worker_cover_gate=cover_gate.clone();
         #[cfg(feature="native-reader")]
         let web_cache:Cache=Arc::new(Mutex::new(None));
         #[cfg(feature="native-reader")]
@@ -416,8 +522,8 @@ impl Worker {
                     },
                     Err(RecvTimeoutError::Disconnected) => break,
                 };
-                let (request, action, permit) = match work {
-                    Work::Read(request, action, permit) => (request, action, permit),
+                let (request, action, permit, cover_epoch) = match work {
+                    Work::Read(request, action, permit, cover_epoch) => (request, action, permit, cover_epoch),
                     #[cfg(feature="native-reader")]
                     Work::WebPage(binding,session,token,index,cancel,permit,callback) => {
                         let result=(|| {
@@ -437,7 +543,7 @@ impl Worker {
                             if stopped.load(Ordering::Acquire)||cancel.load(Ordering::Acquire){return Err("Captured page request cancelled.");}
                             serial=serial.checked_add(1).ok_or("Reading image counter exhausted.")?;
                             let path=format!("{PAGE_PREFIX}web-{token}-{serial}");
-                            *cache=Some(CachedImage{path:path.clone(),mime:image.mime,bytes:image.bytes});
+                            *cache=Some(CachedImage{path:path.clone(),mime:image.mime,bytes:image.bytes,single_use:false});
                             Ok(json!({"path":path,"index":index,"session":token}))
                         })();
                         drop(permit);callback(result);continue;
@@ -489,6 +595,8 @@ impl Worker {
                             fixture=Some(NativeHostLab::open(profile)?);
                         }
                         let lab=fixture.as_mut().ok_or("Fixture Reader unavailable.")?;
+                        #[cfg(feature="native-reader")]
+                        if matches!(&action,ReadAction::ScancoreCover{..}){return Err("Native qualified cover unavailable in fixture mode.")}
                         // Native picker and confirmation own every local path and
                         // exact review. Renderer may supply only a Vault job or
                         // prior opaque review ID, never a filesystem location.
@@ -642,15 +750,24 @@ impl Worker {
                             ReadAction::ApplyLocalImport{review_id}=>return actor.apply_local(review_id,&stopped,|description|confirm(owner,"Tsugi local comic import",description)),
                             other=>other
                         };
-                        match actor.execute_with_confirm(action,&stopped,|title,description|confirm(owner,title,description)&&!stopped.load(Ordering::Acquire))?{
-                            NativeReaderResponse::Data{value,clear_image}=>{
+                        let expected_cover=qualified_cover_identity(&action)?;
+                        if let Some(expected)=expected_cover.as_ref(){
+                            check_qualified_cover_epoch(&worker_cover_gate,cover_epoch,&stopped,expected)?;
+                            let mut cache=images.lock().map_err(|_|"Reading image cache unavailable.")?;
+                            if cache.as_ref().is_some_and(|x|x.single_use){*cache=None;}
+                        }
+                        match (expected_cover,actor.execute_with_confirm(action,&stopped,|title,description|confirm(owner,title,description)&&!stopped.load(Ordering::Acquire))?){
+                            (Some(expected),NativeReaderResponse::QualifiedCover{image,identity})=>
+                                stage_qualified_cover(&images,&worker_cover_gate,cover_epoch,&stopped,&expected,identity,image),
+                            (Some(_),_)|(None,NativeReaderResponse::QualifiedCover{..})=>Err("Native qualified cover response changed."),
+                            (None,NativeReaderResponse::Data{value,clear_image})=>{
                                 if clear_image {if let Ok(mut cache)=images.lock(){*cache=None;}}
                                 Ok(value)
                             },
-                            NativeReaderResponse::Cover(image)=>stage_image(&images,&mut serial,image),
-                            NativeReaderResponse::Page{image,delivery}=>{
+                            (None,NativeReaderResponse::Cover(image))=>stage_native_image(&images,&worker_cover_gate,cover_epoch,&mut serial,image),
+                            (None,NativeReaderResponse::Page{image,delivery})=>{
                                 let index=delivery.index;
-                                let mut value=stage_image(&images,&mut serial,image)?;
+                                let mut value=stage_native_image(&images,&worker_cover_gate,cover_epoch,&mut serial,image)?;
                                 if let Err(error)=actor.record_delivered(delivery){
                                     if let Ok(mut cache)=images.lock(){*cache=None;}return Err(error)
                                 }
@@ -798,7 +915,7 @@ impl Worker {
                 }
             }
         });
-        Self { tx, admission, stop, thread: Mutex::new(Some(thread)), cache, emit, #[cfg(feature="native-reader")] web_cancel:Mutex::new(None), #[cfg(feature="native-reader")] web_cache }
+        Self { tx, admission, stop, thread: Mutex::new(Some(thread)), cache, cover_gate, emit, #[cfg(feature="native-reader")] web_cancel:Mutex::new(None), #[cfg(feature="native-reader")] web_cache }
     }
 
     pub fn request(&self, request: String, action: ReadAction) {
@@ -816,7 +933,12 @@ impl Worker {
             Ok(permit) => permit,
             Err(error) => { answer(&self.emit, request, Err(error)); return; }
         };
-        if let Err(error) = self.tx.try_send(Work::Read(request.clone(), action, permit)) {
+        // A queued source mutation invalidates both an already staged cover
+        // and any earlier in-flight qualified response before the actor runs it.
+        let cover_epoch=match reserve_qualified_cover(&self.cover_gate,&self.cache,&action){
+            Ok(value)=>value,Err(error)=>{answer(&self.emit,request,Err(error));return;}
+        };
+        if let Err(error) = self.tx.try_send(Work::Read(request.clone(), action, permit, cover_epoch)) {
             let message = match error {
                 TrySendError::Full(_) => "Reading is busy. Try again.",
                 TrySendError::Disconnected(_) => "Reading is unavailable.",
@@ -850,6 +972,7 @@ impl Worker {
         -> Result<(), &'static str> {
         if self.stop.load(Ordering::Acquire) { return Err(READER_BUSY); }
         let guard = admit_update(&self.admission)?;
+        invalidate_qualified_cover(&self.cover_gate,&self.cache)?;
         #[cfg(feature="native-reader")]
         if self.web_cancel.lock().map_err(|_|READER_BUSY)?.as_ref().is_some_and(|stop|!stop.load(Ordering::Acquire)){return Err("Close the current captured chapter before installing the update.");}
         self.tx.try_send(Work::PrepareUpdate(guard, Box::new(callback))).map_err(|_| READER_BUSY)
@@ -860,13 +983,12 @@ impl Worker {
         let source=if path.starts_with(&format!("{PAGE_PREFIX}web-")){&self.web_cache}else{&self.cache};
         #[cfg(not(feature="native-reader"))]
         let source=&self.cache;
-        let cache=source.lock().ok()?;
-        let image = cache.as_ref().filter(|image| image.path == path)?;
-        Some((image.mime, image.bytes.clone()))
+        take_cached_image(source,path,&self.stop)
     }
 
     pub fn close(&self) {
         self.stop.store(true, Ordering::Release);
+        if let Ok(mut cache)=self.cache.lock(){if cache.as_ref().is_some_and(|image|image.single_use){*cache=None;}}
         #[cfg(feature="native-reader")]
         if let Ok(mut active)=self.web_cancel.lock(){if let Some(cancel)=active.take(){cancel.store(true,Ordering::Release);}}
         #[cfg(feature="native-reader")]
@@ -947,7 +1069,7 @@ fn stage_image(cache: &Cache, serial: &mut u64, image: aiostreams_desktop_core::
     *serial = serial.checked_add(1).ok_or("Reading image counter exhausted.")?;
     let path = format!("{PAGE_PREFIX}{serial}");
     *cache.lock().map_err(|_| "Reading image cache unavailable.")? = Some(CachedImage {
-        path: path.clone(), mime: image.mime, bytes: image.bytes,
+        path: path.clone(), mime: image.mime, bytes: image.bytes, single_use:false,
     });
     Ok(json!({"path": path}))
 }
@@ -981,6 +1103,8 @@ fn execute(
     match action {
         #[cfg(feature="native-reader")]
         ReadAction::SourcePermissions{..}|ReadAction::ReviewSourcePermissions{..}|ReadAction::RevokeSourcePermissions{..}=>Err("Native Reader permission routing unavailable."),
+        #[cfg(feature="native-reader")]
+        ReadAction::ScancoreCover{..}=>Err("Native qualified cover routing unavailable."),
         ReadAction::EngineRead { .. } | ReadAction::GlobalCatalogue { .. } => Err("Invalid Reader routing state."),
         ReadAction::OpenSourceWebview { .. } => Err("Source WebView requires the desktop window."),
         ReadAction::AutoTrackerStatus { manga_id } => Ok(automatic.as_ref().ok_or(AUTO_UNAVAILABLE)?.status(manga_id)),
@@ -1335,5 +1459,43 @@ fn execute(
             }
             Ok(result)
         }
+    }
+}
+
+#[cfg(all(test,feature="native-reader"))]
+mod qualified_cover_tests{
+    use super::*;
+    fn ask(id:i32,source:&str)->ReadAction{ReadAction::ScancoreCover{manga_id:id,source:source.into(),language:"all".into(),receipt:"a".repeat(64)}}
+    fn jpeg()->aiostreams_desktop_core::read_runtime::PageImage{aiostreams_desktop_core::read_runtime::PageImage{mime:"image/jpeg",bytes:vec![0xff,0xd8,0xff,0xd9]}}
+    #[test]
+    fn exact_cover_echo_random_one_use_and_legacy_unchanged(){
+        let cache:Cache=Arc::new(Mutex::new(None));let gate=Mutex::new(QualifiedCoverGate::default());let stop=AtomicBool::new(false);
+        let action=ask(11,"279282683217001983");let identity=qualified_cover_identity(&action).unwrap().unwrap();let epoch=reserve_qualified_cover(&gate,&cache,&action).unwrap();
+        let mut wrong=identity.value();wrong["source"]=json!("2");assert!(stage_qualified_cover(&cache,&gate,epoch,&stop,&identity,wrong,jpeg()).is_err());
+        let mut wrong=identity.value();wrong["path"]=json!("/forged");assert!(stage_qualified_cover(&cache,&gate,epoch,&stop,&identity,wrong,jpeg()).is_err());
+        let mut invalid=jpeg();invalid.mime="text/html";assert!(stage_qualified_cover(&cache,&gate,epoch,&stop,&identity,identity.value(),invalid).is_err());
+        let mut invalid=jpeg();invalid.bytes=vec![0;4*1024*1024+1];assert!(stage_qualified_cover(&cache,&gate,epoch,&stop,&identity,identity.value(),invalid).is_err());
+        assert!(cache.lock().unwrap().is_none());
+        let out=stage_qualified_cover(&cache,&gate,epoch,&stop,&identity,identity.value(),jpeg()).unwrap();assert_eq!(out.as_object().unwrap().len(),5);assert_eq!(out["mangaId"],11);assert_eq!(out["receipt"],"a".repeat(64));
+        let path=out["path"].as_str().unwrap();let token=path.strip_prefix("/__tsugi_read/page/cover-").unwrap();assert_eq!(token.len(),64);assert!(token.bytes().all(|b|b.is_ascii_digit()||matches!(b,b'a'..=b'f')));
+        assert!(take_cached_image(&cache,"/__tsugi_read/page/1",&stop).is_none());assert_eq!(take_cached_image(&cache,path,&stop).unwrap().1,jpeg().bytes);assert!(take_cached_image(&cache,path,&stop).is_none());
+        let mut serial=0;let old=stage_image(&cache,&mut serial,jpeg()).unwrap();let path=old["path"].as_str().unwrap();assert_eq!(path,"/__tsugi_read/page/1");assert!(take_cached_image(&cache,path,&stop).is_some());assert!(take_cached_image(&cache,path,&stop).is_some());
+    }
+    #[test]
+    fn queued_revoke_and_owner_switch_invalidate_earlier_images(){
+        let cache:Cache=Arc::new(Mutex::new(None));let gate=Mutex::new(QualifiedCoverGate::default());let stop=AtomicBool::new(false);let mut serial=0;
+        let action=ask(11,"279282683217001983");let identity=qualified_cover_identity(&action).unwrap().unwrap();let epoch=reserve_qualified_cover(&gate,&cache,&action).unwrap();
+        let same=ReadAction::Catalogue{source:identity.source.clone(),page:1,mode:"popular".into(),query:None};assert_eq!(reserve_qualified_cover(&gate,&cache,&same).unwrap(),epoch);
+        let out=stage_qualified_cover(&cache,&gate,epoch,&stop,&identity,identity.value(),jpeg()).unwrap();let path=out["path"].as_str().unwrap();
+        let transition=ReadAction::Catalogue{source:"2".into(),page:1,mode:"popular".into(),query:None};assert!(reserve_qualified_cover(&gate,&cache,&transition).unwrap()>epoch);assert!(take_cached_image(&cache,path,&stop).is_none());
+        assert!(stage_qualified_cover(&cache,&gate,epoch,&stop,&identity,identity.value(),jpeg()).is_err());
+        assert!(check_qualified_cover_epoch(&gate,epoch,&stop,&identity).is_err());
+        let epoch=reserve_qualified_cover(&gate,&cache,&action).unwrap();let old=stage_native_image(&cache,&gate,epoch,&mut serial,jpeg()).unwrap();let old_path=old["path"].as_str().unwrap();
+        let revoke=ReadAction::RevokeSourcePermissions{source:identity.source.clone()};let new=reserve_qualified_cover(&gate,&cache,&revoke).unwrap();assert!(new>epoch);assert!(take_cached_image(&cache,old_path,&stop).is_none());assert!(stage_native_image(&cache,&gate,epoch,&mut serial,jpeg()).is_err());
+        assert!(stage_qualified_cover(&cache,&gate,epoch,&stop,&identity,identity.value(),jpeg()).is_err());
+        // If a later independently authorized local page exists, the gate is
+        // not an ongoing denial of ordinary pages.
+        assert!(stage_native_image(&cache,&gate,new,&mut serial,jpeg()).is_ok());
+        let next=reserve_qualified_cover(&gate,&cache,&action).unwrap();let out=stage_qualified_cover(&cache,&gate,next,&stop,&identity,identity.value(),jpeg()).unwrap();stop.store(true,Ordering::Release);assert!(take_cached_image(&cache,out["path"].as_str().unwrap(),&stop).is_none());
     }
 }

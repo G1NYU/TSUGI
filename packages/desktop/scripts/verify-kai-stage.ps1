@@ -15,6 +15,7 @@ if ([bool]$MachineUpdater -ne [bool]$MachineUpdaterManifest) { throw 'Machine up
 $expectedLabRef = if ($Version -ceq '1.1.10') { 'refs/heads/research/tsugi-machine-fixture-a-1.1.10' } elseif ($Version -ceq '1.1.11') { 'refs/heads/research/tsugi-machine-fixture-b-1.1.11' } else { $null }
 if ($MachineFixtureLab -and (-not $MachineUpdater -or -not $expectedLabRef -or $env:GITHUB_REF -cne $expectedLabRef)) { throw 'Machine diagnostic packaging is restricted to the exact reviewed private fixture branch/version pair.' }
 if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or (git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) { throw 'Kai source revision mismatch.' }
+if ($Version -ceq '1.1.15') {if (-not $NativeReaderTransition -or -not (& (Join-Path $PSScriptRoot 'assert-reader-scancore-private.ps1'))) {throw 'Exact private Scancore candidate required'}}
 $root = (Resolve-Path -LiteralPath $Stage).Path
 $current = Join-Path $root 'current'
 $exe = Join-Path $current 'Tsugi.exe'
@@ -41,15 +42,20 @@ if ($NativeReaderTransition) {
     $extendedCandidate=$false
     if ($env:GITHUB_REF -cin @('refs/heads/research/tsugi-1.1.14-reader-extended-qa','refs/heads/research/tsugi-1.1.14-test')) {$extendedCandidate=& (Join-Path $PSScriptRoot 'assert-reader-extended-qa.ps1')}
     $normalCandidate=($Version -ceq '1.1.13' -and $env:GITHUB_REF -ceq 'refs/heads/research/tsugi-1.1.13-test') -or ($Version -ceq '1.1.14' -and ($env:GITHUB_REF -ceq 'refs/heads/research/tsugi-1.1.14-test' -or $extendedCandidate))
+    if ($Version -ceq '1.1.15') {$normalCandidate=$true}
     if ($Version -cne '1.1.12' -and (-not $normalCandidate -or $NativeReaderRecoveryManifest -or $MachineFixtureLab -or -not $MachineUpdater)) {throw 'Native Reader cutover requires an exact reviewed candidate version and branch'}
     foreach ($path in @('current/reader-runtime/manifest.json','current/reader-policies/catalog.json','current/reader-licenses/manifest.json')) {Require-File (Join-Path $root $path)}
     $runtimePin='fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345'
-    $policyPin=if ($Version -ceq '1.1.14') {'6a2476af4a0446895fa8ed87d9c7f2ddba7eedbb9f7d6e9a6ee8234b70e62472'} else {'912af59f705abe4f272599969e1ce99ab8e5eef2d536072c3a0bb9d445f0b2d3'}
+    $policyPin=if ($Version -ceq '1.1.15') {'e2f88b2f73b29176fa6d94e145302f24df3891148043ebab18f037ea57532f9d'} elseif ($Version -ceq '1.1.14') {'6a2476af4a0446895fa8ed87d9c7f2ddba7eedbb9f7d6e9a6ee8234b70e62472'} else {'912af59f705abe4f272599969e1ce99ab8e5eef2d536072c3a0bb9d445f0b2d3'}
     $licensePin='f7458afc67bf2af4d391674edee4dc277a30a1d7afd3a2653f4beb1e728127b8'
     $stubs=Join-Path $current 'read-launcher'
     if (-not $NativeReaderStubClassSha256 -or -not $NativeReaderStubScriptSha256) {throw 'Expected independent inert stub compile pins'}
     & python tools/reader-cutover-lab/stage_native_reader_runtime.py --research-only --verify-only --current $current --runtime (Join-Path $current 'reader-runtime') --policy-root (Join-Path $current 'reader-policies') --license-root (Join-Path $current 'reader-licenses') --stubs $stubs --native-manifest-sha256 $runtimePin --native-policy-sha256 $policyPin --license-manifest-sha256 $licensePin --stub-class-sha256 $NativeReaderStubClassSha256 --stub-script-sha256 $NativeReaderStubScriptSha256
     if ($LASTEXITCODE -ne 0) {throw 'Native Reader bundled pins failed'}
+    if ($Version -ceq '1.1.15') {
+        & python tools/scancore-product-qa/verify-scancore-runtime.py (Join-Path $current 'reader-scancore-runtime')
+        if ($LASTEXITCODE -ne 0) {throw 'Exact private Scancore runtime stage mismatch'}
+    }
     if (Test-Path -LiteralPath (Join-Path $current 'reader-mango')) {throw 'Duplicate Reader runtime'}
 }
 $identity = [ordered]@{
@@ -101,6 +107,7 @@ The Reader runtime is supplied by the package. Individual approved online source
 This package is unsigned. Check its SHA-256 against the matching test artifact or official release before running.
 '@ | Set-Content -LiteralPath (Join-Path $root 'README-TEST.txt') -Encoding utf8
 $pe = (Get-Item -LiteralPath $exe).VersionInfo
+if ($Version -ceq '1.1.15' -and ("$($pe.ProductMajorPart).$($pe.ProductMinorPart).$($pe.ProductBuildPart).$($pe.ProductPrivatePart)" -cne '1.1.15.0' -or "$($pe.FileMajorPart).$($pe.FileMinorPart).$($pe.FileBuildPart).$($pe.FilePrivatePart)" -cne '1.1.15.0' -or $pe.FileVersion -cne $Version)) {throw 'Wrong actual v1.1.15 numeric PE'}
 if ($pe.ProductName -cne 'Tsugi' -or $pe.OriginalFilename -cne 'Tsugi.exe' -or $pe.ProductVersion.Trim() -cne $Version -or $pe.ProductMajorPart -ne 1) { throw 'Unexpected PE product identity' }
 Probe '--check-windows-app-id G1NYU.TSUGI.Windows'
 Probe '--check-windows-app-id G1NYU.TSUGI.KAI.Windows' 2

@@ -388,6 +388,8 @@ pub enum ReadAction {
     Catalogue { source: String, page: u32, mode: String, query: Option<String> },
     Manga { id: i32 },
     Cover { id: i32 },
+    #[cfg(all(windows,feature="native-reader"))]
+    ScancoreCover { #[serde(rename="id")] manga_id: i32, source: String, language: String, receipt: String },
     ExtensionIcon { package: String },
     SetLibrary { id: i32, in_library: bool },
     Chapter { id: i32 },
@@ -446,6 +448,18 @@ mod reading_metadata_tests {
         assert!(matches!(serde_json::from_value::<ReadAction>(serde_json::json!({"kind":"history","home":true})).unwrap(), ReadAction::History { home: true }));
         assert!(serde_json::from_value::<ReadAction>(serde_json::json!({"kind":"history","home":"yes"})).is_err());
         assert!(serde_json::from_value::<ReadAction>(serde_json::json!({"kind":"history","home":true,"path":"outside"})).is_err());
+    }
+
+    #[cfg(all(windows,feature="native-reader"))]
+    #[test]
+    fn scancore_cover_bridge_accepts_only_qualified_receipt_fields(){
+        let v=serde_json::json!({"kind":"scancore-cover","id":11,"source":"279282683217001983","language":"all","receipt":"a".repeat(64)});
+        assert!(matches!(serde_json::from_value::<ReadAction>(v.clone()).unwrap(),ReadAction::ScancoreCover{manga_id:11,..}));
+        for field in ["mangaId","url","path","imageUrl","origin","engine","bytes","approved"]{
+            let mut bad=v.clone();bad[field]=serde_json::json!(true);assert!(serde_json::from_value::<ReadAction>(bad).is_err());
+        }
+        let mut bad=v.clone();bad.as_object_mut().unwrap().remove("id");bad["mangaId"]=serde_json::json!(11);assert!(serde_json::from_value::<ReadAction>(bad).is_err());
+        for field in ["id","source","language","receipt"]{let mut bad=v.clone();bad.as_object_mut().unwrap().remove(field);assert!(serde_json::from_value::<ReadAction>(bad).is_err());}
     }
 
     #[cfg(all(windows,feature="native-reader"))]

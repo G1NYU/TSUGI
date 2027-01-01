@@ -13,7 +13,8 @@ use crate::{
         registry::artifact::production::{ActiveArtifact,PendingAdmission}},
     read_native_state_dispatch::{dispatch,open_private_reader},
     read_runtime::{PageImage,private_storage::CurrentUser},
-    read_source_broker::{manifest::{PolicyDescriptor,ManifestSourceBroker,MediaOriginReview},profiles::StoredPageLocator},
+    read_scancore_parent::{SessionPageRequest,ScancorePageSession,cover::{CoverBook,CoverRequest,CurrentCoverSnapshot},factory::{ScancoreContainedHost,ReviewedScancoreScope}},
+    read_source_broker::{ReaderOp,manifest::{PolicyDescriptor,ManifestSourceBroker,MediaOriginReview,scancore_cover::CoverGrant},profiles::StoredPageLocator},
 };
 use serde_json::{Value,json};
 use sha2::{Sha256,Digest};
@@ -75,9 +76,10 @@ fn genre(v:&Value)->Result<Vec<&str>>{
     let result=s.split(',').map(str::trim).filter(|x|!x.is_empty()).collect::<Vec<_>>();
     if result.len()>128{return Err(INVALID)}Ok(result)
 }
-fn manga_input<'a>(source:&'a str,v:&'a Value,genres:&'a [&'a str])->Result<MangaInput<'a>>{
+fn manga_input<'a>(source:&'a str,v:&'a Value,genres:&'a [&'a str],scancore:bool)->Result<MangaInput<'a>>{
+    let mut raw=v.clone();if !scancore{if let Some(row)=raw.as_object_mut(){row.remove("nativeEngine");}}
     Ok(MangaInput{source,locator:text(v,"url")?,title:text(v,"title")?,author:optional(v,"author")?,
-        artist:optional(v,"artist")?,description:optional(v,"description")?,genres,raw:v.clone()})
+        artist:optional(v,"artist")?,description:optional(v,"description")?,genres,raw})
 }
 fn chapter_input(v:&Value,order:usize)->Result<ChapterInput<'_>>{
     let number=match v.get("chapterNumber"){None|Some(Value::Null)=>None,Some(n)=>Some(n.as_f64().filter(|n|n.is_finite()).ok_or(INVALID)?)};
@@ -86,11 +88,72 @@ fn chapter_input(v:&Value,order:usize)->Result<ChapterInput<'_>>{
         source_order:i32::try_from(order).map_err(|_|INVALID)?,scanlator:(!scanlator.is_empty()).then_some(scanlator),raw:v.clone()})
 }
 
+// Scancore DTOs are converted into existing native DB storage only.
+// A Details response never supplies a replacement locator. Cover is held
+// as private metadata; only an independently reviewed opaque receipt can
+// project it to the renderer.
+fn scancore_manga_row(v:&Value,current:Option<&str>)->Result<Value>{
+    let obj=v.as_object().ok_or(INVALID)?;
+    let url=match current{Some(url)=>{
+        if obj.contains_key("url"){return Err(INVALID)} url
+    },None=>text(v,"url")?};
+    let title=text(v,"title")?;
+    let genres=match v.get("genres"){
+        None|Some(Value::Null)=>String::new(),
+        Some(Value::Array(rows)) if rows.len()<=128=>rows.iter().map(|row|row.as_str().ok_or(INVALID)).collect::<Result<Vec<_>>>()?.join(","),
+        _=>return Err(INVALID),
+    };
+    let cover=optional(v,"cover")?;
+    Ok(json!({"url":url,"title":title,"nativeEngine":"scancore","author":optional(v,"author")?,"artist":optional(v,"artist")?,
+        "description":optional(v,"description")?,"genre":genres,"thumbnailUrl":if cover.is_empty(){Value::Null}else{json!(cover)}}))
+}
+fn scancore_chapter_row(v:&Value)->Result<Value>{
+    let number=match v.get("number"){None|Some(Value::Null)=>Value::Null,Some(n) if n.as_f64().is_some_and(f64::is_finite)=>n.clone(),_=>return Err(INVALID)};
+    Ok(json!({"url":text(v,"url")?,"name":text(v,"name")?,"chapterNumber":number,
+        "scanlator":optional(v,"scanlator")?}))
+}
+fn scancore_cover_unavailable(row:&mut Value){
+    if row.is_object(){row["thumbnailUrl"]=Value::Null;row["scancoreCover"]=Value::Null;}
+}
+#[cfg(test)]
+#[test]
+fn scancore_native_dto_keeps_exact_locator_and_private_cover(){
+    let row=scancore_manga_row(&json!({"url":"/series/1","title":"One","cover":"https://fixture.example/cover.png"}),None).unwrap();
+    assert_eq!(row["url"],"/series/1");assert_eq!(row["thumbnailUrl"],"https://fixture.example/cover.png");
+    assert!(scancore_manga_row(&json!({"url":"/other","title":"One"}),Some("/series/1")).is_err());
+    let details=scancore_manga_row(&json!({"title":"One","genres":["A","B"]}),Some("/series/1")).unwrap();
+    assert_eq!(details["url"],"/series/1");assert_eq!(details["genre"],"A,B");
+    assert!(scancore_manga_row(&json!({"title":"One","genres":[123]}),Some("/series/1")).is_err());
+    assert_eq!(scancore_chapter_row(&json!({"url":"/chapter/1","name":"One","number":1.5})).unwrap()["chapterNumber"],1.5);
+    assert!(scancore_chapter_row(&json!({"url":"/chapter/1","name":"One","number":"1"})).is_err());
+    let mut projected=json!({"id":4,"thumbnailUrl":"native-cover:4"});scancore_cover_unavailable(&mut projected);
+    assert!(projected["thumbnailUrl"].is_null()&&projected.as_object().unwrap().contains_key("scancoreCover"));
+}
+
+// Exactly one active native host. A Scancore admission can never be
+// supplied by or satisfied through the legacy Mango variant.
+enum NativeHost{Legacy(NativeContainedHost),Scancore(ScancoreContainedHost)}
+impl NativeHost{
+    fn source(&self)->i64{match self{Self::Legacy(h)=>h.source(),Self::Scancore(h)=>h.source()}}
+    fn jar_sha(&self)->&str{match self{Self::Legacy(h)=>h.jar_sha(),Self::Scancore(h)=>h.jar_sha()}}
+    fn actor_binding(&self)->crate::read_source_broker::ActorBinding{match self{Self::Legacy(h)=>h.actor_binding(),Self::Scancore(h)=>h.actor_binding()}}
+    fn close(self)->Result<()>{match self{Self::Legacy(h)=>h.close(),Self::Scancore(h)=>h.close()}}
+}
 struct ActiveHost{
     artifact:ActiveArtifact,
     descriptor:PolicyDescriptor,
-    host:NativeContainedHost,
+    host:NativeHost,
     broker:Arc<ManifestSourceBroker>,
+    covers:Option<(CoverBook,[u8;32])>,
+}
+impl ActiveHost{
+    fn validate_current(&mut self,state:&NativeReaderState,descriptor:&PolicyDescriptor)->Result<()>{
+        state.validate_active_permission(&self.artifact,descriptor)?;
+        if let NativeHost::Scancore(host)=&self.host{
+            host.validate_current(&state.scancore_registry_proof(&mut self.artifact,descriptor)?,descriptor)?;
+        }
+        Ok(())
+    }
 }
 enum ImagePlan{Static(Target),Dynamic(MediaOriginReview)}
 struct NativeTransport{
@@ -121,12 +184,36 @@ impl NativeTransport{
         check_stop(stop)?;if self.switch_blocked{return Err("Reader source did not confirm shutdown. Reopen Tsugi before using another source.")}
         let id=parse_source(source)?;
         let descriptor=match self.descriptor(state,source){Ok(d)=>d,Err(e)=>{let _=self.close();return Err(e)}};
-        let reuse=self.active.as_ref().is_some_and(|a|a.host.source()==id&&
-            state.validate_active_permission(&a.artifact,&descriptor).is_ok());
+        if (ReviewedScancoreScope::requires_source(source)||descriptor.exact_static_scope().is_some())&&
+            !ReviewedScancoreScope::for_source(source).is_some_and(|scope|scope.matches_descriptor(&descriptor)){
+            self.close()?;return Err(UNAVAILABLE)
+        }
+        let stale_scancore=self.active.as_ref().is_some_and(|a|a.host.source()==id&&matches!(&a.host,NativeHost::Scancore(_)));
+        let reuse=self.active.as_mut().is_some_and(|a|a.host.source()==id&&a.validate_current(state,&descriptor).is_ok());
         if reuse{return Ok(())}
+        // A stale exact Scancore owner cannot silently fall back to Mango.
+        if stale_scancore{self.close()?;return Err(CHANGED)}
         self.close()?;
         let approval=state.load_source_permissions(&descriptor)?.ok_or(REVIEW)?;
         let mut artifact=state.active_artifact_for_source(approval)?;
+        if let Some(scope)=ReviewedScancoreScope::for_source(source){
+            let package=self.package_root.with_file_name("reader-scancore-runtime");
+            let owned=self.owned_runtime.with_file_name("reader-scancore-runtime");
+            let sources=self.owned_sources.with_file_name("reader-scancore-sources");
+            let proof=state.scancore_registry_proof(&mut artifact,&descriptor)?;
+            let host=match ScancoreContainedHost::launch(scope,&proof,&descriptor,&package,&owned,&sources,stop){
+                Ok(v)=>v,Err(e)=>{if e==UNREAPED{self.switch_blocked=true;}return Err(e)}
+            };
+            let broker=match ManifestSourceBroker::from_approved(&descriptor,artifact.policy_approval().as_broker_approval()).map(Arc::new).map_err(|_|UNAVAILABLE){
+                Ok(v)=>v,Err(e)=>{if host.close().is_err(){self.switch_blocked=true;return Err(UNREAPED)}return Err(e)}
+            };
+            let mut epoch=[0;32];
+            let covers=if getrandom::fill(&mut epoch).is_ok()&&epoch!=[0;32]{
+                CoverBook::new(host.admission()).ok().map(|book|(book,epoch))
+            }else{None};
+            self.active=Some(ActiveHost{artifact,descriptor,host:NativeHost::Scancore(host),broker,covers});
+            self.last_used=Instant::now();return Ok(())
+        }
         let runtime=self.runtime(stop)?;
         let (host,witness)=match runtime.launch_source(&artifact.launch_proof()?,&self.owned_sources,stop){Ok(v)=>v,Err(e)=>{if e==UNREAPED{self.switch_blocked=true;}return Err(e)}};
         let host=host.ok_or(INVALID)?;
@@ -136,7 +223,7 @@ impl NativeTransport{
             ManifestSourceBroker::from_approved(&descriptor,artifact.policy_approval().as_broker_approval()).map(Arc::new).map_err(|_|UNAVAILABLE)
         })();
         let broker=match validated{Ok(b)=>b,Err(e)=>{if host.close().is_err(){self.switch_blocked=true;return Err(UNREAPED)}return Err(e)}};
-        self.active=Some(ActiveHost{artifact,descriptor,host,broker});self.last_used=Instant::now();Ok(())
+        self.active=Some(ActiveHost{artifact,descriptor,host:NativeHost::Legacy(host),broker,covers:None});self.last_used=Instant::now();Ok(())
     }
     fn request(&mut self,state:&NativeReaderState,source:&str,op:Op,body:Value,target:Target,stop:&AtomicBool)->Result<Vec<u8>>{
         self.ensure(state,source,stop)?;
@@ -147,11 +234,66 @@ impl NativeTransport{
             state.validate_active_permission(&active.artifact,&active.descriptor)?;
             let plan=BrokerPlan::Manifest{profile:active.broker.clone(),binding:active.host.actor_binding(),target};
             let bytes=serde_json::to_vec(&body).map_err(|_|INVALID)?;
-            active.host.request(op,bytes,stop,Some(plan))
+            match &mut active.host{
+                NativeHost::Legacy(host)=>host.request(op,bytes,stop,Some(plan)),
+                NativeHost::Scancore(host)=>{
+                    if !matches!(op,Op::Catalogue|Op::Manga|Op::Chapter){return Err(UNSUPPORTED)}
+                    let proof=state.scancore_registry_proof(&mut active.artifact,&active.descriptor)?;
+                    host.request(&proof,&active.descriptor,op,bytes,stop,plan)
+                }
+            }
         })();
         self.last_used=Instant::now();
         if result.is_err(){let _=self.close();}
         result
+    }
+    fn scancore_sequence(&self)->Option<u64>{
+        match &self.active.as_ref()?.host{NativeHost::Scancore(host)=>Some(host.sequence()),_=>None}
+    }
+    fn observe_scancore_cover(&mut self,state:&NativeReaderState,id:i32,seq:u64,op:ReaderOp,result:&Value,row:&mut Value){
+        scancore_cover_unavailable(row);
+        let Ok(catalog)=self.catalog()else{return};
+        let Some(active)=self.active.as_mut()else{return};
+        let NativeHost::Scancore(host)=&active.host else{return};
+        let Some((book,epoch))=active.covers.as_mut()else{return};
+        let snapshot=CoverGrant::reviewed_pepper(state,catalog.as_ref(),&mut active.artifact,host,*epoch)
+            .map_err(|_|CHANGED).and_then(|grant|CurrentCoverSnapshot::from_database(state,&active.descriptor,
+                host.admission(),host.actor_binding(),id,Arc::new(grant)));
+        match snapshot{
+            Ok(snapshot)=>{if book.observe(seq,&snapshot,&active.broker,op,result).is_ok(){
+                book.project_row(&active.broker,&snapshot,row);
+            }else{book.forget(id);}},
+            Err(_)=>book.forget(id),
+        }
+    }
+    fn fetch_scancore_cover(&mut self,state:&NativeReaderState,request:&CoverRequest,stop:&AtomicBool)->Result<NativeReaderResponse>{
+        check_stop(stop)?;
+        let catalog=self.catalog()?;
+        let active=self.active.as_mut().ok_or(CHANGED)?;
+        let NativeHost::Scancore(host)=&mut active.host else{return Err(CHANGED)};
+        let (book,epoch)=active.covers.as_mut().ok_or(CHANGED)?;
+        let broker=active.broker.clone();let descriptor=&active.descriptor;
+        let owner=RefCell::new((&mut active.artifact,host));
+        let send_failed=std::cell::Cell::new(false);
+        let result=book.fetch_qualified(request,&broker,stop,|id|{
+            let mut pair=owner.borrow_mut();let (artifact,host)=&mut *pair;
+            let grant=CoverGrant::reviewed_pepper(state,catalog.as_ref(),artifact,host,*epoch).map_err(|_|CHANGED)?;
+            CurrentCoverSnapshot::from_database(state,descriptor,host.admission(),host.actor_binding(),id,Arc::new(grant))
+        },|binding,op,body,target|{
+            let mut pair=owner.borrow_mut();let (artifact,host)=&mut *pair;
+            if host.actor_binding()!=*binding||op!=Op::Cover{return Err(CHANGED)}
+            let proof=state.scancore_registry_proof(artifact,descriptor)?;
+            let plan=BrokerPlan::Manifest{profile:broker.clone(),binding:binding.clone(),target};
+            let result=host.request(&proof,descriptor,op,serde_json::to_vec(&body).map_err(|_|INVALID)?,stop,plan);
+            if result.is_err(){send_failed.set(true)}
+            result
+        });
+        self.last_used=Instant::now();
+        if send_failed.get(){let _=self.close();}
+        let delivery=result?;
+        let identity=delivery.identity();
+        let mime=delivery.image.mime_static()?;
+        Ok(NativeReaderResponse::QualifiedCover{image:PageImage{mime,bytes:delivery.image.bytes},identity})
     }
     // Dormant until the contained Scancore host is selected/admitted.
     fn request_scancore_bound(&mut self,state:&NativeReaderState,binding:&crate::read_source_broker::ActorBinding,
@@ -162,11 +304,17 @@ impl NativeTransport{
             state.validate_active_permission(&active.artifact,&active.descriptor)?;
             let plan=BrokerPlan::Manifest{profile:active.broker.clone(),binding:binding.clone(),target};
             let bytes=serde_json::to_vec(&body).map_err(|_|INVALID)?;
-            active.host.request(op,bytes,stop,Some(plan))
+            let NativeHost::Scancore(host)=&mut active.host else{return Err(CHANGED)};
+            if !matches!(op,Op::ResolveImage|Op::Page){return Err(UNSUPPORTED)}
+            let proof=state.scancore_registry_proof(&mut active.artifact,&active.descriptor)?;
+            host.request(&proof,&active.descriptor,op,bytes,stop,plan)
         })();
         self.last_used=Instant::now();
         if result.is_err(){let _=self.close();}
         result
+    }
+    fn scancore_selected(&self,source:&str)->bool{
+        self.active.as_ref().is_some_and(|a|a.host.source().to_string()==source&&matches!(&a.host,NativeHost::Scancore(_)))
     }
     fn metadata(&mut self,state:&NativeReaderState,source:&str,op:Op,body:Value,target:Target,stop:&AtomicBool)->Result<Value>{
         let bytes=self.request(state,source,op,body,target,stop)?;
@@ -191,9 +339,13 @@ impl NativeTransport{
         Ok(Sha256::digest(&bytes).into())
     }
     fn manifest(&mut self,state:&NativeReaderState,id:i32,target:&HostChapterTarget,stop:&AtomicBool)->Result<DownloadManifest>{
+        if ReviewedScancoreScope::for_source(&target.source).is_some(){
+            let descriptor=self.descriptor(state,&target.source)?;
+            if !descriptor.permits_manga_locator(&target.manga_locator)||!descriptor.permits_chapter_locator(&target.chapter_locator){return Err(UNAVAILABLE)}
+        }
         let bound=Self::bound_chapter(state,id,target)?;
         let value=diagnose("chapter","manifest-request",self.metadata(state,&target.source,Op::Chapter,json!({"chapter":target.raw}),Target::Pages(bound),stop))?;
-        let pages=diagnose("chapter","manifest-shape",value["pages"].as_array().ok_or(INVALID))?.clone();
+        let pages=diagnose("chapter","manifest-shape",if self.scancore_selected(&target.source){value.as_array().ok_or(INVALID)}else{value["pages"].as_array().ok_or(INVALID)})?.clone();
         let digest=self.digest(target,&pages)?;
         let result=DownloadManifest{source:target.source.clone(),manga_locator:target.manga_locator.clone(),
             chapter_locator:target.chapter_locator.clone(),pages,digest};
@@ -204,6 +356,7 @@ impl NativeTransport{
         if target.source!=manifest.source||target.manga_locator!=manifest.manga_locator||target.chapter_locator!=manifest.chapter_locator{return Err(CHANGED)}
         manifest.validate(&target)?;
         self.ensure(state,&target.source,stop)?;
+        if self.scancore_selected(&target.source){return Err("Use the selected native chapter session for this source.")}
         if self.digest(&target,&manifest.pages)?!=manifest.digest{return Err(CHANGED)}
         let bound=Self::bound_chapter(state,id,&target)?;
         let page=manifest.pages.get(index).ok_or(CHANGED)?.clone();
@@ -245,9 +398,9 @@ impl DownloadTransport for NativeTransport{
 
 #[derive(Debug)]
 pub struct DeliveredPage{pub chapter_id:i32,pub token:String,pub digest:[u8;32],pub index:usize}
-pub enum NativeReaderResponse{Data{value:Value,clear_image:bool},Cover(PageImage),Page{image:PageImage,delivery:DeliveredPage}}
+pub enum NativeReaderResponse{Data{value:Value,clear_image:bool},Cover(PageImage),QualifiedCover{image:PageImage,identity:Value},Page{image:PageImage,delivery:DeliveredPage}}
 fn data(value:Value)->Result<NativeReaderResponse>{Ok(NativeReaderResponse::Data{value,clear_image:false})}
-struct OpenSession{id:i32,source:String,token:String,digest:[u8;32],manifest:Option<DownloadManifest>,page_count:usize,binding:Option<crate::read_source_broker::ActorBinding>}
+struct OpenSession{id:i32,source:String,token:String,digest:[u8;32],manifest:Option<DownloadManifest>,page_count:usize,binding:Option<crate::read_source_broker::ActorBinding>,scancore:bool}
 pub struct NativeReaderActor{
     state:NativeReaderState,transport:NativeTransport,downloads:PathBuf,profile:PathBuf,tracker:Option<TrackerActor>,updates:NativeLibraryUpdate,
     session:Option<OpenSession>,worker:NativeDownloadWorker,download_pending:bool,download_blocked:bool,
@@ -359,32 +512,78 @@ impl NativeReaderActor{
             query.chars().count()>300||query.chars().any(char::is_control)||(mode=="search"&&query.is_empty())||(mode=="popular"&&!query.is_empty()){return Err(UNSUPPORTED)}
         let target=Target::Catalogue{page,search:(mode=="search").then(||query.clone())};
         let v=self.transport.metadata(&self.state,&source,Op::Catalogue,json!({"mode":mode,"page":page,"query":query}),target,stop)?;
-        let rows=v["mangas"].as_array().filter(|r|r.len()<=256).ok_or(INVALID)?;
+        let scancore=self.transport.scancore_selected(&source);
+        let mut converted=Vec::new();
+        let rows=if scancore{
+            let descriptor=&self.transport.active.as_ref().ok_or(CHANGED)?.descriptor;
+            for row in v["items"].as_array().filter(|r|r.len()<=256).ok_or(INVALID)?{
+                // A successfully returned catalogue can contain unverified
+                // siblings; only exact policy-authorized identities enter DB.
+                if descriptor.permits_manga_locator(text(row,"url")?){converted.push(scancore_manga_row(row,None)?);}
+            }
+            &converted
+        }else{v["mangas"].as_array().filter(|r|r.len()<=256).ok_or(INVALID)?};
         let genres=rows.iter().map(genre).collect::<Result<Vec<_>>>()?;
-        let inputs=rows.iter().zip(&genres).map(|(r,g)|manga_input(&source,r,g)).collect::<Result<Vec<_>>>()?;
+        let inputs=rows.iter().zip(&genres).map(|(r,g)|manga_input(&source,r,g,scancore)).collect::<Result<Vec<_>>>()?;
         let ids=self.state.upsert_mangas(&source,&inputs)?;
-        data(self.state.catalogue(&source,&ids,v["hasNextPage"].as_bool().ok_or(INVALID)?)?)
+        let has_next=v["hasNextPage"].as_bool().ok_or(INVALID)?;
+        let exact=scancore&&self.transport.active.as_ref().is_some_and(|a|a.descriptor.exact_static_scope().is_some());
+        let mut result=self.state.catalogue(&source,&ids,has_next&&!exact)?;
+        if scancore{if let Some(rows)=result["mangas"].as_array_mut(){
+            let evidence=json!({"mangas":converted});
+            let seq=self.transport.scancore_sequence().ok_or(CHANGED)?;
+            for row in rows{if let Some(id)=row["id"].as_i64().and_then(|v|i32::try_from(v).ok()){
+                self.transport.observe_scancore_cover(&self.state,id,seq,ReaderOp::Catalogue,&evidence,row);
+            }else{scancore_cover_unavailable(row)}}
+        }}
+        data(result)
     }
     fn manga(&mut self,id:i32,stop:&AtomicBool)->Result<NativeReaderResponse>{
         if self.state.is_local_manga(id)?{return data(self.state.cached_manga(id)?)}
         let target=self.state.manga_target(id)?;self.guard_source(&target.source)?;
         let descriptor=self.transport.descriptor(&self.state,&target.source);
-        if descriptor.as_ref().ok().and_then(|d|self.state.load_source_permissions(d).ok().flatten()).is_none(){
+        let known_scancore=ReviewedScancoreScope::requires_source(&target.source);
+        let unsupported=known_scancore&&descriptor.as_ref().is_ok_and(|d|!d.permits_manga_locator(&target.locator));
+        if unsupported||descriptor.as_ref().ok().and_then(|d|self.state.load_source_permissions(d).ok().flatten()).is_none(){
             let _=self.transport.close_if_source(&target.source);
             let mut cached=self.state.cached_manga(id)?;cached["cachedOnly"]=json!(true);
-            cached["sourceUnavailable"]=json!("Source permission or current reviewed route is unavailable.");return data(cached)
+            cached["sourceUnavailable"]=json!("Source permission or current reviewed route is unavailable.");
+            if known_scancore{
+                scancore_cover_unavailable(&mut cached["manga"]);
+                if let Ok(d)=descriptor.as_ref(){self.restrict_scancore_chapters(&mut cached,d,&target.source);}
+            }
+            return data(cached)
         }
-        let v=self.transport.metadata(&self.state,&target.source,Op::Manga,json!({"manga":target.raw,"chapters":[],"fetchDetails":true,"fetchChapters":true}),
-            Target::Details(MangaTarget{handle:id,locator:target.locator.clone()}),stop)?;
+        self.transport.ensure(&self.state,&target.source,stop)?;
+        let scancore=self.transport.scancore_selected(&target.source);
+        let scope=||Target::Details(MangaTarget{handle:id,locator:target.locator.clone()});
+        let mut detail_seq=None;
+        let v=if scancore{
+            let details=self.transport.metadata(&self.state,&target.source,Op::Manga,json!({"manga":target.raw,"chapters":[],"fetchDetails":true,"fetchChapters":false}),scope(),stop)?;
+            detail_seq=self.transport.scancore_sequence();
+            let chapters=self.transport.metadata(&self.state,&target.source,Op::Manga,json!({"manga":target.raw,"chapters":[],"fetchDetails":false,"fetchChapters":true}),scope(),stop)?;
+            let descriptor=&self.transport.active.as_ref().ok_or(CHANGED)?.descriptor;
+            let mut rows=Vec::new();
+            for row in chapters.as_array().filter(|a|a.len()<=100000).ok_or(INVALID)?{
+                if descriptor.permits_chapter_locator(text(row,"url")?){rows.push(scancore_chapter_row(row)?);}
+            }
+            json!({"manga":scancore_manga_row(&details,Some(&target.locator))?,"chapters":rows})
+        }else{self.transport.metadata(&self.state,&target.source,Op::Manga,json!({"manga":target.raw,"chapters":[],"fetchDetails":true,"fetchChapters":true}),scope(),stop)?};
         let m=v.get("manga").ok_or(INVALID)?;
         if text(m,"url")?!=target.locator{return Err(INVALID)}
-        let genres=genre(m)?;let input=manga_input(&target.source,m,&genres)?;
+        let genres=genre(m)?;let input=manga_input(&target.source,m,&genres,scancore)?;
         let chapters=v["chapters"].as_array().filter(|a|a.len()<=100000).ok_or(INVALID)?;
         let rows=chapters.iter().enumerate().map(|(i,c)|chapter_input(c,i)).collect::<Result<Vec<_>>>()?;
         self.tracker_guard()?;
         if self.state.upsert_manga(input)?!=id{return Err(INVALID)}
         self.state.upsert_chapters_observed(id,&target.source,&target.locator,&rows)?;
-        data(self.state.cached_manga(id)?)
+        let mut result=self.state.cached_manga(id)?;
+        if scancore{
+            scancore_cover_unavailable(&mut result["manga"]);
+            if let Some(seq)=detail_seq{self.transport.observe_scancore_cover(&self.state,id,seq,ReaderOp::Details,&v,&mut result["manga"]);}
+            self.restrict_scancore_chapters(&mut result,&self.transport.active.as_ref().ok_or(CHANGED)?.descriptor,&target.source);
+        }
+        data(result)
     }
     fn chapter(&mut self,id:i32,stop:&AtomicBool)->Result<NativeReaderResponse>{
         if self.has_open_chapter(){return Err("Close the current Reader chapter first.")}
@@ -393,7 +592,7 @@ impl NativeReaderActor{
             let (value,digest)=self.state.open_local_chapter_with_manifest(&self.downloads,id)?;
             let count=value["pageCount"].as_u64().and_then(|v|usize::try_from(v).ok()).filter(|v|*v>0).ok_or(INVALID)?;
             let token=text(&value,"session")?.to_owned();
-            self.session=Some(OpenSession{id,source:"0".into(),token,digest,manifest:None,page_count:count,binding:None});
+            self.session=Some(OpenSession{id,source:"0".into(),token,digest,manifest:None,page_count:count,binding:None,scancore:false});
             return Ok(NativeReaderResponse::Data{value,clear_image:true})
         }
         let target=self.state.chapter_target(id)?;
@@ -407,12 +606,20 @@ impl NativeReaderActor{
         let value=self.state.open_chapter(id,ChapterManifest{source:&target.source,manga_locator:&target.manga_locator,chapter_locator:&target.chapter_locator,pages:count,digest})?;
         let token=text(&value,"session")?.to_owned();
         let binding=manifest.as_ref().and_then(|_|self.transport.active.as_ref().map(|a|a.host.actor_binding()));
-        self.session=Some(OpenSession{id,source:target.source,token,digest,manifest,page_count:count,binding});
+        let scancore=manifest.is_some()&&self.transport.scancore_selected(&target.source);
+        self.session=Some(OpenSession{id,source:target.source,token,digest,manifest,page_count:count,binding,scancore});
         Ok(NativeReaderResponse::Data{value,clear_image:true})
     }
     fn page(&mut self,id:i32,index:usize,interactive:bool,stop:&AtomicBool,confirm:&mut impl FnMut(&str,&str)->bool)->Result<NativeReaderResponse>{
         let s=self.session.as_ref().filter(|s|s.id==id&&index<s.page_count).ok_or(CHANGED)?;
         let token=s.token.clone();let digest=s.digest;
+        if s.scancore{
+            if !self.transport.scancore_selected(&s.source){return Err(CHANGED)}
+            let active=self.transport.active.as_ref().ok_or(CHANGED)?;
+            let NativeHost::Scancore(host)=&active.host else{return Err(CHANGED)};
+            let request=SessionPageRequest::from_native(host.source(),id,host.admission().language(),&token,index)?;
+            return self.scancore_session_page(request,stop)
+        }
         self.state.verify_current_page(id,&token,digest,index)?;
         let remote=s.manifest.is_some();
         let bytes=if let Some(manifest)=s.manifest.as_ref(){
@@ -439,9 +646,9 @@ impl NativeReaderActor{
     }
     /// Dormant native-only entrypoint, no bridge/production host selection.
     #[allow(dead_code)]
-    pub(crate) fn scancore_session_page(&mut self,request:crate::read_scancore_parent::SessionPageRequest,admission:&crate::read_scancore_parent::ScancoreRuntimeAdmission,stop:&AtomicBool)->Result<NativeReaderResponse>{
+    fn scancore_session_page(&mut self,request:SessionPageRequest,stop:&AtomicBool)->Result<NativeReaderResponse>{
         let id=request.chapter_id()?;let index=request.index();
-        let s=self.session.as_ref().filter(|s|s.id==id&&s.token==request.token()&&index<s.page_count&&
+        let s=self.session.as_ref().filter(|s|s.scancore&&s.id==id&&s.token==request.token()&&index<s.page_count&&
             request.source().is_ok_and(|n|n.to_string()==s.source)).ok_or(CHANGED)?;
         let manifest=s.manifest.as_ref().ok_or(CHANGED)?;
         self.state.verify_current_page(id,&s.token,s.digest,index)?;
@@ -449,15 +656,17 @@ impl NativeReaderActor{
         if self.transport.digest(&target,&manifest.pages)?!=manifest.digest{return Err(CHANGED)}
         let bound=NativeTransport::bound_chapter(&self.state,id,&target)?;
         let binding=s.binding.as_ref().ok_or(CHANGED)?;
-        if !admission.matches(binding,request.language()){return Err(CHANGED)}
         let active=self.transport.active.as_ref().filter(|a|a.host.actor_binding()==*binding).ok_or(CHANGED)?;
+        let NativeHost::Scancore(host)=&active.host else{return Err(CHANGED)};
+        let admission=host.admission().clone();
+        if !admission.matches(binding,request.language()){return Err(CHANGED)}
         if let Err(error)=self.state.validate_active_permission(&active.artifact,&active.descriptor){
             self.transport.close()?;return Err(error)
         }
         let broker=active.broker.clone();
-        let session=crate::read_scancore_parent::ScancorePageSession::from_native(binding.clone(),bound,&s.token,s.digest,&manifest.pages)?;
+        let session=ScancorePageSession::from_native(binding.clone(),bound,&s.token,s.digest,&manifest.pages)?;
         let state=&self.state;let transport=&mut self.transport;
-        let bytes=match session.fetch(&request,binding,admission,&broker,stop,
+        let bytes=match session.fetch(&request,binding,&admission,&broker,stop,
             |id,token,digest,index|state.verify_current_page(id,token,digest,index),
             |binding,op,body,target|transport.request_scancore_bound(state,binding,op,body,target,stop)){
             Ok(bytes)=>bytes,Err(error)=>{transport.close()?;return Err(error)}
@@ -468,8 +677,44 @@ impl NativeReaderActor{
         Ok(NativeReaderResponse::Page{image:PageImage{mime:decoded.mime,bytes},
             delivery:DeliveredPage{chapter_id:id,token:s.token.clone(),digest:s.digest,index}})
     }
+    fn restrict_scancore_chapters(&self,value:&mut Value,descriptor:&PolicyDescriptor,source:&str){
+        if descriptor.exact_static_scope().is_none(){return}
+        if let Some(rows)=value.get_mut("chapters").and_then(Value::as_array_mut){
+            rows.retain(|row|row["id"].as_i64().and_then(|n|i32::try_from(n).ok()).filter(|n|*n>0)
+                .and_then(|id|self.state.chapter_target(id).ok()).is_some_and(|target|
+                    target.source==source&&descriptor.permits_manga_locator(&target.manga_locator)&&descriptor.permits_chapter_locator(&target.chapter_locator)));
+        }
+    }
+    fn is_scancore_manga(&self,id:i32,source:&str)->bool{
+        if source=="0"{return false}
+        self.state.manga_target(id).is_ok_and(|target|target.source==source&&(
+            target.raw["nativeEngine"]=="scancore"||ReviewedScancoreScope::requires_source(source)))
+    }
+    fn project_scancore_row(&self,row:&mut Value){
+        // Stored provenance is projected by the existing DB manga row. This
+        // additionally handles older pre-Scancore rows for a known exact
+        // reviewed source, without a second per-row SQL query.
+        if row["id"].as_i64().and_then(|n|i32::try_from(n).ok()).is_none_or(|n|n<=0){return}
+        let Some(source)=row["sourceId"].as_str()else{return};
+        if source!="0"&&ReviewedScancoreScope::requires_source(source)&&row.get("scancoreCover").is_none(){scancore_cover_unavailable(row)}
+    }
+    fn project_scancore_fallbacks(&self,value:&mut Value){
+        // Native typed catalogue, details, library, history and single-row
+        // projections only. No raw metadata URL or generic numeric cover.
+        if value.get("sourceId").is_some(){self.project_scancore_row(value)}
+        if let Some(row)=value.get_mut("manga"){self.project_scancore_row(row)}
+        for key in ["mangas","nodes"]{
+            if let Some(rows)=value.get_mut(key).and_then(Value::as_array_mut){
+                for row in rows{if let Some(manga)=row.get_mut("manga"){self.project_scancore_row(manga)}else{self.project_scancore_row(row)}}
+            }
+        }
+    }
     fn cover(&mut self,id:i32)->Result<NativeReaderResponse>{
-        if !self.state.is_local_manga(id)?{return Err("This source has no reviewed native cover request.")}
+        if !self.state.is_local_manga(id)?{
+            let target=self.state.manga_target(id)?;
+            if self.is_scancore_manga(id,&target.source){return Err("This source requires an exact reviewed cover receipt.")}
+            return Err("This source has no reviewed native cover request.")
+        }
         let bytes=self.state.local_cover(&self.downloads,id)?;let decoded=offline::validate_image(&bytes)?;
         Ok(NativeReaderResponse::Cover(PageImage{mime:decoded.mime,bytes}))
     }
@@ -479,6 +724,7 @@ impl NativeReaderActor{
     fn install(&mut self,action:&ReadAction,stop:&AtomicBool,confirm:&mut impl FnMut(&str,&str)->bool)->Result<NativeReaderResponse>{
         if self.has_open_chapter(){return Err("Close the current Reader chapter before changing extensions.")}
         let (package,is_update)=match action{ReadAction::InstallExtension{package}=>(package,false),ReadAction::UpdateExtension{package}=>(package,true),_=>return Err(INVALID)};
+        if ReviewedScancoreScope::requires_package(package)&&ReviewedScancoreScope::for_source("279282683217001983").is_none(){return Err(UNAVAILABLE)}
         if self.pending_admission.as_ref().is_some_and(|p|p.package()==package&&p.is_update()==is_update){
             self.transport.close()?;check_stop(stop)?;
             let value=diagnose("extension","atomic-activation",self.pending_admission.as_mut().ok_or(INVALID)?.commit(&mut self.state))?;
@@ -488,11 +734,28 @@ impl NativeReaderActor{
         self.transport.close()?;
         let catalog=self.transport.catalog()?;let runtime=self.transport.runtime(stop)?;
         let (passive,descriptors)=diagnose("extension","passive-acquisition",self.state.acquire_keiyoushi_passive(action,&runtime,&catalog,stop))?;
+        if descriptors.iter().any(|d|d.exact_static_scope().is_some()&&
+            !ReviewedScancoreScope::for_source(&d.source().to_string()).is_some_and(|scope|scope.matches_descriptor(d))){return Err(UNAVAILABLE)}
         let mut approved=self.state.approve_install(passive,&catalog,&descriptors,|description|confirm("Tsugi extension installation",description)&&!stop.load(Ordering::Acquire))?.ok_or("Extension installation cancelled.")?;
         self.transport.close()?;check_stop(stop)?;
-        let (host,witness)=match runtime.launch_source(&approved.launch_proof()?,&self.transport.owned_sources,stop){Ok(v)=>v,Err(e)=>{if e==UNREAPED{self.transport.switch_blocked=true;}return Err(e)}};
-        if host.is_some()||!witness.is_closed_admission(){return Err(INVALID)}
-        let pending=diagnose("extension","factory-witness",self.state.pair_contained(approved,&catalog,&descriptors,&witness))?;
+        let mut scancore_scopes=descriptors.iter().filter_map(|d|{
+            let source=d.source().to_string();ReviewedScancoreScope::for_source(&source).map(|scope|(source,d,scope))
+        });
+        let pending=if let Some((source,descriptor,scope))=scancore_scopes.next(){
+            if scancore_scopes.next().is_some(){return Err(UNAVAILABLE)}
+            let package_root=self.transport.package_root.with_file_name("reader-scancore-runtime");
+            let owned=self.transport.owned_runtime.with_file_name("reader-scancore-runtime");
+            let sources=self.transport.owned_sources.with_file_name("reader-scancore-sources");
+            let proof=self.state.scancore_passive_registry_proof(&mut approved,&catalog,&descriptors,&source)?;
+            let witness=match ScancoreContainedHost::admit_passive(scope,&proof,descriptor,&package_root,&owned,&sources,stop){
+                Ok(v)=>v,Err(e)=>{if e==UNREAPED{self.transport.switch_blocked=true;}return Err(e)}
+            };
+            diagnose("extension","scancore-factory-witness",self.state.pair_scancore_contained(approved,&catalog,&descriptors,&witness))?
+        }else{
+            let (host,witness)=match runtime.launch_source(&approved.launch_proof()?,&self.transport.owned_sources,stop){Ok(v)=>v,Err(e)=>{if e==UNREAPED{self.transport.switch_blocked=true;}return Err(e)}};
+            if host.is_some()||!witness.is_closed_admission(){return Err(INVALID)}
+            diagnose("extension","factory-witness",self.state.pair_contained(approved,&catalog,&descriptors,&witness))?
+        };
         check_stop(stop)?;self.pending_admission=Some(pending);
         let value=diagnose("extension","atomic-activation",self.pending_admission.as_mut().ok_or(INVALID)?.commit(&mut self.state))?;
         self.pending_admission=None;data(value)
@@ -529,7 +792,8 @@ impl NativeReaderActor{
             ReadAction::Page{..}=>Some("page"),_=>None,
         };
         let result=self.execute_inner(action,stop,&mut confirm);
-        let result=if let Some(op)=monitored{diagnose(op,"operation",result)}else{result};
+        let mut result=if let Some(op)=monitored{diagnose(op,"operation",result)}else{result};
+        if let Ok(NativeReaderResponse::Data{value,..})=&mut result{self.project_scancore_fallbacks(value);}
         if self.transport.active.is_none()&&self.session.as_ref().is_some_and(|s|s.manifest.is_some()){self.invalidate_session()}
         result
     }
@@ -625,8 +889,12 @@ impl NativeReaderActor{
             ReadAction::RevokeSourcePermissions{source}=>{
                 let affected=self.session.as_ref().is_some_and(|s|s.source==source&&s.manifest.is_some());
                 if affected{self.invalidate_session();}
-                self.transport.close_if_source(&source)?;
+                let close_result=self.transport.close_if_source(&source);
                 let revoked=self.state.revoke_source_permissions(&source)?;
+                // Never retain durable consent merely because the previous
+                // child could not prove shutdown. Owner is gone, switching
+                // stays blocked, and desktop invalidates the staged slot.
+                if close_result.is_err(){return Err("Source permissions revoked; Reader source did not confirm shutdown. Reopen Tsugi before using another source.")}
                 Ok(NativeReaderResponse::Data{value:json!({"source":source,"revoked":revoked}),clear_image:affected})
             },
             ReadAction::Catalogue{source,page,mode,query}=>self.catalogue(source,page,mode,query,stop),
@@ -635,6 +903,10 @@ impl NativeReaderActor{
             ReadAction::Chapter{id}=>self.chapter(id,stop),
             ReadAction::Page{chapter_id,index,interactive}=>self.page(chapter_id,index,interactive,stop,confirm),
             ReadAction::Cover{id}=>self.cover(id),
+            ReadAction::ScancoreCover{manga_id,source,language,receipt}=>{
+                let request=CoverRequest::from_action(manga_id,source,language,receipt)?;
+                self.transport.fetch_scancore_cover(&self.state,&request,stop)
+            },
             ReadAction::CloseChapter{chapter_id,session}=>{
                 let value=self.state.close_chapter(chapter_id,&session)?;let closed=value["closed"]==true;
                 if closed{self.session=None;}Ok(NativeReaderResponse::Data{value,clear_image:closed})

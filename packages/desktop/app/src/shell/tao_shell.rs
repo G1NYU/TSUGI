@@ -436,7 +436,7 @@ pub fn run(app: App) {
             }
             #[cfg(windows)]
             if req.uri().path().starts_with("/__tsugi_read/page/") {
-                if req.uri().path().starts_with("/__tsugi_read/page/web-") && (req.method()!=wry::http::Method::GET||req.uri().query().is_some()) {
+                if (req.uri().path().starts_with("/__tsugi_read/page/web-")||req.uri().path().starts_with("/__tsugi_read/page/cover-")) && (req.method()!=wry::http::Method::GET||req.uri().query().is_some()) {
                     return Response::builder().status(404).body(Cow::Owned(Vec::new())).unwrap();
                 }
                 if let Some((mime, body)) = reading.as_ref().and_then(|worker| worker.image(req.uri().path())) {

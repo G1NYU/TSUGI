@@ -10,6 +10,8 @@ use std::{collections::{BTreeMap,BTreeSet},fs::File,io::{Read,Seek}};
 
 #[path="read_scancore_launcher.rs"]
 mod launcher;
+#[cfg(all(windows,feature="native-reader"))]
+pub(crate) use launcher::{ScancoreContainedHost,ReviewedScancoreScope,ScancoreClosedFactoryWitness};
 #[cfg(test)]
 #[path="read_scancore_peppercarrot_factory.rs"]
 pub(crate) mod peppercarrot_qa;
@@ -138,12 +140,20 @@ impl RegistryExpected{
     #[cfg(all(windows,feature="native-reader"))]
     fn from_registry(proof:&crate::read_native_state::registry::artifact::production::ScancoreRegistryProof<'_>)->Result<Self>{
         let p=proof.launch();
-        let source=p.requested_source().ok_or(INVALID)?.parse::<i64>().map_err(|_|INVALID)?;
+        let source=proof.selected_source().parse::<i64>().map_err(|_|INVALID)?;
+        if source==0||source.to_string()!=proof.selected_source()||p.requested_source().is_some_and(|s|s!=proof.selected_source()){return Err(INVALID)}
         let result=Self{repo:proof.repo().into(),package:p.package().into(),signer:digest(p.signer_sha())?,jar_sha:digest(p.jar_sha())?,
             jar_size:p.jar_size() as u64,version:p.version_name().into(),code:p.version_code(),entrypoint:p.entrypoint().into(),
             launch_generation:p.launch_generation().into(),source,sources:proof.sources().clone(),jar:p.jar_file().try_clone().map_err(|_|INVALID)?};
         if result.sources.keys().ne(p.source_ids().iter()){return Err(INVALID)}
         result.validate()?;Ok(result)
+    }
+    #[cfg(all(windows,feature="native-reader"))]
+    fn same_current(&self,other:&Self)->bool{
+        self.repo==other.repo&&self.package==other.package&&self.signer==other.signer&&
+        self.jar_sha==other.jar_sha&&self.jar_size==other.jar_size&&self.version==other.version&&
+        self.code==other.code&&self.entrypoint==other.entrypoint&&self.launch_generation==other.launch_generation&&
+        self.source==other.source&&self.sources==other.sources&&same_held_file(&self.jar,&other.jar)
     }
     fn validate(&self)->Result<()>{
         if self.repo.is_empty()||self.package.is_empty()||self.signer==[0;32]||self.jar_sha==[0;32]||self.jar_size==0
@@ -184,8 +194,13 @@ fn same_held_file(a:&File,b:&File)->bool{
 #[cfg(not(any(all(windows,feature="native-reader"),all(unix,test))))]
 fn same_held_file(_:&File,_:&File)->bool{false}
 fn verify_observation(bundle:&HeldBundle,registry:&RegistryExpected,observed:&ObservedFactory)->Result<ScancoreRuntimeAdmission>{
-    bundle.verify()?;registry.validate()?;
-    if observed.runtime_sha!=bundle.manifest_sha||observed.host_version!="21"||observed.binding.source!=registry.source
+    bundle.verify()?;verify_runtime_observation(bundle.manifest_sha,registry,observed)
+}
+// Actual native holder separately verifies its retained C++ runtime bundle;
+// the authored fixture retains its independent portable file verification.
+fn verify_runtime_observation(runtime_sha:[u8;32],registry:&RegistryExpected,observed:&ObservedFactory)->Result<ScancoreRuntimeAdmission>{
+    registry.validate()?;
+    if runtime_sha==[0;32]||observed.runtime_sha!=runtime_sha||observed.host_version!="21"||observed.binding.source!=registry.source
         ||observed.binding.package_sha256!=registry.jar_sha||observed.binding.generation==0||observed.launch_generation!=registry.launch_generation
         ||observed.package!=registry.package||observed.signer!=registry.signer||observed.jar_size!=registry.jar_size
         ||observed.version!=registry.version||observed.code!=registry.code||observed.entrypoint!=registry.entrypoint
@@ -205,7 +220,7 @@ fn verify_observation(bundle:&HeldBundle,registry:&RegistryExpected,observed:&Ob
         }
     }
     let language=selected.ok_or(INVALID)?;
-    Ok(ScancoreRuntimeAdmission{binding:observed.binding.clone(),language,runtime_sha:bundle.manifest_sha})
+    Ok(ScancoreRuntimeAdmission{binding:observed.binding.clone(),language,runtime_sha})
 }
 /// Only test construction exists. The future real holder must additionally
 /// retain exact live Scancore Job, bundle/root handles and independent held-JAR

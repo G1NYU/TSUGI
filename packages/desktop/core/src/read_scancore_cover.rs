@@ -17,6 +17,13 @@ pub(crate) struct CoverRequest{manga:QualifiedManga,receipt:String}
 struct QualifiedManga{engine:Engine,source:String,id:String,language:String}
 fn hex(bytes:&[u8])->String{bytes.iter().map(|b|format!("{b:02x}")).collect()}
 impl CoverRequest{
+    pub(crate) fn from_action(id:i32,source:String,language:String,receipt:String)->Result<Self>{
+        if id<=0||source.parse::<i64>().ok().is_none_or(|s|s==0||s.to_string()!=source)||
+            language.is_empty()||language.len()>32||!language.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-')||
+            receipt.len()!=64||receipt.bytes().all(|b|b==b'0')||
+            !receipt.bytes().all(|b|b.is_ascii_digit()||matches!(b,b'a'..=b'f')){return Err(CHANGED)}
+        Ok(Self{manga:QualifiedManga{engine:Engine::Mihon,source,id:id.to_string(),language},receipt})
+    }
     fn id(&self)->Result<i32>{
         let id=self.manga.id.parse::<i32>().map_err(|_|CHANGED)?;
         if id<=0||id.to_string()!=self.manga.id||!matches!(self.manga.engine,Engine::Mihon){return Err(CHANGED)}Ok(id)
@@ -32,6 +39,18 @@ impl CurrentCoverSnapshot{
         if !admission.matches(&binding,&admission.language)||manga.handle<=0||manga.locator.is_empty(){return Err(CHANGED)}
         Ok(Self{binding,language:admission.language.clone(),runtime:admission.runtime_sha,manga,row,grant})
     }
+    /// Current native actor supplies held admission and CURRENT registry
+    /// descriptor. Re-read actual source-qualified stored raw row.
+    #[cfg(all(windows,feature="native-reader"))]
+    pub(crate) fn from_database(state:&crate::read_native_state::NativeReaderState,
+        descriptor:&crate::read_source_broker::manifest::PolicyDescriptor,admission:&ScancoreRuntimeAdmission,
+        binding:ActorBinding,id:i32,grant:Arc<CoverGrant>)->Result<Self>{
+        if descriptor.source()!=binding.source||descriptor.package_sha256()!=binding.package_sha256||
+            state.load_source_permissions(descriptor)?.is_none()||id<=0{return Err(CHANGED)}
+        let target=state.manga_target(id)?;
+        if target.source!=binding.source.to_string(){return Err(CHANGED)}
+        Self::from_native(admission,binding,MangaTarget{handle:id,locator:target.locator},target.raw,grant)
+    }
     fn stored(&self)->CurrentRow<'_>{
         CurrentRow{manga:StoredMangaTarget{source:self.binding.source,package_sha256:self.binding.package_sha256,generation:self.binding.generation,
             manga_handle:self.manga.handle,manga_locator:&self.manga.locator},row:&self.row,language:&self.language,runtime:self.runtime}
@@ -39,6 +58,16 @@ impl CurrentCoverSnapshot{
     fn owner_matches(&self,book:&CoverBook)->bool{
         self.binding==book.binding&&self.language==book.language&&self.runtime==book.runtime
     }
+}
+/// Native actor calls this for EVERY known Scancore-owned row before optional
+/// receipt projection, even cached/library/revoked/no grant/no current worker.
+/// Explicit null sentinel means the renderer must not consult legacy ID cache.
+pub(crate) fn project_unavailable(row:&mut Value,id:i32,source:i64)->bool{
+    let Some(object)=row.as_object_mut()else{return false};
+    object.remove("scancoreCover");
+    if id<=0||source==0||object.get("id").and_then(Value::as_i64)!=Some(i64::from(id))||
+        object.get("sourceId").and_then(Value::as_str)!=Some(source.to_string().as_str()){return false}
+    object.insert("scancoreCover".into(),Value::Null);true
 }
 struct Entry{receipt:CoverReceipt,tag:[u8;32],seq:u64}
 pub(crate) struct CoverBook{
@@ -76,6 +105,16 @@ impl CoverBook{
         if !snapshot.owner_matches(self)||snapshot.manga.handle!=id{return Err(CHANGED)}
         broker.verify_scancore_cover(&self.binding,&snapshot.stored(),&snapshot.grant,&entry.receipt,entry.tag).map_err(|_|CHANGED)
     }
+    /// Native response projection only; legacy thumbnail field untouched.
+    /// No receipt is ever projected from stale/cached-only/raw source data.
+    pub(crate) fn project_row(&mut self,broker:&ManifestSourceBroker,snapshot:&CurrentCoverSnapshot,row:&mut Value)->bool{
+        let id=snapshot.manga.handle;
+        if !project_unavailable(row,id,self.binding.source)||self.closed{return false}
+        let Some(entry)=self.rows.get(&id)else{return false};
+        if self.current(id,entry,broker,snapshot).is_err(){self.rows.remove(&id);return false}
+        row["scancoreCover"]=json!({"id":id,"source":self.binding.source.to_string(),
+            "language":self.language,"receipt":hex(&entry.tag)});true
+    }
     /// Native actor serializes grant/registry changes vs pending I/O; callback
     /// closure still re-reads current state every time. Any actual stale/error
     /// current snapshot irreversibly removes the matching receipt.
@@ -105,6 +144,19 @@ impl CoverBook{
         if result.is_err(){self.rows.remove(&id);}
         result
     }
+    pub(crate) fn fetch_qualified(&mut self,request:&CoverRequest,broker:&ManifestSourceBroker,stop:&AtomicBool,
+        load:impl FnMut(i32)->Result<CurrentCoverSnapshot>,
+        send:impl FnMut(&ActorBinding,Op,Value,Target)->Result<Vec<u8>>)->Result<CoverDelivery>{
+        let id=request.id()?;
+        let image=self.fetch(request,broker,stop,load,send)?;
+        Ok(CoverDelivery{id,source:self.binding.source.to_string(),language:self.language.clone(),receipt:request.receipt.clone(),image})
+    }
+}
+/// Keep exact native ownership with verified image until existing desktop
+/// single-slot staging. Never returns a remote URL or path.
+pub(crate) struct CoverDelivery{pub(crate) id:i32,pub(crate) source:String,pub(crate) language:String,pub(crate) receipt:String,pub(crate) image:DecodedCover}
+impl CoverDelivery{
+    pub(crate) fn identity(&self)->Value{json!({"mangaId":self.id,"source":self.source,"language":self.language,"receipt":self.receipt})}
 }
 /// Internal native relay frame only; source response is strict bounded JSON
 /// outside this struct, no renderer-visible raw path or untrusted MIME.
@@ -113,6 +165,11 @@ pub(crate) fn cover_wire(mime:&str,bytes:Vec<u8>)->Result<Vec<u8>>{
     let mut out=Vec::with_capacity(1+mime.len()+bytes.len());out.push(mime.len() as u8);out.extend(mime.as_bytes());out.extend(bytes);Ok(out)
 }
 pub(crate) struct DecodedCover{pub(crate) mime:String,pub(crate) bytes:Vec<u8>,pub(crate) width:u32,pub(crate) height:u32}
+impl DecodedCover{
+    pub(crate) fn mime_static(&self)->Result<&'static str>{match self.mime.as_str(){
+        "image/png"=>Ok("image/png"),"image/jpeg"=>Ok("image/jpeg"),"image/webp"=>Ok("image/webp"),"image/gif"=>Ok("image/gif"),_=>Err(INVALID)
+    }}
+}
 fn limits()->image::Limits{let mut l=image::Limits::default();l.max_image_width=Some(4096);l.max_image_height=Some(4096);l.max_alloc=Some(MAX_PIXELS*8);l}
 fn dimensions(w:u32,h:u32)->Result<()>{
     if w==0||h==0||w>4096||h>4096||u64::from(w)*u64::from(h)>MAX_PIXELS{return Err(INVALID)}Ok(())
@@ -159,6 +216,35 @@ mod tests{
         CurrentCoverSnapshot::from_native(admission,b.clone(),MangaTarget{handle:id,locator:format!("/series/{id}")},row,grant).unwrap()
     }
     fn request(id:i32,tag:&str)->CoverRequest{serde_json::from_value(json!({"manga":{"engine":"mihon","source":"42","id":id.to_string(),"language":"en"},"receipt":tag})).unwrap()}
+    #[test]
+    fn product_projection_qualified_response_and_stale_refusal(){
+        let(p,g,b)=fixture_mode(true);let g=Arc::new(g);
+        let admission=ScancoreRuntimeAdmission{binding:b.clone(),language:"en".into(),runtime_sha:[5;32]};
+        let mut book=CoverBook::new(&admission).unwrap();let stop=AtomicBool::new(false);
+        let raw=row(1);let c=||current(&admission,&b,1,raw.clone(),g.clone());
+        let result=json!({"manga":raw});
+        let tag=book.observe(3,&c(),&p,ReaderOp::Details,&result).unwrap();
+        let mut projected=json!({"id":1,"sourceId":"42","thumbnailUrl":null,"scancoreCover":{"forged":true}});
+        assert!(book.project_row(&p,&c(),&mut projected));
+        assert_eq!(projected,json!({"id":1,"sourceId":"42","thumbnailUrl":null,"scancoreCover":{"id":1,"source":"42","language":"en","receipt":tag}}));
+        let mut wrong=json!({"id":2,"sourceId":"42","thumbnailUrl":"legacy","scancoreCover":{"forged":true}});
+        assert!(!book.project_row(&p,&c(),&mut wrong));assert_eq!(wrong,json!({"id":2,"sourceId":"42","thumbnailUrl":"legacy"}));
+        for (source,lang,token) in [("042","en",tag.as_str()),("42","en/../../",tag.as_str()),("42","en","https://bad.example.com/image"),("42","en","0")]{
+            assert!(CoverRequest::from_action(1,source.into(),lang.into(),token.into()).is_err());
+        }
+        let req=CoverRequest::from_action(1,"42".into(),"en".into(),tag.clone()).unwrap();
+        let png=authored([23,45,67]);let delivery=book.fetch_qualified(&req,&p,&stop,|_|Ok(c()),|_,_,_,_|cover_wire("image/png",png.clone())).unwrap();
+        assert_eq!(delivery.identity(),json!({"mangaId":1,"source":"42","language":"en","receipt":tag}));
+        assert_eq!(delivery.image.mime_static().unwrap(),"image/png");assert_eq!(delivery.image.bytes,png);
+        let mut changed=c();changed.row["title"]=json!("Changed");
+        assert!(!book.project_row(&p,&changed,&mut projected));assert_eq!(projected.get("scancoreCover"),Some(&Value::Null));
+        assert!(!book.project_row(&p,&c(),&mut projected));assert_eq!(projected.get("scancoreCover"),Some(&Value::Null));
+        let mut cached=json!({"id":1,"sourceId":"42","thumbnailUrl":"native-cover:1"});
+        assert!(project_unavailable(&mut cached,1,42));assert_eq!(cached.get("scancoreCover"),Some(&Value::Null));
+        assert_eq!(cached["thumbnailUrl"],"native-cover:1");
+        book.clear();assert!(!book.project_row(&p,&c(),&mut cached));assert_eq!(cached.get("scancoreCover"),Some(&Value::Null));
+        assert!(book.fetch_qualified(&req,&p,&stop,|_|panic!("stale DB"),|_,_,_,_|panic!("stale send")).is_err());
+    }
     #[test]
     fn exact_parent_book_lifecycle_full_decode_and_revoke(){
         let(p,g,b)=fixture_mode(true);let g=Arc::new(g);

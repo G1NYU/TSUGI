@@ -21,7 +21,7 @@ export function parseScancoreCover(value:unknown,id:number|string,source:unknown
 }
 export function matchesScancoreCoverResponse(value:unknown,expected:ScancoreCoverSelection):boolean{
   return record(value)&&exactKeys(value,['path','mangaId','source','language','receipt'])&&
-    typeof value.path==='string'&&value.mangaId===expected.id&&value.source===expected.source&&
+    typeof value.path==='string'&&/^\/__tsugi_read\/page\/cover-[a-f0-9]{64}$/.test(value.path)&&!/^0+$/.test(value.path.slice(-64))&&value.mangaId===expected.id&&value.source===expected.source&&
     value.language===expected.language&&value.receipt===expected.receipt;
 }
 export function isScancoreCoverMutation(kind:string):boolean{
