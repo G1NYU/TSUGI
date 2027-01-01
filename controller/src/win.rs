@@ -784,7 +784,7 @@ fn launch<T: Send + 'static>(
                 1,
                 CREATE_SUSPENDED
                     | EXTENDED_STARTUPINFO_PRESENT
-                    | CREATE_NO_WINDOW
+                    | DETACHED_PROCESS
                     | CREATE_UNICODE_ENVIRONMENT,
                 env.as_ptr().cast(),
                 cwd.as_ptr(),

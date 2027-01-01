@@ -136,8 +136,8 @@
     {
       "path": "controller/src/win.rs",
       "bytes": 53002,
-      "sha256": "db0e4d5e89a949dc16a2ccaf8c7d5e5968d42ff4e1051ddbaf29c443bed8f484",
-      "git_blob": "73d589e6244fcdebc6275af1fb325b1c5a6dbf78"
+      "sha256": "7c356fdac6e6fc48a1256e3d07e4bb6123d8eedfadb5f7064274e1d597b5854f",
+      "git_blob": "141ed390cb4abcfccad4c90fc86368c0febc5632"
     },
     {
       "path": "loopback-worker/Cargo.lock",
