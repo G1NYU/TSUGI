@@ -13,7 +13,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if ($Version -ceq '1.1.13' -and ($env:GITHUB_REF -cne 'refs/heads/research/tsugi-1.1.13-test' -or $NativeReaderRecoveryManifest -or $MachineFixtureLab -or $DisplayVersion)) {throw 'Private 1.1.13 native candidate requires exact normal same-run branch'}
-if ($Version -ceq '1.1.14' -and ($env:GITHUB_REF -cne 'refs/heads/research/tsugi-1.1.14-test' -or $NativeReaderRecoveryManifest -or $MachineFixtureLab -or $DisplayVersion -or -not $MachineUpdater)) {throw 'Private 1.1.14 native candidate requires exact normal same-run branch and helper'}
+$extendedCandidate=$false
+if ($env:GITHUB_REF -ceq 'refs/heads/research/tsugi-1.1.14-reader-extended-qa') {$extendedCandidate=& (Join-Path $PSScriptRoot 'assert-reader-extended-qa.ps1')}
+if ($Version -ceq '1.1.14' -and (($env:GITHUB_REF -cne 'refs/heads/research/tsugi-1.1.14-test' -and -not $extendedCandidate) -or $NativeReaderRecoveryManifest -or $MachineFixtureLab -or $DisplayVersion -or -not $MachineUpdater)) {throw 'Private 1.1.14 native candidate requires exact normal same-run branch and helper'}
 $ProgressPreference = 'SilentlyContinue'
 if ($DisplayVersion -and (-not $DisplayVersion.StartsWith("$Version-beta.", [StringComparison]::Ordinal) -or $AcceptedEvaluationManifest)) {
     throw 'Preview display version must match the numeric version and a same-run payload'
