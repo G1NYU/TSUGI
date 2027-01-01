@@ -81,18 +81,34 @@ function Assert-ActiveFirewall {
     Assert-AnyFirewallInterfaceType $ifaceType[0].InterfaceType
   }
 }
-function Assert-OwnedTreePlain([string]$OwnedRoot) {
+function Assert-OwnedTreePlain([string]$OwnedRoot,[switch]$AllowExactPrivateLeaf) {
+  # The sole temporarily inaccessible leaf belongs to the exact disposable
+  # standard user. Never relax its ACL or skip the rest of worker-temp.
+  $privateLeaf=[IO.Path]::GetFullPath((Join-Path $OwnedRoot 'worker-temp/scancore-native-owned'))
+  $privateSeen=0
   $stack=[Collections.Generic.Stack[string]]::new();$stack.Push($OwnedRoot)
   while($stack.Count -gt 0){
-    $dir=Get-Item -LiteralPath ($stack.Pop()) -Force
+    $dir=Get-Item -LiteralPath ($stack.Pop()) -Force -ErrorAction Stop
     if(!$dir.PSIsContainer -or ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Owned cleanup directory is a reparse point/non-directory'}
-    foreach($item in (Get-ChildItem -LiteralPath $dir.FullName -Force)){
+    foreach($item in (Get-ChildItem -LiteralPath $dir.FullName -Force -ErrorAction Stop)){
       if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Owned cleanup tree has a reparse point'}
+      if($AllowExactPrivateLeaf -and [string]::Equals($item.FullName,$privateLeaf,[StringComparison]::OrdinalIgnoreCase)){
+        if(!$item.PSIsContainer -or $item.Name -cne 'scancore-native-owned'){throw 'Exact private native leaf is not a plain case-exact directory'}
+        $privateSeen++;if($privateSeen -ne 1){throw 'Duplicate exact native private leaf'};continue
+      }
       if($item.PSIsContainer){$stack.Push($item.FullName);continue}
       $links=@(& fsutil.exe hardlink list $item.FullName)
       if($LASTEXITCODE -ne 0 -or @($links|Where-Object {$_.Trim()}).Count -ne 1){throw 'Owned cleanup file has unknown or multiple hardlinks'}
     }
   }
+  if($AllowExactPrivateLeaf -and $privateSeen -ne 1){throw 'Exact private native leaf was not independently enumerated'}
+}
+function Assert-PrivateLeafAbsent([string]$OwnedRoot) {
+  $temp=Get-Item -LiteralPath (Join-Path $OwnedRoot 'worker-temp') -Force -ErrorAction Stop
+  if(!$temp.PSIsContainer -or ($temp.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Exact worker-temp is not a plain directory'}
+  # Do not use Test-Path, which can return false for an inaccessible leaf.
+  $rows=@(Get-ChildItem -LiteralPath $temp.FullName -Force -ErrorAction Stop)
+  if(@($rows|Where-Object {$_.Name -ieq 'scancore-native-owned'}).Count){throw 'Exact private native leaf still present'}
 }
 
 function Assert-NoOwnedProcesses([string]$Account,[string]$ExpectedSid,[string]$OwnedRoot) {
@@ -210,7 +226,7 @@ try {
  if($listener.Pending()){throw "Unplanned direct child connection"};Assert-PositiveLoopback $listener
  Assert-ActiveFirewall;Assert-NoOwnedProcesses "$env:COMPUTERNAME\$name" $sid $root
  if($worker.ExitCode -ne 0){throw "Standard authored native worker failed: $($worker.ExitCode); no success artifact"}
- Assert-OwnedTreePlain $root;Assert-Stage $root;Assert-File $test $TestSha256
+ Assert-OwnedTreePlain $root -AllowExactPrivateLeaf;Assert-Stage $root;Assert-File $test $TestSha256
  $tokenFile=Join-Path $root 'worker-evidence/standard-token.json';$proof=(Read-ExactLog $tokenFile)|ConvertFrom-Json
  if($proof.admin -or $proof.sid -cne $sid -or $proof.session -ne $parentSession -or $proof.station -cne 'WinSta0' -or $proof.desktop -cne 'Default'){throw 'Missing genuine standard token proof'}
  $log=Join-Path $root 'worker-evidence/native-test.log';$raw=Read-ExactLog $log
@@ -222,9 +238,50 @@ try {
  if([regex]::Matches($raw,'(?m)^authored native exact profile has no loopback exemption\r?$').Count -ne 6){throw 'Exact before/after loopback exemption witnesses required'}
  if([regex]::Matches($raw,'(?m)^test result: ok\. 1 passed; 0 failed; 0 ignored; 0 measured; [0-9]+ filtered out; finished in [0-9.]+s\r?$').Count -ne 1){throw 'Exact single ignored test summary'}
  $images=@(@{name='actual-cycle-1-slot-0.png';sha='2b878251c2f1d673ea7c213791372c95a5725b5c37035464576ffa1d506240d2'},@{name='actual-cycle-1-slot-1.png';sha='a8c2edb0a07c10c6466ef3b7990ff15aaff8eb613d8d5c1e91422da54ed765ae'},@{name='actual-cycle-1-slot-2.png';sha='5726d7ed9a2c5a92c4dbf028cd583f5f16ad4c228438e8d16f6b538075add2b9'},@{name='actual-cycle-2-slot-1.png';sha='a8c2edb0a07c10c6466ef3b7990ff15aaff8eb613d8d5c1e91422da54ed765ae'})
+ foreach($i in $images){$p=Join-Path "$root/worker-evidence" $i.name;Assert-File $p $i.sha}
+ # Receipts and independent controls have all passed before the owner can
+ # remove its private native leaf. Parent cannot traverse that leaf by design.
+ $tokenSha=(Get-FileHash -LiteralPath $tokenFile).Hash.ToLowerInvariant()
+ $logSha=(Get-FileHash -LiteralPath $log).Hash.ToLowerInvariant()
+ $workerSha=(Get-FileHash -LiteralPath $workerSource).Hash.ToLowerInvariant()
+ Assert-File $workerPath $workerSha
+ Assert-ActiveFirewall;Assert-NoOwnedProcesses "$env:COMPUTERNAME\$name" $sid $root
+ if($listener.Pending()){throw 'Unplanned direct child connection before owner cleanup'}
+ Write-Host 'ACTUAL_NATIVE_FIXTURE_RECEIPTS_VALIDATED; exact standard-owner cleanup pending'
+ $cleanupInput=Join-Path $root 'cleanup-input.json'
+ $cleanupProof=Join-Path $root 'worker-evidence/cleanup-proof.json'
+ $cleanupGo=Join-Path $root 'cleanup-go.txt';$cleanupPending=Join-Path $root 'cleanup-go.pending'
+ if((Test-Path -LiteralPath $cleanupInput) -or (Test-Path -LiteralPath $cleanupProof) -or (Test-Path -LiteralPath $cleanupGo) -or (Test-Path -LiteralPath $cleanupPending)){throw 'Cleanup authorization/receipt already exists'}
+ $cleanupNonce=[Guid]::NewGuid().ToString('N')
+ @{format=1;fixture_only=$true;mode='Cleanup';root=$root;workerSid=$sid;parentSession=$parentSession;hash=$TestSha256;profilePath=$profilePath;nonce=$cleanupNonce}|ConvertTo-Json|Set-Content -LiteralPath $cleanupInput -Encoding utf8
+ $cleanupInputSha=(Get-FileHash -LiteralPath $cleanupInput).Hash.ToLowerInvariant()
+ $cleanupWorker=Start-Process -FilePath (Get-Command pwsh).Source -ArgumentList @('-NoLogo','-NoProfile','-File',('"'+$workerPath+'"'),'-Mode','Cleanup','-InputFile',('"'+$cleanupInput+'"')) -Credential $credential -LoadUserProfile -WorkingDirectory $root -PassThru
+ $cleanupObserved=$null
+ for($n=0;$n -lt 80 -and !$cleanupWorker.HasExited;$n++){
+   $r=@(Get-CimInstance Win32_UserProfile|Where-Object {$_.SID -ceq $sid -and $_.Loaded -and !$_.Special});if($r.Count -eq 1){$cleanupObserved=$r[0];break};Start-Sleep -Milliseconds 250
+ }
+ if(!$cleanupObserved -or [IO.Path]::GetFullPath([string]$cleanupObserved.LocalPath) -ine $profilePath -or !(Test-Path -LiteralPath "Registry::HKEY_USERS\$sid")){throw 'Exact loaded owner-cleanup profile not observed'}
+ # Authorize deletion only after this second exact loaded profile observation.
+ # Same-volume rename publishes a complete parent-owned 32-byte nonce.
+ [IO.File]::WriteAllBytes($cleanupPending,[Text.Encoding]::ASCII.GetBytes($cleanupNonce))
+ Move-Item -LiteralPath $cleanupPending -Destination $cleanupGo -ErrorAction Stop
+ $cleanupGoSha=(Get-FileHash -LiteralPath $cleanupGo).Hash.ToLowerInvariant()
+ if(!$cleanupWorker.WaitForExit(180000)){throw 'Exact private owner cleanup timeout; retained'}
+ Assert-ActiveFirewall;Assert-NoOwnedProcesses "$env:COMPUTERNAME\$name" $sid $root
+ if($listener.Pending()){throw 'Unplanned direct child connection during owner cleanup'}
+ if($cleanupWorker.ExitCode -ne 0){throw "Exact standard-owner cleanup failed: $($cleanupWorker.ExitCode); retained"}
+ # Independently enumerate the accessible parent, then restore the original
+ # full-tree validation with no exception. Immutable bytes and original
+ # proof must remain exactly the same after owner cleanup.
+ Assert-PrivateLeafAbsent $root;Assert-OwnedTreePlain $root;Assert-Stage $root
+ Assert-File $test $TestSha256;Assert-File $workerPath $workerSha;Assert-File $cleanupInput $cleanupInputSha;Assert-File $cleanupGo $cleanupGoSha 32
+ Assert-File $tokenFile $tokenSha;Assert-File $log $logSha
+ $cleanupReceipt=(Read-ExactLog $cleanupProof)|ConvertFrom-Json
+ if($cleanupReceipt.schema -ne 1 -or $cleanupReceipt.admin -or $cleanupReceipt.sid -cne $sid -or $cleanupReceipt.session -ne $parentSession -or $cleanupReceipt.station -cne 'WinSta0' -or $cleanupReceipt.desktop -cne 'Default' -or $cleanupReceipt.privateLeafRemoved -ne $true -or $cleanupReceipt.parentAuthorizationConfirmed -ne $true -or $cleanupReceipt.filesChecked -lt 1 -or $cleanupReceipt.filesChecked -gt 8192 -or $cleanupReceipt.directoriesChecked -lt 1 -or $cleanupReceipt.directoriesChecked -gt 2048){throw 'Missing exact standard-owner private cleanup receipt'}
  foreach($i in $images){$p=Join-Path "$root/worker-evidence" $i.name;Assert-File $p $i.sha;Copy-Item -LiteralPath $p -Destination $Output}
  # Do not publish raw process stdout; exact fixed terminal lines only.
  Copy-Item -LiteralPath $tokenFile -Destination $Output
+ Copy-Item -LiteralPath $cleanupProof -Destination $Output
  $profileRows=@(Get-CimInstance Win32_UserProfile|Where-Object {$_.SID -ceq $sid})
  for($i=0;$i -lt 20 -and @($profileRows|Where-Object Loaded).Count -ne 0;$i++){Start-Sleep -Milliseconds 500;$profileRows=@(Get-CimInstance Win32_UserProfile|Where-Object {$_.SID -ceq $sid})}
  if($profileRows.Count -ne 1 -or @($profileRows|Where-Object {$_.Loaded -or $_.Special -or [IO.Path]::GetFullPath([string]$_.LocalPath) -ine $profilePath}).Count -or (Test-Path -LiteralPath "Registry::HKEY_USERS\$sid")){throw 'Exact worker profile remains loaded/changed'}
@@ -234,7 +291,7 @@ try {
  Assert-NoOwnedProcesses "$env:COMPUTERNAME\$name" $sid $root
  Assert-OwnedTreePlain $root;Assert-ActiveFirewall;Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction Stop
  if(Test-Path -LiteralPath $root){throw 'Owned fixture root survives'}
- $terminal=@{schema=1;fixtureOnly=$true;source=$env:GITHUB_SHA;run=$env:GITHUB_RUN_ID;attempt=$env:GITHUB_RUN_ATTEMPT;actualStandardToken=$true;actualNativeLauncher=$true;actualNativeDecodedImages=4;outerSequence=13;askSequence=10;normalChildExit=0;blockedReadCancelled=$true;independentRawSocketNoConnection=$true;rawSocketOutcome=$probeOutcome;positiveControlBefore=$true;positiveControlAfter=$true;noUnplannedConnection=$true;exactProfilesNoLoopbackExemption=$true;actualNativeChildren=3;testBinarySha256=$TestSha256;runtimeManifestSha256=$runtimeSha;fixtureSha256=$fixtureSha;probeSha256=$ProbeSha256;installedProduct=$false;directProviderRequests=0;disposableAccountProfileRemoved=$true;disposableRootRemoved=$true;allChildProcessesReaped=$true;productionActivation=$false}
+ $terminal=@{schema=1;fixtureOnly=$true;source=$env:GITHUB_SHA;run=$env:GITHUB_RUN_ID;attempt=$env:GITHUB_RUN_ATTEMPT;actualStandardToken=$true;actualNativeLauncher=$true;actualNativeDecodedImages=4;outerSequence=13;askSequence=10;normalChildExit=0;blockedReadCancelled=$true;independentRawSocketNoConnection=$true;rawSocketOutcome=$probeOutcome;positiveControlBefore=$true;positiveControlAfter=$true;noUnplannedConnection=$true;exactProfilesNoLoopbackExemption=$true;actualNativeChildren=3;testBinarySha256=$TestSha256;runtimeManifestSha256=$runtimeSha;fixtureSha256=$fixtureSha;probeSha256=$ProbeSha256;installedProduct=$false;directProviderRequests=0;disposableAccountProfileRemoved=$true;disposableRootRemoved=$true;ownedNativePrivateTreeRemovedByStandardOwner=$true;allChildProcessesReaped=$true;productionActivation=$false}
  $success=$true
 }finally{
  if($listener){$listener.Stop()}
