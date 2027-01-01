@@ -195,10 +195,6 @@ impl NativeReaderState{
                     permission::sha_bytes(&old.sha).ok().and_then(|sha|
                         c.source_fixture_popular(&package,old.code,sha,&ids,id)))
             });
-            if let Some(popular)=fixture_popular{
-                node["nativePageEvidence"]=json!("authored-fixture");
-                node["nativePopularSupported"]=json!(popular);
-            }
             // Only the independently reviewed exact live product scope,
             // not the authored fixture cohort or an arbitrary source ID,
             // gets this passive policy evidence. Consent remains separate.
@@ -208,6 +204,10 @@ impl NativeReaderState{
                     old.sha!="2167649fd5fbbf6e881ab3504051bfccba940e13ab63332a410555f70fe572f4"{return None}
                 catalog.and_then(|c|self.descriptor_for_source(c,id).ok().flatten().filter(|d|scope.matches_descriptor(d)))
             });
+            if let Some(popular)=fixture_popular{
+                node["nativePageEvidence"]=json!("authored-fixture");
+                node["nativePopularSupported"]=json!(popular);
+            }
             let live=live_descriptor.is_some();
             if let Some(d)=live_descriptor{
                 node["nativePageEvidence"]=json!("live-exact-scope");
