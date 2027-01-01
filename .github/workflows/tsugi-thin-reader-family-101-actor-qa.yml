@@ -9,6 +9,7 @@ env:
   TSUGI_NATIVE_READER_RUNTIME_MANIFEST_SHA256: fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345
   TSUGI_NATIVE_READER_POLICY_CATALOG_SHA256: 6a2476af4a0446895fa8ed87d9c7f2ddba7eedbb9f7d6e9a6ee8234b70e62472
   BROKER_TEST_COUNT: '30'
+  PREVIOUS_MARKER: 9b3ab702e108dd6e99f0d01b3910b90c45f0c841
   SOURCE_BASE: f7530985ebb7729301df40e62ff1f9b8b21ed872
   SOURCE_TREE: 3edf019e874fc87d35e1678dba65c8a704bc2018
   SOURCE_COMMIT: 86dfae67153261371c61223fb6ac69303dbbbf1d
@@ -34,11 +35,12 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           if ($env:SOURCE_COMMIT -cnotmatch '^[a-f0-9]{40}$' -or $env:SOURCE_TREE -cnotmatch '^[a-f0-9]{40}$') {throw 'Exact reviewed pin required'}
-          if ((git rev-parse 'HEAD^').Trim() -cne $env:SOURCE_COMMIT -or (git rev-parse 'HEAD^^').Trim() -cne $env:SOURCE_BASE) {throw 'Wrong exact reviewed source ancestry'}
+          if ((git rev-parse 'HEAD^').Trim() -cne $env:PREVIOUS_MARKER -or (git rev-parse 'HEAD^^').Trim() -cne $env:SOURCE_COMMIT -or (git rev-parse 'HEAD^^^').Trim() -cne $env:SOURCE_BASE) {throw 'Wrong exact reviewed source ancestry'}
           if ((git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) {throw 'Wrong checked out QA marker'}
-          if ((git rev-parse 'HEAD^1^{tree}').Trim() -cne $env:SOURCE_TREE) {throw 'Wrong independently reviewed source tree'}
-          $delta=@(git diff --name-only HEAD^ HEAD)
-          if ($delta.Count -ne 1 -or $delta[0] -cne '.github/workflows/tsugi-thin-reader-family-101-actor-qa.yml') {throw 'Unexpected QA marker changes'}
+          if ((git rev-parse 'HEAD^^^{tree}').Trim() -cne $env:SOURCE_TREE) {throw 'Wrong independently reviewed source tree'}
+          $delta=@(git diff --name-only HEAD^^ HEAD)
+          $correction=@(git diff --name-only HEAD^ HEAD)
+          if ($delta.Count -ne 1 -or $delta[0] -cne '.github/workflows/tsugi-thin-reader-family-101-actor-qa.yml' -or $correction.Count -ne 1 -or $correction[0] -cne '.github/workflows/tsugi-thin-reader-family-101-actor-qa.yml') {throw 'Unexpected QA marker changes'}
           if ((Test-Path Env:TSUGI_VERSIONED_UPDATE_FIXTURE) -or (Test-Path Env:TSUGI_MACHINE_UPDATE_FIXTURE) -or (Test-Path Env:TSUGI_NATIVE_READER_AUTHORED_ADMISSION) -or (Test-Path Env:CARGO_PROFILE_RELEASE_LTO) -or (Test-Path Env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS)) {throw 'Diagnostic or noncanonical profile forbidden'}
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -69,23 +71,6 @@ jobs:
           "TSUGI_NATIVE_READER_RUNTIME_QA_ROOT=$stage/reader-runtime" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           "TSUGI_NATIVE_READER_POLICY_QA_ROOT=$stage/reader-policies" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
-      - name: Generate exact original local TLS test identity
-        run: |
-          $ErrorActionPreference='Stop'
-          $openssl=(Get-Command openssl.exe -ErrorAction SilentlyContinue).Source
-          if (!$openssl) { $openssl=Join-Path $env:ProgramFiles 'Git/usr/bin/openssl.exe' }
-          if (!(Test-Path -LiteralPath $openssl)) { throw 'Owned TLS fixture requires OpenSSL' }
-          function Run-Tls { & $openssl @args; if ($LASTEXITCODE -ne 0) {throw 'Owned TLS certificate command failed'} }
-          $d=Join-Path $env:RUNNER_TEMP 'web-reader-owned-tls'
-          New-Item -ItemType Directory -Path $d | Out-Null
-          Run-Tls req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=LabCA' -addext 'basicConstraints=critical,CA:TRUE' -keyout "$d/ca.key" -out "$d/ca.pem"
-          Run-Tls req -new -newkey rsa:2048 -nodes -subj '/CN=fixture.example.com' -keyout "$d/server.key" -out "$d/server.csr"
-          @('subjectAltName=DNS:fixture.example.com,DNS:webnex.cc,DNS:weebcentral.com,DNS:baetoon.com,DNS:www.mgeko.cc','extendedKeyUsage=serverAuth','basicConstraints=critical,CA:FALSE') | Set-Content -Encoding ascii "$d/extensions"
-          Run-Tls x509 -req -in "$d/server.csr" -CA "$d/ca.pem" -CAkey "$d/ca.key" -CAcreateserial -days 1 -extfile "$d/extensions" -out "$d/server.pem"
-          Run-Tls x509 -in "$d/ca.pem" -outform DER -out "$d/ca.der"
-          Run-Tls x509 -in "$d/server.pem" -outform DER -out "$d/server.der"
-          Run-Tls pkcs8 -topk8 -nocrypt -in "$d/server.key" -outform DER -out "$d/server-key.der"
-          "TSUGI_BROKER_FIXTURE_CERT_DIR=$d" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Independently pin actual Redo artifact and compile manifest
         env:
           GH_TOKEN: ${{ github.token }}
@@ -219,9 +204,10 @@ jobs:
       - name: Require exact immutable reviewed source and marker
         run: |
           $ErrorActionPreference='Stop'
-          if ($env:SOURCE_COMMIT -cnotmatch '^[a-f0-9]{40}$' -or $env:SOURCE_TREE -cnotmatch '^[a-f0-9]{40}$' -or (git rev-parse 'HEAD^').Trim() -cne $env:SOURCE_COMMIT -or (git rev-parse 'HEAD^^').Trim() -cne $env:SOURCE_BASE -or (git rev-parse 'HEAD^1^{tree}').Trim() -cne $env:SOURCE_TREE -or (git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) {throw 'Exact reviewed source ancestry required'}
-          $delta=@(git diff --name-only HEAD^ HEAD)
-          if ($delta.Count -ne 1 -or $delta[0] -cne '.github/workflows/tsugi-thin-reader-family-101-actor-qa.yml') {throw 'Unexpected QA marker changes'}
+          if ($env:SOURCE_COMMIT -cnotmatch '^[a-f0-9]{40}$' -or $env:SOURCE_TREE -cnotmatch '^[a-f0-9]{40}$' -or (git rev-parse 'HEAD^').Trim() -cne $env:PREVIOUS_MARKER -or (git rev-parse 'HEAD^^').Trim() -cne $env:SOURCE_COMMIT -or (git rev-parse 'HEAD^^^').Trim() -cne $env:SOURCE_BASE -or (git rev-parse 'HEAD^^^{tree}').Trim() -cne $env:SOURCE_TREE -or (git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) {throw 'Exact reviewed source ancestry required'}
+          $delta=@(git diff --name-only HEAD^^ HEAD)
+          $correction=@(git diff --name-only HEAD^ HEAD)
+          if ($delta.Count -ne 1 -or $delta[0] -cne '.github/workflows/tsugi-thin-reader-family-101-actor-qa.yml' -or $correction.Count -ne 1 -or $correction[0] -cne '.github/workflows/tsugi-thin-reader-family-101-actor-qa.yml') {throw 'Unexpected QA marker changes'}
           if ((Test-Path Env:TSUGI_VERSIONED_UPDATE_FIXTURE) -or (Test-Path Env:TSUGI_MACHINE_UPDATE_FIXTURE) -or (Test-Path Env:TSUGI_NATIVE_READER_AUTHORED_ADMISSION) -or (Test-Path Env:CARGO_PROFILE_RELEASE_LTO) -or (Test-Path Env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS)) {throw 'Diagnostic or noncanonical profile forbidden'}
       - uses: actions/setup-python@v6
         with:
