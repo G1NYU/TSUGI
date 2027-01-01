@@ -1,0 +1,119 @@
+name: Materialize exact QA-passed TSUGI v1.1.14 assets
+on:
+  push:
+    branches: [research/tsugi-1.1.14-promotion]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tsugi-v1.1.14-asset-transfer
+  cancel-in-progress: false
+jobs:
+  transfer:
+    if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-1.1.14-promotion' && github.event.head_commit.message == 'Transfer exact QA-passed TSUGI v1.1.14 assets'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    env:
+      REPO: G1NYU/TSUGI
+      TARGET: 9b6ba26e4d35b3d7ba850907efcc5a0d04dce29e
+    steps:
+      - name: Authenticate candidate and exact successful QA, extract only release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export DIR="$RUNNER_TEMP/tsugi-promote-114"
+          mkdir "$DIR"
+          cd "$DIR"
+          python3 - <<'PY'
+          import json, os, subprocess
+          def api(path): return json.loads(subprocess.check_output(['gh','api',path]))
+          repo=os.environ['REPO']
+          target=os.environ['TARGET']
+          assert os.environ["GITHUB_REPOSITORY"]==repo
+          assert os.environ["GITHUB_REF"]=="refs/heads/research/tsugi-1.1.14-promotion"
+          commit=api(f'repos/{repo}/git/commits/{target}')
+          assert commit['tree']['sha']=='0c1f4e6aa1bce5986aa0a2f9a0f0087c91daf73d'
+          product='49a7bccecf5d03e8e6ee92e8c8d18f02e82c355f'
+          assert [p['sha'] for p in commit['parents']]==[product]
+          c=api(f'repos/{repo}/git/commits/{product}')
+          assert c['tree']['sha']=='f9a7ab16bbe8eff9af312bc149b561176a80463b'
+          assert [p['sha'] for p in c['parents']]==['f7530985ebb7729301df40e62ff1f9b8b21ed872','267d1a43d944b1a19fd795dfc1e8e88d12e295b2']
+          post='e407db77faee490768063b1c33a078bd08c87119'
+          c=api(f'repos/{repo}/git/commits/{post}')
+          assert c['tree']['sha']=='1a9561bc08b17cce53903d73bf56e4bd0ffad4b2'
+          assert [p['sha'] for p in c['parents']]==[target,'6373dd3303718114882a3cd2d65d408a7ecac59e']
+          for run,head,branch,jobs in [
+              (53110269226,target,'research/tsugi-1.1.14-test',{'renderer':164462404274,'native-app':164464090329,'machine-helper':164464090402,'package':164471315292,'portable-clean':164473640250}),
+              (53114355880,post,'research/tsugi-1.1.14-reader-extended-postpackage-qa',{'source-save':164475139633}),
+              (53114355863,post,'research/tsugi-1.1.14-reader-extended-postpackage-qa',{'local-user':164475139260}),
+          ]:
+              r=api(f'repos/{repo}/actions/runs/{run}')
+              assert (r['id'],r['head_sha'],r['head_branch'],r['run_attempt'],r['status'],r['conclusion'],r['event'])==(run,head,branch,1,'completed','success','push')
+              js=api(f'repos/{repo}/actions/runs/{run}/attempts/1/jobs?per_page=100')['jobs']
+              assert len(js)==len(jobs) and {j['name']:j['id'] for j in js}==jobs and all(j['status']=='completed' and j['conclusion']=='success' for j in js)
+          for aid,name,size,digest,run,head,branch in [
+              (18391605338,'tsugi-v1.1.14-private-UNACCEPTED-package',754681572,'575475cff4d2f429b88a2227812a9c849aedeff0f0ed12169a767d944c948fda',53110269226,target,'research/tsugi-1.1.14-test'),
+              (18391792194,'tsugi-114-installed-source-save-evidence',1459026,'4df2a4878d9369ac2ccfb12fa78060a6708cd814c7d8044cf1d01146240b03cf',53114355880,post,'research/tsugi-1.1.14-reader-extended-postpackage-qa'),
+              (18390863752,'reader-114-private-local-transition-evidence',1884,'5f87e2c65e41dac0171e47b3c564f21818ec22f25c9dd62f6f16f4f8b320e67b',53114355863,post,'research/tsugi-1.1.14-reader-extended-postpackage-qa'),
+          ]:
+              a=api(f'repos/{repo}/actions/artifacts/{aid}')
+              assert (a['id'],a['name'],a['size_in_bytes'],a['digest'],a['expired'])==(aid,name,size,'sha256:'+digest,False)
+              w=a['workflow_run']
+              assert (w['id'],w['head_sha'],w['head_branch'],w['repository_id'],w['head_repository_id'])==(run,head,branch,1468593786,1468593786)
+          PY
+          # Standard GitHub Actions artifact API; curl does not forward auth on cross-origin redirects.
+          curl --fail --location --silent --show-error --retry 2 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18391605338/zip' -o package.zip
+          echo '575475cff4d2f429b88a2227812a9c849aedeff0f0ed12169a767d944c948fda  package.zip' | sha256sum --check
+          curl --fail --location --silent --show-error 'https://raw.githubusercontent.com/G1NYU/TSUGI/e407db77faee490768063b1c33a078bd08c87119/postpackage114-transition-pins.json' -o pins.json
+          curl --fail --location --silent --show-error 'https://raw.githubusercontent.com/G1NYU/TSUGI/e407db77faee490768063b1c33a078bd08c87119/tools/tsugi-updater-qa/transition-package114-extract.py' -o verify.py
+          echo 'b92546d02e3bbbf9d2723bce05fbe6fff3cd5397942fe4fa21857163edea2cb7  pins.json' | sha256sum --check
+          echo '7229812b0fb2004bc023625102b05c33f28bf526feb19d1b8d3fba50b5f4f0ee  verify.py' | sha256sum --check
+          # Do not expose the read token to code fetched from the reviewed QA tree.
+          env -u GH_TOKEN python3 -I verify.py "$DIR" pins.json
+          python3 - <<'PY'
+          import hashlib,pathlib,zipfile
+          with zipfile.ZipFile('package.zip') as z:
+              checksum=z.read('SHA256SUMS.txt')
+          expected=('98c0b10b9cfb75a90a982e427c29bba31e2efff23e79a2215f76b4eacf13837d  Tsugi-windows-x64-setup.exe\r\n'
+                    'a9add3cb71d6ea4b8779ac47f3d0f4b7eafeb0c207319f9bad87528d1cb3eef4  Tsugi-windows-x64.zip\r\n').encode('ascii')
+          assert checksum==expected and len(checksum)==184
+          assert hashlib.sha256(checksum).hexdigest()=='ba82b0910263142fe02caf4eb204b45caa9f427d8f4387897fab4f86829f703a'
+          pathlib.Path('SHA256SUMS.txt').write_bytes(checksum)
+          PY
+          sha256sum --check SHA256SUMS.txt
+          echo 'Exact archive and release assets authenticated.'
+      - name: Require each complete asset fits transfer limit
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/tsugi-promote-114"
+          for file in SHA256SUMS.txt Tsugi-windows-x64-setup.exe Tsugi-windows-x64.zip; do
+            size=$(stat -c '%s' "$file")
+            test "$size" -gt 0 -a "$size" -lt 500000000
+            printf '%s %s\n' "$file" "$size"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-v1.1.14-exact-setup-transfer
+          path: ${{ runner.temp }}/tsugi-promote-114/Tsugi-windows-x64-setup.exe
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-v1.1.14-exact-portable-transfer
+          path: ${{ runner.temp }}/tsugi-promote-114/Tsugi-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-v1.1.14-exact-checksum-transfer
+          path: ${{ runner.temp }}/tsugi-promote-114/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
