@@ -25,15 +25,34 @@ PAGE_DIMS=[(1100,765),(1200,287),(1200,1660),(1200,1660),(1200,1660),(1200,24)]
 COVER_DIMS=(747,1080)
 
 def single(ui,label,kind="Button",partial=False,timeout=60):
+    from comtypes import COMError
+    from pywinauto.findwindows import ElementNotFoundError
+    state="no foreground"
     def get():
-        if active_root()!=ui.hwnd:return None
+        nonlocal state
+        if active_root()!=ui.hwnd:
+            state="no foreground"
+            return None
         try:
-            matches=[c for c in ui.root.descendants(control_type=kind)
-                     if c.is_enabled() and c.is_visible() and
-                        ((label in c.element_info.name) if partial else label==c.element_info.name)]
-            return matches[0] if len(matches)==1 else None
-        except Exception:return None
-    return until(get,timeout,f"Expected exact unique foreground {kind}: {label}")
+            named=[]
+            for c in ui.root.descendants(control_type=kind):
+                name=c.element_info.name
+                if name and (label in name if partial else label==name):
+                    named.append(c)
+            enabled=[c for c in named if c.is_enabled()]
+            visible=[c for c in enabled if c.is_visible()]
+            state=f"named={len(named)} enabled={len(enabled)} visible={len(visible)}"
+            if active_root()!=ui.hwnd:return None
+            if len(visible)==1:return visible[0]
+            if kind=="Button" and len(enabled)==1:
+                enabled[0].iface_scroll_item.ScrollIntoView()
+        except (COMError,ElementNotFoundError) as exc:
+            state=type(exc).__name__
+        return None
+    try:
+        return until(get,timeout)
+    except AssertionError as exc:
+        raise AssertionError(f"Expected unique foreground {kind}: {label} ({state})") from exc
 
 def click(ui,label,partial=False,timeout=60):
     single(ui,label,partial=partial,timeout=timeout).invoke()
