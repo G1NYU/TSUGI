@@ -1,13 +1,17 @@
 # Disposable standard-account test parent. Never run on a user PC.
 param([Parameter(Mandatory)][string]$Repo,[Parameter(Mandatory)][string]$Stage,
       [Parameter(Mandatory)][string]$Runtime,[Parameter(Mandatory)][string]$Javac,
-      [Parameter(Mandatory)][string]$Output)
+      [Parameter(Mandatory)][string]$Output,[Parameter(Mandatory)][string]$CompiledProxy,[Parameter(Mandatory)][string]$CompiledProxySha256)
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 if(!$IsWindows -or $env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted'){throw 'Disposable hosted Windows CI only'}
 $principal=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
 if(!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){throw 'Elevated hosted parent required'}
 $repo=(Resolve-Path -LiteralPath $Repo).Path;$stage=(Resolve-Path -LiteralPath $Stage).Path;$runtime=(Resolve-Path -LiteralPath $Runtime).Path
 $scripts=Join-Path $repo 'tools/reader-detached-qa'
+$containedScripts=Join-Path $scripts 'contained'
+. (Join-Path $containedScripts 'prepare-contained-stage.ps1')
+. (Join-Path $containedScripts 'contained-receipt-validator.ps1')
+if($CompiledProxySha256 -cnotmatch '^[a-f0-9]{64}$' -or (Get-FileHash -LiteralPath $CompiledProxy).Hash.ToLowerInvariant() -cne $CompiledProxySha256){throw 'Exact same-run compiled QA proxy required'}
 if(Test-Path -LiteralPath $Output){throw 'Fresh evidence root required'};New-Item -ItemType Directory -Path $Output|Out-Null
 $r=Get-Content -LiteralPath "$stage/stage-receipt.json" -Raw|ConvertFrom-Json
 if($r.classpath.Count -ne 14 -or $r.pack.platform -cne 'win32'){throw 'Exact detached stage required'}
@@ -54,7 +58,7 @@ function Assert-AnyFirewallInterfaceType($Value) {
   Write-Host "Active firewall InterfaceType.InterfaceType: exact NetSecurity enum $($actual.FullName).Any"
 }
 function Assert-ActiveFirewall {
-  if($rules.Count -ne 2){throw "Exact two active program blocks required"}
+  if($rules.Count -ne 4){throw "Exact four active program blocks required"}
   $profiles=@(Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction Stop)
   if($profiles.Count -ne 3 -or @(Compare-Object @("Domain","Private","Public") @($profiles.Name)).Count -ne 0 -or @($profiles|Where-Object {$_.Enabled -ne "True"}).Count -ne 0){throw "Hosted active firewall profile not enabled"}
   foreach($entry in $rules){
@@ -116,14 +120,14 @@ function Write-WorkerFailureDiagnostic([string]$OwnedRoot,[int]$WorkerExit) {
       $reader=[IO.StreamReader]::new($stream,[Text.UTF8Encoding]::new($false,$true))
       try{$proof=$reader.ReadToEnd()|ConvertFrom-Json -AsHashtable -Depth 3}finally{$reader.Dispose()}
     }finally{$stream.Dispose()}
-    $stages=@('input','token','profile','environment','immutable-hashes','stage-identity','classpath','immutable-access','fixture-hashes','fixture-classpath','jvm-environment','probe-setup','probe-link','probe-denied','probe-inventory','inventory-validation','native-environment','test-baseline','test-registry','test-session','temp-reap','success-receipt')
+    $stages=@('input','token','profile','environment','immutable-hashes','stage-identity','classpath','immutable-access','fixture-hashes','fixture-classpath','jvm-environment','probe-setup','probe-link','probe-denied','probe-inventory','inventory-validation','native-environment','test-baseline','test-registry','test-session','temp-reap','success-receipt','contained-inputs','contained-profile-create','contained-standalone-receipts','contained-final-receipts','contained-profile-remove')
     if($proof -isnot [System.Collections.IDictionary] -or $proof.Count -ne 4 -or @('schema','stage','scriptLine','childExit'|Where-Object {!$proof.Contains($_)}).Count -ne 0 -or $proof.schema -isnot [long] -or $proof.schema -ne 1 -or $proof.stage -isnot [string] -or $proof.stage -cnotin $stages -or $proof.scriptLine -isnot [long] -or $proof.scriptLine -lt 0 -or $proof.scriptLine -gt 10000 -or ($null -ne $proof.childExit -and ($proof.childExit -isnot [long] -or $proof.childExit -lt [int]::MinValue -or $proof.childExit -gt [int]::MaxValue))){throw 'Invalid failure receipt shape'}
     $child=if($null -eq $proof.childExit){'not-observed'}else{[string]$proof.childExit}
     Write-Host "Standard worker failure stage: $($proof.stage); worker script line: $($proof.scriptLine); child exit: $child"
   }catch{Write-Host 'Standard worker failure receipt unavailable or rejected'}
 }
 function Assert-NoOwnedProcesses([string]$Account,[string]$ExpectedSid,[string]$OwnedRoot,[string]$Java,[string]$NativeExe){
-  $processes=@(Get-CimInstance Win32_Process|Where-Object {$_.ExecutablePath -ieq $Java -or $_.ExecutablePath -ieq $NativeExe -or ($_.CommandLine -like "*$OwnedRoot*" -and $_.ProcessId -ne $PID)})
+  $processes=@(Get-CimInstance Win32_Process|Where-Object {$_.ExecutablePath -ieq $Java -or $_.ExecutablePath -ieq $NativeExe -or $_.ExecutablePath -ieq (Join-Path $OwnedRoot "contained-stage/jre/bin/java.exe") -or $_.ExecutablePath -ieq (Join-Path $OwnedRoot "redo-contained.exe") -or ($_.CommandLine -like "*$OwnedRoot*" -and $_.ProcessId -ne $PID)})
   if($processes.Count -ne 0 -or @(Get-Process -IncludeUserName|Where-Object {$_.UserName -ieq $Account}).Count -ne 0){throw 'Owned SID account or fixture process still active'}
   # The elevated hosted parent also queries native owner SID for visible
   # processes, including any whose account lookup changed after removal.
@@ -162,10 +166,18 @@ try {
   $cp=@(foreach($row in $r.classpath){$file=Get-Item -LiteralPath (Join-Path $copy $row.path);if($file.Length -ne $row.bytes -or (Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant() -cne $row.sha256){throw 'Copied split bytes differ'};$file.FullName})
   # The compiler is pinned build tooling, never the runtime under test.
   $classes=Join-Path $root 'qa-classes';New-Item -ItemType Directory -Path $classes|Out-Null
-  & $Javac -proc:none --release 17 -encoding UTF-8 -cp ($cp -join ';') -d $classes "$scripts/NoNetworkProbe.java" "$scripts/DetachedOfflineSessionMain.java" "$repo/packages/desktop/scripts/read-runtime/redo-package/PackageLinkage.java"
+  & $Javac -proc:none --release 17 -encoding UTF-8 -cp ($cp -join ';') -d $classes "$containedScripts/ContainedRedoProbe.java" "$scripts/DetachedOfflineSessionMain.java" "$repo/packages/desktop/scripts/read-runtime/redo-package/PackageLinkage.java"
   if($LASTEXITCODE -ne 0){throw 'Exact authored Java fixture compile failed'}
   $fixtureClasses=@(Get-ChildItem -LiteralPath $classes -File -Recurse|ForEach-Object {@{path=[IO.Path]::GetRelativePath($classes,$_.FullName);sha256=(Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant()}})
-  if($fixtureClasses.Count -ne 4){throw 'Expected four exact test-only authored classes'}
+  $expectedClasses=@('ContainedRedoProbe.class','DetachedOfflineSessionMain.class','org/tsugi/reader/redo/qa/PackageLinkage.class')
+  $actualClasses=@($fixtureClasses|ForEach-Object {$_.path.Replace('\','/')})
+  if($fixtureClasses.Count -ne 3 -or @(Compare-Object @($expectedClasses|Sort-Object) @($actualClasses|Sort-Object) -CaseSensitive).Count){throw 'Expected three exact test-only authored classes'}
+  $proxy=Join-Path $root 'redo-contained.exe';Copy-Item -LiteralPath $CompiledProxy -Destination $proxy
+  if((Get-FileHash -LiteralPath $proxy).Hash.ToLowerInvariant() -cne $CompiledProxySha256){throw 'Exact compiled QA proxy copy required'}
+  $validator=Join-Path $root 'contained-receipt-validator.ps1';Copy-Item -LiteralPath (Join-Path $containedScripts 'contained-receipt-validator.ps1') -Destination $validator
+  $validatorHash=(Get-FileHash -LiteralPath $validator).Hash.ToLowerInvariant()
+  $contained=Prepare-ContainedStage $root $sid $CompiledProxySha256 $jreRows $r.classpath $fixtureClasses
+  if((Get-FileHash -LiteralPath $contained.java).Hash.ToLowerInvariant() -cne (Get-FileHash -LiteralPath $java).Hash.ToLowerInvariant()){throw 'Contained JVM is not the exact original shared runtime'}
   Push-Location (Join-Path $repo 'packages/desktop')
   try {
     $messages=cargo test --locked -p aiostreams-desktop-core --features native-reader --lib --no-run --message-format json-render-diagnostics
@@ -180,7 +192,7 @@ try {
   Copy-Item -LiteralPath "$scripts/windows-qa.ps1" -Destination "$root/worker.ps1"
   # Both copied runtime executable and native test executable blocked before
   # any probe or test starts. Firewall remains on if cleanup uncertain.
-  foreach($path in @($java,$exe)){
+  foreach($path in @($java,$contained.java,$exe,$proxy)){
     $rule=New-NetFirewallRule -DisplayName ('TSUGI detached QA block '+[Guid]::NewGuid().ToString('N')) -PolicyStore PersistentStore -Direction Outbound -Program $path -Action Block -Profile Any -Enabled True -Protocol Any -LocalAddress Any -RemoteAddress Any -InterfaceType Any
     $rules+=@(@{name=$rule.Name;path=$path})
     if($rule.Enabled -ne 'True' -or $rule.Action -ne 'Block' -or $rule.Direction -ne 'Outbound' -or (Get-NetFirewallApplicationFilter -AssociatedNetFirewallRule $rule).Program -ine $path){throw 'Exact no-egress firewall could not be verified'}
@@ -188,7 +200,7 @@ try {
   Assert-ActiveFirewall
   $parentSession=[Diagnostics.Process]::GetCurrentProcess().SessionId
   $inputPath=Join-Path $root 'input.json'
-  @{schema=1;root=$root;sid=$sid;parentSession=$parentSession;stageReceiptSha256=$stageHash;testSha256=$testHash;javaSha256=(Get-FileHash -LiteralPath $java).Hash.ToLowerInvariant();fixtureClasses=$fixtureClasses}|ConvertTo-Json -Depth 6|Set-Content -LiteralPath $inputPath -Encoding utf8
+  @{schema=1;root=$root;sid=$sid;parentSession=$parentSession;stageReceiptSha256=$stageHash;testSha256=$testHash;javaSha256=(Get-FileHash -LiteralPath $java).Hash.ToLowerInvariant();fixtureClasses=$fixtureClasses;containedProxySha256=$CompiledProxySha256;containedManifestSha256=$contained.manifestSha;containedValidatorSha256=$validatorHash}|ConvertTo-Json -Depth 6|Set-Content -LiteralPath $inputPath -Encoding utf8
   $credential=[System.Management.Automation.PSCredential]::new("$env:COMPUTERNAME\$name",$password)
   Assert-ActiveFirewall
   $worker=Start-Process -FilePath (Get-Command pwsh).Source -ArgumentList @('-NoLogo','-NoProfile','-File',('"'+"$root/worker.ps1"+'"'),'-InputFile',('"'+$inputPath+'"')) -Credential $credential -LoadUserProfile -WorkingDirectory $root -PassThru
@@ -210,18 +222,28 @@ try {
     try{Assert-NoOwnedProcesses "$env:COMPUTERNAME\$name" $sid $root $java $exe;Write-WorkerFailureDiagnostic $root $worker.ExitCode}catch{Write-Host "Standard worker exit code: $($worker.ExitCode); failure diagnostics withheld because reaping could not be verified"}
     throw 'Standard worker failed'
   }
+  # Verify actual standard SID and all known copied executables are reaped
+  # before reading any worker-controlled success evidence.
+  Assert-NoOwnedProcesses "$env:COMPUTERNAME\$name" $sid $root $java $exe
   if((Get-FileHash -LiteralPath $exe).Hash.ToLowerInvariant() -cne $testHash -or (Get-FileHash -LiteralPath "$copy/stage-receipt.json").Hash.ToLowerInvariant() -cne $stageHash){throw 'Worker immutable binary/receipt changed'}
   foreach($row in $r.classpath){$file=Get-Item -LiteralPath (Join-Path $copy $row.path);if($file.Length -ne $row.bytes -or (Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant() -cne $row.sha256){throw 'Worker split bytes changed'}}
   foreach($f in $jreRows){$file=Get-Item -LiteralPath (Join-Path $root $f.path);if($file.Length -ne $f.bytes -or (Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant() -cne $f.sha256){throw 'Worker JRE changed'}}
   foreach($f in $fixtureClasses){if((Get-FileHash -LiteralPath (Join-Path $classes $f.path)).Hash.ToLowerInvariant() -cne $f.sha256){throw 'Worker authored fixture changed'}}
 
+  if((Get-FileHash -LiteralPath $proxy).Hash.ToLowerInvariant() -cne $CompiledProxySha256 -or (Get-FileHash -LiteralPath "$root/contained-manifest.tsv").Hash.ToLowerInvariant() -cne $contained.manifestSha -or (Get-FileHash -LiteralPath $validator).Hash.ToLowerInvariant() -cne $validatorHash){throw 'Exact contained inputs changed'}
+  foreach($row in $contained.rows){
+    $file=Get-Item -LiteralPath (Join-Path "$root/contained-stage" $row.path) -Force
+    if($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $file.Length -ne $row.bytes -or (Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant() -cne $row.sha256){throw 'Contained stage bytes changed'}
+  }
+  $containmentReceipts=@(Assert-ContainedReceipts $root 5)
   $proof=Get-Content -LiteralPath "$root/worker-evidence/qa-receipt.json" -Raw|ConvertFrom-Json
-  if($proof.sid -cne $sid -or $proof.admin -or !$proof.profileLoaded -or $proof.actualProfile -ine $profilePath -or !$proof.nativeRegistry -or !$proof.nativeAuthoredDecodeResume -or !$proof.workerTempEmpty -or $proof.liveProviderRequests -or $proof.productionActivation -or $proof.testSha256 -cne $testHash -or $proof.stageReceiptSha256 -cne $stageHash){throw 'Missing exact genuine standard-worker proof'}
+  if($proof.sid -cne $sid -or $proof.admin -or !$proof.profileLoaded -or $proof.actualProfile -ine $profilePath -or !$proof.nativeRegistry -or !$proof.nativeAuthoredDecodeResume -or !$proof.containedProfileRemoved -or $proof.containedReceiptCount -ne 5 -or !$proof.workerTempEmpty -or $proof.liveProviderRequests -or $proof.productionActivation -or $proof.testSha256 -cne $testHash -or $proof.stageReceiptSha256 -cne $stageHash){throw 'Missing exact genuine standard-worker proof'}
   Assert-NoOwnedProcesses "$env:COMPUTERNAME\$name" $sid $root $java $exe
   if(@(Get-ChildItem -LiteralPath "$root/worker-temp" -Force).Count -ne 0){throw 'Actual worker temp cleanup not verified'}
   # Export only fixed stage proof and authored test logs; raw inventory, classpath,
   # input, user profile and private paths are not deliverable artifacts.
   foreach($f in @('qa-receipt.json','baseline-registry.stdout.log','baseline-registry.stderr.log','actual-registry.stdout.log','actual-registry.stderr.log','actual-session.stdout.log','actual-session.stderr.log')){Copy-Item -LiteralPath "$root/worker-evidence/$f" -Destination $Output}
+  foreach($file in $containmentReceipts){Copy-Item -LiteralPath $file.FullName -Destination $Output}
   Copy-Item -LiteralPath "$copy/stage-receipt.json" -Destination $Output
   $profileRows=@(Get-CimInstance Win32_UserProfile|Where-Object {$_.SID -ceq $sid})
   for($i=0;$i -lt 20 -and @($profileRows|Where-Object Loaded).Count -ne 0;$i++){Start-Sleep -Milliseconds 500;$profileRows=@(Get-CimInstance Win32_UserProfile|Where-Object {$_.SID -ceq $sid})}
@@ -234,7 +256,7 @@ try {
   Assert-ActiveFirewall
   Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction Stop
   if(Test-Path -LiteralPath $root){throw 'Owned fixture root remains'}
-  $terminal=@{schema=1;source=$env:GITHUB_SHA;run=$env:GITHUB_RUN_ID;attempt=$env:GITHUB_RUN_ATTEMPT;actualStandardToken=$true;allChildProcessesReaped=$true;disposableRootRemoved=$true;disposableAccountProfileRemoved=$true;workerProofSha256=(Get-FileHash -LiteralPath "$Output/qa-receipt.json").Hash.ToLowerInvariant();noNetworkFirewallVerified=$true;productionActivation=$false}
+  $terminal=@{schema=1;source=$env:GITHUB_SHA;run=$env:GITHUB_RUN_ID;attempt=$env:GITHUB_RUN_ATTEMPT;actualStandardToken=$true;allChildProcessesReaped=$true;disposableRootRemoved=$true;disposableAccountProfileRemoved=$true;workerProofSha256=(Get-FileHash -LiteralPath "$Output/qa-receipt.json").Hash.ToLowerInvariant();noNetworkFirewallVerified=$true;containedReceiptCount=5;productionActivation=$false}
   $success=$true
 }finally{
   if($success){

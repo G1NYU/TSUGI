@@ -357,6 +357,8 @@ pub struct NativeSession {
     io: Option<JoinHandle<()>>,
     source: String,
     seq: u32,
+    #[cfg(test)]
+    detached_qa_finish_grace: Duration,
 }
 
 impl NativeSession {
@@ -372,7 +374,10 @@ impl NativeSession {
             .spawn().map_err(|_| IO_FAILED)?;
         // Own the process immediately so early failures also reap it.
         let mut session = Self { job: Some(job), child, sender: None, io: None,
-            source: source.to_owned(), seq: 1 };
+            source: source.to_owned(), seq: 1,
+            #[cfg(test)]
+            detached_qa_finish_grace: Duration::from_secs(2),
+        };
         session.job.as_ref().ok_or(CLOSED)?.attach(&session.child)?;
         let mut stdin = session.child.stdin.take().ok_or(IO_FAILED)?;
         let mut stdout = session.child.stdout.take().ok_or(IO_FAILED)?;
@@ -479,7 +484,11 @@ impl NativeSession {
         // Shutdown was acknowledged. Close the pipe and allow a short normal
         // JVM exit before using the same fail-closed Job Object cleanup.
         self.sender.take();
-        let deadline = Instant::now() + Duration::from_secs(2);
+        #[cfg(not(test))]
+        let grace = Duration::from_secs(2);
+        #[cfg(test)]
+        let grace = self.detached_qa_finish_grace;
+        let deadline = Instant::now() + grace;
         while Instant::now() < deadline {
             match self.child.try_wait() {
                 Ok(None) => thread::sleep(Duration::from_millis(20)),
@@ -707,6 +716,19 @@ mod tests {
         command
     }
 
+    fn detached_fixture_proxy(root: &FixtureDirectory) -> Command {
+        // Private ignored authored test only: the proxy waits for the real
+        // NativeSession startup gate, then starts the verified zero-cap JDK25
+        // child under its own one-process Job. Other test fixtures untouched.
+        let proxy = std::env::var_os("TSUGI_REDO_CONTAINED_PROXY")
+            .expect("exact contained test proxy staged by hosted worker");
+        let mut command = Command::new(proxy);
+        command.arg("session").current_dir(&root.0)
+            .env_remove("JAVA_TOOL_OPTIONS").env_remove("JDK_JAVA_OPTIONS")
+            .env_remove("_JAVA_OPTIONS").env_remove("CLASSPATH");
+        command
+    }
+
     fn data(outcome: SessionOutcome) -> (ReplyData, Vec<u8>) {
         match outcome {
             SessionOutcome::Data { data, image } => (data, image),
@@ -722,9 +744,13 @@ mod tests {
         let root = FixtureDirectory::new();
         let stopped = AtomicBool::new(false);
         let start = || {
-            let mut cmd = fixture_command(&root, "NoNetworkProbe");
-            cmd.arg("session");
-            NativeSession::start(&mut cmd, "MANGADEX", &stopped).unwrap()
+            let mut cmd = detached_fixture_proxy(&root);
+            let mut session = NativeSession::start(&mut cmd, "MANGADEX", &stopped).unwrap();
+            // The authored proxy must reap the actual nested JVM, drain I/O,
+            // recheck containment, and publish its receipt before it exits.
+            // Production and every other test retain the normal 2s grace.
+            session.detached_qa_finish_grace = Duration::from_secs(15);
+            session
         };
         let pixel = |outcome: SessionOutcome, expected: &str| {
             let (reply, bytes) = data(outcome);
@@ -766,7 +792,7 @@ mod tests {
         assert!(matches!(session.request(page(0), &stopped).unwrap(), SessionOutcome::Rejected(_)));
         data(session.request(SessionRequest::Shutdown, &stopped).unwrap());
         let previous_pid = session.child.id();
-        assert!(session.child.try_wait().unwrap().is_some());
+        assert!(session.child.try_wait().unwrap().expect("contained proxy reaped").success());
         assert!(session.job.is_none());
         assert_eq!(session.request(SessionRequest::Next, &stopped).unwrap_err(), CLOSED);
         drop(session);
@@ -783,7 +809,7 @@ mod tests {
         pixel(second.request(page(1), &stopped).unwrap(),
             "8588d7bfe4e0df35a12141912862710e85200974d6a629293feb41f7e552f255");
         data(second.request(SessionRequest::Shutdown, &stopped).unwrap());
-        assert!(second.child.try_wait().unwrap().is_some());
+        assert!(second.child.try_wait().unwrap().expect("contained proxy reaped").success());
         assert!(second.job.is_none());
     }
 

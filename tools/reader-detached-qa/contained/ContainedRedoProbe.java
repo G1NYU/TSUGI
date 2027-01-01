@@ -1,0 +1,39 @@
+// Authored QA only. The caller must attest OS containment before launching.
+// No SecurityManager; JDK 25 deliberately removed that obsolete mechanism.
+// The only actual socket attempt is to a caller-owned IPv4 loopback listener.
+import java.net.*;
+import java.util.Objects;
+
+public final class ContainedRedoProbe {
+    public static void main(String[] args) throws Exception {
+        if(args.length!=2 || !args[1].matches("[0-9]{1,5}")) throw new IllegalArgumentException("probe arguments");
+        int port=Integer.parseInt(args[1]);
+        if(port<1 || port>65535 || Runtime.version().feature()!=25)
+            throw new IllegalArgumentException("exact runtime and listener required");
+        requireLoopbackDenied(port);
+        System.err.println("REDO_QA_LOOPBACK_DENIED");
+        String target=switch(args[0]){
+            case "link" -> "org.tsugi.reader.redo.qa.PackageLinkage";
+            case "inventory" -> "org.tsugi.reader.redo.InventoryGate";
+            case "session" -> "DetachedOfflineSessionMain";
+            default -> throw new IllegalArgumentException("probe mode");
+        };
+        Class.forName(target).getMethod("main",String[].class).invoke(null,(Object)new String[0]);
+    }
+
+    static void requireLoopbackDenied(int port) throws Exception {
+        InetAddress loopback=InetAddress.getByAddress(new byte[]{127,0,0,1});
+        try(Socket socket=new Socket()) {
+            try {
+                socket.connect(new InetSocketAddress(loopback,port),1000);
+            } catch(SocketException e) {
+                // Refused, timeout, DNS, closed listener or other generic I/O
+                // failure must not be reclassified as permission denial.
+                if (Objects.equals(e.getMessage(),"Permission denied: connect") ||
+                    Objects.equals(e.getMessage(),"Permission denied")) return;
+                throw new IllegalStateException("loopback denial category not verified");
+            }
+            throw new IllegalStateException("loopback unexpectedly succeeded");
+        }
+    }
+}
