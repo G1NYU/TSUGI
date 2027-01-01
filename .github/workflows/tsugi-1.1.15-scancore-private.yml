@@ -1,0 +1,453 @@
+# REVIEW TEMPLATE: replace only exact final product source/tree/parent and independently reviewed policy pin.
+# No dispatch while any @...@ placeholder remains. No release write permissions.
+name: Private TSUGI v1.1.15 Scancore candidate and installed Reader QA
+on:
+  push:
+    branches: [research/tsugi-1.1.15-scancore-private]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: '1bec771f66066e890f045df97a02ba2840a5a4a7'
+  PRODUCT_TREE: 'f766a1776a2233b0f741c7c00fe4cbfc8fdc4989'
+  PRODUCT_PARENT: '0f0ddfe76e368e8a0e689410b4bce43e5032a8a1'
+  PUBLIC_BASE: '9b6ba26e4d35b3d7ba850907efcc5a0d04dce29e'
+  TSUGI_VERSION: '1.1.15'
+  TSUGI_NATIVE_READER_RUNTIME_MANIFEST_SHA256: 'fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345'
+  TSUGI_NATIVE_READER_POLICY_CATALOG_SHA256: 'e2f88b2f73b29176fa6d94e145302f24df3891148043ebab18f037ea57532f9d'
+  REDO_ID: '18424206141'
+  REDO_DIGEST: '028a2572011bc6984c5d17ba65d4434dfc34f5ca5db85078e8ed649190115ed6'
+  REDO_SIZE: '17990042'
+  REDO_PRODUCER_COMMIT: '390ebb0759d0540d52c51f830d2abe08124d65ba'
+  REDO_PRODUCER_RUN: '53194381890'
+  REDO_MANIFEST: '61608d1a1447ab064070c9b135fc380a5855616d853eb0a3c3789c7110142edf'
+  TSUGI_EDITION: kai
+  TSUGI_DISTRIBUTION: tsugi
+jobs:
+  renderer:
+    if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-1.1.15-scancore-private' && github.event.head_commit.message == 'Build exact TSUGI v1.1.15 Scancore private candidate [no release]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    outputs:
+      id: ${{ steps.renderer.outputs.artifact-id }}
+      digest: ${{ steps.renderer.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Require exact final reviewed source and sole workflow marker
+        run: |
+          set -euo pipefail
+          [[ "$PRODUCT_SOURCE" =~ ^[0-9a-f]{40}$ && "$PRODUCT_TREE" =~ ^[0-9a-f]{40}$ && "$PRODUCT_PARENT" =~ ^[0-9a-f]{40}$ && "$TSUGI_NATIVE_READER_POLICY_CATALOG_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          test "$(git rev-parse HEAD^)" = "$PRODUCT_SOURCE"
+          test "$(git rev-parse "$PRODUCT_SOURCE^{tree}")" = "$PRODUCT_TREE"
+          test "$(git rev-parse "$PRODUCT_SOURCE^")" = "$PRODUCT_PARENT"
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/tsugi-1.1.15-scancore-private.yml')"
+          test "$(sha256sum packages/desktop/reader-policies/catalog.json | cut -d' ' -f1)" = "$TSUGI_NATIVE_READER_POLICY_CATALOG_SHA256"
+          git diff --exit-code "$PUBLIC_BASE" HEAD -- pnpm-lock.yaml packages/desktop/Cargo.lock
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web typecheck
+      - name: Actual focused Reader unit coverage
+        run: pnpm exec vitest run packages/web/tests/reader-utils.test.ts packages/web/tests/reader-cover-delivery.test.ts packages/web/tests/series-artwork.test.ts packages/web/tests/series-metadata.test.ts packages/web/tests/web-sources.test.ts packages/web/tests/native-reader-registry.test.ts --maxWorkers=2
+      - run: node --experimental-strip-types --test packages/web/tests/scancore-source-scope.test.ts
+      - run: pnpm -F @aiostreams/web build:standalone
+      - name: Actual renderer browser tests (authored fixtures only)
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install chromium
+          python3 -m http.server 4179 --bind 127.0.0.1 --directory packages/web/dist-standalone > "$RUNNER_TEMP/fixture-web.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          export TSUGI_READER_ORIGIN=http://127.0.0.1:4179 TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/browser/node_modules/playwright/index.mjs"
+          TSUGI_BROWSER_VERIFIERS=verifyScancoreNormalLaneBrowser,verifyReaderProviderTransitionBrowser node packages/web/tests/reader-browser-smoke.mjs
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        id: renderer
+        with:
+          name: renderer-115
+          path: packages/web/dist-standalone/
+          if-no-files-found: error
+          retention-days: 7
+
+  scancore:
+    if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-1.1.15-scancore-private' && github.event.head_commit.message == 'Build exact TSUGI v1.1.15 Scancore private candidate [no release]'
+    runs-on: windows-2025
+    timeout-minutes: 35
+    outputs:
+      id: ${{ steps.scancore.outputs.artifact-id }}
+      digest: ${{ steps.scancore.outputs.artifact-digest }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12.10'
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21.0.11+10.0.LTS'
+      - name: Rebuild exact previously accepted runtime from source only; never stage source/probe fixtures
+        run: |
+          if (-not (& packages/desktop/scripts/assert-reader-scancore-private.ps1)) {throw 'Wrong source'}
+          & tools/scancore-product-qa/scancore-stage.ps1
+          python tools/scancore-product-qa/verify-scancore-runtime.py "$env:RUNNER_TEMP/scancore-pepper-stage/reader-scancore-runtime"
+          if ($LASTEXITCODE -ne 0) {throw 'Exact staged runtime mismatch'}
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        id: scancore
+        with:
+          name: scancore-115-runtime
+          path: ${{ runner.temp }}/scancore-pepper-stage/reader-scancore-runtime/
+          if-no-files-found: error
+          retention-days: 7
+
+  native-app:
+    needs: [renderer, scancore]
+    runs-on: windows-2025
+    timeout-minutes: 80
+    outputs:
+      id: ${{ steps.native.outputs.artifact-id }}
+      digest: ${{ steps.native.outputs.artifact-digest }}
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      RENDERER_ID: ${{ needs.renderer.outputs.id }}
+      RENDERER_DIGEST: ${{ needs.renderer.outputs.digest }}
+      SCANCORE_ID: ${{ needs.scancore.outputs.id }}
+      SCANCORE_DIGEST: ${{ needs.scancore.outputs.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12.10'
+      - name: Exact source and independently verify approved same-run runtimes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if (-not (& packages/desktop/scripts/assert-reader-scancore-private.ps1)) {throw 'Wrong source'}
+          $root=Join-Path $env:RUNNER_TEMP 'native-115';New-Item -ItemType Directory -Path $root|Out-Null
+          & tools/scancore-product-qa/fetch-shared-runtime.ps1 "$root/reader-runtime"
+          & tools/scancore-product-qa/fetch-redo-prerequisite.ps1 "$env:RUNNER_TEMP/redo-115"
+          Copy-Item -LiteralPath "$env:RUNNER_TEMP/redo-115/reader-redo","$env:RUNNER_TEMP/redo-115/reader-redo-source" -Destination $root -Recurse
+          & tools/scancore-product-qa/fetch-same-run.ps1 $env:SCANCORE_ID 'scancore-115-runtime' $env:SCANCORE_DIGEST "$root/reader-scancore-runtime"
+          python tools/scancore-product-qa/verify-scancore-runtime.py "$root/reader-scancore-runtime"
+          if ($LASTEXITCODE -ne 0) {throw 'Wrong Scancore host'}
+          Copy-Item -LiteralPath 'packages/desktop/reader-policies' -Destination "$root/reader-policies" -Recurse
+          $env:QA_POLICY_ROOT="$root/reader-policies"
+          @'
+          import os,pathlib,sys
+          sys.path.insert(0,'tools/reader-cutover-lab')
+          from stage_native_reader_runtime import verify_policy
+          verify_policy(pathlib.Path(os.environ['QA_POLICY_ROOT']),os.environ['TSUGI_NATIVE_READER_POLICY_CATALOG_SHA256'])
+          '@|python -
+          if ($LASTEXITCODE -ne 0) {throw 'Wrong exact policy inventory'}
+          $m=(Get-Content -LiteralPath "$root/reader-redo-source/PACKAGE-MANIFEST.json" -Raw).Trim()
+          if ($m.Contains("`n") -or $m.Contains("`r")) {throw 'Expected compact verified Redo compile-time manifest'}
+          "TSUGI_REDO_PACKAGE_MANIFEST=$m","TSUGI_REDO_SESSION_PACKAGE=1","TSUGI_REDO_SESSION_QA_RUNTIME=$root/reader-redo","TSUGI_REDO_SESSION_QA_JAVA=$root/reader-runtime/jre/bin/java.exe" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+      - run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Actual normal production feature-on native app build
+        working-directory: packages/desktop
+        run: |
+          cargo build --locked --release -p aiostreams-desktop --bin aiostreams-desktop --features native-reader
+          if ($LASTEXITCODE -ne 0) {throw 'Actual native production build failed'}
+      - name: Stage exact app and compile receipt
+        run: |
+          $root=Join-Path $env:RUNNER_TEMP 'native-115'
+          Copy-Item -LiteralPath 'packages/desktop/target/release/aiostreams-desktop.exe' -Destination "$root/Tsugi.exe"
+          Copy-Item packages/desktop/vendor/x86_64/*.dll $root
+          Copy-Item packages/desktop/vendor/x86_64/licenses "$root/licenses" -Recurse
+          Copy-Item packages/desktop/vendor/x86_64/vulkan "$root/vulkan" -Recurse
+          $v=(Get-Item -LiteralPath "$root/Tsugi.exe").VersionInfo
+          if ($v.ProductName -cne 'Tsugi' -or $v.OriginalFilename -cne 'Tsugi.exe' -or $v.ProductVersion -cne '1.1.15' -or $v.FileVersion -cne '1.1.15' -or "$($v.ProductMajorPart).$($v.ProductMinorPart).$($v.ProductBuildPart).$($v.ProductPrivatePart)" -cne '1.1.15.0' -or "$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart).$($v.FilePrivatePart)" -cne '1.1.15.0') {throw 'Wrong actual PE'}
+          @{repository=$env:GITHUB_REPOSITORY;commit=$env:GITHUB_SHA;run_id=$env:GITHUB_RUN_ID;run_attempt=$env:GITHUB_RUN_ATTEMPT;ref=$env:GITHUB_REF;architecture='windows-x64';releaseVersion='1.1.15';exe_sha256=(Get-FileHash "$root/Tsugi.exe").Hash.ToLowerInvariant();renderer_artifact=[long]$env:RENDERER_ID;renderer_artifact_sha256=($env:RENDERER_DIGEST -replace '^sha256:','');renderer_source_commit=$env:GITHUB_SHA;redo_artifact=[long]$env:REDO_ID;redo_manifest_sha256=$env:REDO_MANIFEST;scancore_artifact=[long]$env:SCANCORE_ID;scancore_manifest_sha256='3c6622b028db43029da936639a1c7d76d1532ea88e0c227b66b04d5b53d0cef5';policy_catalog_sha256=$env:TSUGI_NATIVE_READER_POLICY_CATALOG_SHA256;research_only=$true} | ConvertTo-Json | Set-Content -LiteralPath "$root/NATIVE-READER-BUILD-RECEIPT.json" -Encoding utf8
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        id: native
+        with:
+          name: native-115
+          path: ${{ runner.temp }}/native-115/
+          if-no-files-found: error
+          retention-days: 7
+
+  machine-helper:
+    if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-1.1.15-scancore-private' && github.event.head_commit.message == 'Build exact TSUGI v1.1.15 Scancore private candidate [no release]'
+    runs-on: windows-2025
+    timeout-minutes: 70
+    env:
+      RUSTFLAGS: '-C target-feature=+crt-static'
+    outputs:
+      id: ${{ steps.helper.outputs.artifact-id }}
+      digest: ${{ steps.helper.outputs.artifact-digest }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+          key: 'normal-machine-helper-static-v1'
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12.10'
+      - name: Bind exact source and independently accepted host manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if (-not (& packages/desktop/scripts/assert-reader-scancore-private.ps1)) {throw 'Wrong helper source'}
+          & tools/scancore-product-qa/fetch-redo-prerequisite.ps1 "$env:RUNNER_TEMP/helper-redo"
+          $m=(Get-Content -LiteralPath "$env:RUNNER_TEMP/helper-redo/reader-redo-source/PACKAGE-MANIFEST.json" -Raw).Trim()
+          "TSUGI_REDO_PACKAGE_MANIFEST=$m","TSUGI_REDO_SESSION_PACKAGE=1" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+      - run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Actual normal dedicated static-CRT machine helper
+        working-directory: packages/desktop
+        run: |
+          cargo build --locked --release -p aiostreams-desktop --bin TsugiMachineUpdater --features machine-updater
+          if ($LASTEXITCODE -ne 0) {throw 'Static machine helper normal build failed'}
+      - name: Probe actual helper and record exact source, OS imports and digest
+        run: |
+          $ErrorActionPreference='Stop'
+          New-Item -ItemType Directory -Path machine-helper-output | Out-Null
+          Copy-Item -LiteralPath 'packages/desktop/target/release/TsugiMachineUpdater.exe' -Destination 'machine-helper-output/TsugiMachineUpdater.exe'
+          $program='machine-helper-output/TsugiMachineUpdater.exe'
+          foreach ($arg in @('--check-machine-launcher-protocol 1','--check-machine-fixture-disabled')) {
+            $p=Start-Process -FilePath $program -ArgumentList $arg -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "Normal helper protocol or disabled-fixture probe failed: $arg" }
+          }
+          $helperHash=(Get-FileHash -LiteralPath $program -Algorithm SHA256).Hash.ToLowerInvariant()
+          $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs=(& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath).Trim()
+          if ($LASTEXITCODE -ne 0 -or -not $vs) { throw 'Visual Studio toolchain for actual static imports unavailable' }
+          $dump=@(Get-ChildItem -LiteralPath (Join-Path $vs 'VC/Tools/MSVC') -Directory | Sort-Object Name -Descending | ForEach-Object{Join-Path $_.FullName 'bin/Hostx64/x64/dumpbin.exe'} | Where-Object{Test-Path -LiteralPath $_ -PathType Leaf})[0]
+          $lines=@(& $dump /nologo /dependents $program)
+          if ($LASTEXITCODE -ne 0) { throw 'Actual machine helper PE import check failed' }
+          $imports=@($lines | ForEach-Object{if($_ -match '^\s+([A-Za-z0-9_.-]+\.dll)\s*$'){$Matches[1].ToLowerInvariant()}} | Sort-Object -Unique)
+          if ($imports.Count -lt 2) { throw 'PE static import gate examined no substantive dependency list' }
+          foreach ($dll in $imports) {
+            if ($dll -match 'mpv|ffmpeg|vulkan|webview|vcruntime|msvcp[0-9]|libssl|libcrypto' -or ($dll -notmatch '^(api-ms-win-|ext-ms-win-)' -and -not (Test-Path -LiteralPath (Join-Path $env:SystemRoot "System32/$dll") -PathType Leaf))) { throw "Machine helper imports a non-system or media/application DLL: $dll" }
+          }
+          $lines | Set-Content -LiteralPath 'machine-helper-output/MACHINE-IMPORTS.txt' -Encoding utf8
+          Write-Host "Verified normal machine helper disabled fixture mode and static OS imports: $($imports -join ', ')"
+          @{repository=$env:GITHUB_REPOSITORY;commit=$env:GITHUB_SHA;run_id=$env:GITHUB_RUN_ID;run_attempt=$env:GITHUB_RUN_ATTEMPT;ref=$env:GITHUB_REF;architecture='windows-x64';releaseVersion=$env:TSUGI_VERSION;machine_updater_sha256=$helperHash;machine_fixture_only=$false;machine_static_imports=$imports} | ConvertTo-Json | Set-Content -LiteralPath 'machine-helper-output/MACHINE-HELPER-INFO.json' -Encoding utf8
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        id: helper
+        with:
+          name: helper-115
+          path: machine-helper-output/
+          if-no-files-found: error
+          retention-days: 7
+
+  package:
+    needs: [renderer, native-app, machine-helper]
+    outputs:
+      id: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.upload.outputs.artifact-digest }}
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      RENDERER_ID: ${{ needs.renderer.outputs.id }}
+      RENDERER_DIGEST: ${{ needs.renderer.outputs.digest }}
+      NATIVE_ID: ${{ needs.native-app.outputs.id }}
+      NATIVE_DIGEST: ${{ needs.native-app.outputs.digest }}
+      HELPER_ID: ${{ needs.machine-helper.outputs.id }}
+      HELPER_DIGEST: ${{ needs.machine-helper.outputs.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12.10'
+      - name: Exact current-run approved native/renderer/helper inputs and previous public release asset pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if (-not (& packages/desktop/scripts/assert-reader-scancore-private.ps1)) {throw 'Wrong final source'}
+          & tools/scancore-product-qa/fetch-same-run.ps1 $env:NATIVE_ID 'native-115' $env:NATIVE_DIGEST 'native-output'
+          & tools/scancore-product-qa/fetch-same-run.ps1 $env:RENDERER_ID 'renderer-115' $env:RENDERER_DIGEST 'renderer-output'
+          & tools/scancore-product-qa/fetch-same-run.ps1 $env:HELPER_ID 'helper-115' $env:HELPER_DIGEST 'machine-helper'
+          $prior=gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/v1.1.14"|ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $prior.draft -or $prior.prerelease -or $prior.target_commitish -cne 'research/tsugi-1.1.14-test' -or $prior.assets.Count -ne 3) {throw 'Exact official previous release changed'}
+          $tag=gh api "repos/$env:GITHUB_REPOSITORY/commits/v1.1.14"|ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $tag.sha -cne '9b6ba26e4d35b3d7ba850907efcc5a0d04dce29e') {throw 'Exact public predecessor tag changed'}
+          $pins=@{
+            'Tsugi-windows-x64.zip'=@(983244746,'a9add3cb71d6ea4b8779ac47f3d0f4b7eafeb0c207319f9bad87528d1cb3eef4',380027576)
+            'Tsugi-windows-x64-setup.exe'=@(983243618,'98c0b10b9cfb75a90a982e427c29bba31e2efff23e79a2215f76b4eacf13837d',375707074)
+            'SHA256SUMS.txt'=@(983246590,'ba82b0910263142fe02caf4eb204b45caa9f427d8f4387897fab4f86829f703a',184)
+          }
+          New-Item -ItemType Directory -Path predecessor|Out-Null
+          foreach ($name in $pins.Keys) {
+            $pin=$pins[$name];$rows=@($prior.assets|Where-Object {$_.name -ceq $name})
+            if ($rows.Count -ne 1 -or $rows[0].id -ne $pin[0] -or $rows[0].digest -cne "sha256:$($pin[1])" -or $rows[0].size -ne $pin[2]) {throw 'Wrong previous asset metadata'}
+            $out=Join-Path predecessor $name
+            curl.exe --fail --location --silent --show-error --retry 2 -o $out "https://github.com/G1NYU/TSUGI/releases/download/v1.1.14/$name"
+            if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $out).Length -ne $pin[2] -or (Get-FileHash -LiteralPath $out).Hash.ToLowerInvariant() -cne $pin[1]) {throw 'Wrong previous asset bytes'}
+          }
+      - name: Fresh exact product assembly and normal package verification
+        run: |
+          & tools/scancore-product-qa/stage-product.ps1 -Native native-output -Renderer renderer-output -PreviousZip predecessor/Tsugi-windows-x64.zip -Stage stage
+          $r=Get-Content -LiteralPath NATIVE-READER-PACKAGE-RECEIPT.json -Raw|ConvertFrom-Json
+          & packages/desktop/scripts/verify-kai-stage.ps1 -Stage stage -Version 1.1.15 -MachineUpdater machine-helper/TsugiMachineUpdater.exe -MachineUpdaterManifest machine-helper/MACHINE-HELPER-INFO.json -NativeReaderTransition -NativeReaderStubClassSha256 $r.stub_class_sha256 -NativeReaderStubScriptSha256 $r.stub_script_sha256
+          @{repository=$env:GITHUB_REPOSITORY;commit=$env:GITHUB_SHA;run=$env:GITHUB_RUN_ID;ref=$env:GITHUB_REF;native_artifact=$env:NATIVE_ID;native_digest=$env:NATIVE_DIGEST;helper_artifact=$env:HELPER_ID;helper_digest=$env:HELPER_DIGEST;renderer_artifact=$env:RENDERER_ID;renderer_digest=$env:RENDERER_DIGEST;redo_artifact=$env:REDO_ID;redo_producer_commit=$env:REDO_PRODUCER_COMMIT;redo_producer_run=$env:REDO_PRODUCER_RUN;redo_artifact_digest=$env:REDO_DIGEST;redo_manifest_sha256=$env:REDO_MANIFEST;scancore_manifest_sha256=$r.scancore_manifest_sha256;policy_catalog_sha256=$env:TSUGI_NATIVE_READER_POLICY_CATALOG_SHA256;research_only=$true} | ConvertTo-Json | Set-Content PACKAGE-INPUTS-INFO.json -Encoding utf8
+      - name: Compile real normal Setup and portable ZIP
+        run: |
+          $compiler=Join-Path $env:RUNNER_TEMP 'native-reader-inno'
+          & packages/desktop/scripts/prepare-kai-inno.ps1 -Destination $compiler
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip=[IO.Path]::GetFullPath('Tsugi-windows-x64.zip')
+          [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path stage).Path,$zip,[IO.Compression.CompressionLevel]::Optimal,$false)
+          & packages/desktop/scripts/build-tsugi-installer.ps1 -PortableZip $zip -OutputDir installer-output -Compiler (Join-Path $compiler 'ISCC.exe') -Version 1.1.15 -MachineUpdater machine-helper/TsugiMachineUpdater.exe -MachineUpdaterManifest machine-helper/MACHINE-HELPER-INFO.json
+          Copy-Item -LiteralPath $zip,'NATIVE-READER-PACKAGE-RECEIPT.json','PACKAGE-INPUTS-INFO.json','native-output/NATIVE-READER-BUILD-RECEIPT.json','machine-helper/MACHINE-HELPER-INFO.json','machine-helper/MACHINE-IMPORTS.txt' -Destination installer-output
+          "$((Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant())  Tsugi-windows-x64.zip" | Add-Content -LiteralPath installer-output/SHA256SUMS.txt -Encoding ascii
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        id: upload
+        with:
+          name: private-115-UNACCEPTED
+          path: installer-output/
+          if-no-files-found: error
+          retention-days: 7
+
+  installer-regression:
+    needs: [package]
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12.10'
+      - name: Exact current-run Setup/ZIP and immutable public predecessor
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_ID: ${{ needs.package.outputs.id }}
+          PACKAGE_DIGEST: ${{ needs.package.outputs.digest }}
+        run: |
+          if (-not (& packages/desktop/scripts/assert-reader-scancore-private.ps1)) {throw 'Wrong source'}
+          & tools/scancore-product-qa/fetch-same-run.ps1 $env:PACKAGE_ID 'private-115-UNACCEPTED' $env:PACKAGE_DIGEST 'installer-output'
+          New-Item -ItemType Directory -Path predecessor|Out-Null
+          $out='predecessor/Tsugi-windows-x64-setup.exe'
+          curl.exe --fail --location --silent --show-error --retry 2 -o $out 'https://github.com/G1NYU/TSUGI/releases/download/v1.1.14/Tsugi-windows-x64-setup.exe'
+          if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $out).Length -ne 375707074 -or (Get-FileHash -LiteralPath $out).Hash.ToLowerInvariant() -cne '98c0b10b9cfb75a90a982e427c29bba31e2efff23e79a2215f76b4eacf13837d') {throw 'Wrong previous Setup'}
+      - name: Standard current-user upgrade, repair and protected all-users install
+        run: |
+          $setup='installer-output/Tsugi-windows-x64-setup.exe';$zip='installer-output/Tsugi-windows-x64.zip';$previous='predecessor/Tsugi-windows-x64-setup.exe'
+          & packages/desktop/scripts/test-kai-installer-visual.ps1 -Installer $setup -EvidenceDir "$env:RUNNER_TEMP/installer-visual"
+          & packages/desktop/scripts/test-tsugi-standard-installer.ps1 -Installer $setup -PortableZip $zip -Version 1.1.15 -PreviousInstaller $previous -PreviousVersion 1.1.14 -EvidenceDir "$env:RUNNER_TEMP/standard-upgrade"
+          & packages/desktop/scripts/test-tsugi-installer.ps1 -Installer $setup -PortableZip $zip -Version 1.1.15 -PreviousInstaller $previous -PreviousVersion 1.1.14 -AllUsers -MachineDefault
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: private-115-install-acceptance
+          path: |
+            ${{ runner.temp }}/installer-visual
+            ${{ runner.temp }}/standard-upgrade
+          if-no-files-found: error
+          retention-days: 7
+
+  installed-reader:
+    needs: [package]
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12.10'
+      - name: Exact same-run package only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_ID: ${{ needs.package.outputs.id }}
+          PACKAGE_DIGEST: ${{ needs.package.outputs.digest }}
+        run: |
+          if (-not (& packages/desktop/scripts/assert-reader-scancore-private.ps1)) {throw 'Wrong source'}
+          & tools/scancore-product-qa/fetch-same-run.ps1 $env:PACKAGE_ID 'private-115-UNACCEPTED' $env:PACKAGE_DIGEST 'package-input'
+          foreach ($line in Get-Content -LiteralPath package-input/SHA256SUMS.txt) {
+            if ($line -cnotmatch '^([0-9a-f]{64})  (Tsugi-windows-x64-setup.exe|Tsugi-windows-x64.zip)$') {throw 'Invalid package checksum row'}
+            if ((Get-FileHash -LiteralPath (Join-Path package-input $Matches[2])).Hash.ToLowerInvariant() -cne $Matches[1]) {throw 'Exact same-run package checksum mismatch'}
+          }
+      - name: Actual normal installed app Reader, fresh standard user
+        run: |
+          python -m pip install --target "$env:RUNNER_TEMP/installed-reader-python" pywinauto==0.6.9 Pillow==11.3.0
+          if ($LASTEXITCODE -ne 0) {throw 'Windows UIA support unavailable'}
+          & packages/desktop/scripts/test-tsugi-standard-installer.ps1 -Installer package-input/Tsugi-windows-x64-setup.exe -PortableZip package-input/Tsugi-windows-x64.zip -Version 1.1.15 -EvidenceDir "$env:RUNNER_TEMP/reader-installed-evidence" -ScancoreProductProbe -ScancoreProbeDependencies "$env:RUNNER_TEMP/installed-reader-python"
+      - name: Require actual installed pixels and fresh process resume receipt, never media files
+        run: |
+          $p=Join-Path $env:RUNNER_TEMP 'reader-installed-evidence/SCANCORE-INSTALLED-READER.json'
+          $r=Get-Content -LiteralPath $p -Raw|ConvertFrom-Json
+          if ($r.sourceCommit -cne $env:GITHUB_SHA -or $r.actualInstalledApp -ne $true -or $r.actualVisiblePages -ne 6 -or $r.resumePage -ne 4 -or $r.freshProcessResume -ne $true -or $r.coverVisible -ne $true -or $r.rawProviderBytesVerifiedInThisTest -ne $false -or $r.priorNativeReceiptSha256 -cne 'd76438cdd02f3d67830ac8e90b2e1af73c7344ad966e3f5b9fdaac532d5e3684' -or $r.mediaArtifacts -ne 0 -or $r.scope -cne 'peppercarrot-en-episode-1') {throw 'Installed Reader real product proof missing'}
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: private-115-installed-reader-evidence
+          path: |
+            ${{ runner.temp }}/reader-installed-evidence/SCANCORE-INSTALLED-READER.json
+            ${{ runner.temp }}/reader-installed-evidence/standard-token.json
+          if-no-files-found: error
+          retention-days: 7
+
+  portable-clean:
+    needs: [package]
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12.10'
+      - name: Exact clean same-run portable launch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_ID: ${{ needs.package.outputs.id }}
+          PACKAGE_DIGEST: ${{ needs.package.outputs.digest }}
+        run: |
+          if (-not (& packages/desktop/scripts/assert-reader-scancore-private.ps1)) {throw 'Wrong source'}
+          & tools/scancore-product-qa/fetch-same-run.ps1 $env:PACKAGE_ID 'private-115-UNACCEPTED' $env:PACKAGE_DIGEST 'package-input'
+          & packages/desktop/scripts/test-kai-native-launch.ps1 -PortableZip package-input/Tsugi-windows-x64.zip -Version 1.1.15 -EvidenceDir portable-evidence
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: private-115-portable-evidence
+          path: portable-evidence/
+          if-no-files-found: error
+          retention-days: 7
