@@ -36,7 +36,7 @@ class HostPackageTest(unittest.TestCase):
             verify_host_package(self.root)
 
     def test_diagnostic_classes_required_and_exact(self):
-        names = {"ImageFailure", "RedoImageException", "RedoBrowserVerificationException"}
+        names = {"ImageFailure", "RedoImageException", "RedoBrowserVerificationException", "ManifestFailure", "RedoManifestException"}
         self.assertTrue(names <= HOST_TYPES)
         for name in sorted(names):
             entry = HOST_PREFIX + name + ".class"

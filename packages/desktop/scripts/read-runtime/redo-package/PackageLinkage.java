@@ -13,7 +13,7 @@ public final class PackageLinkage {
             "ChapterSummary", "TitleDetails", "PageSet", "PageBytes",
             "DesktopLoaderContext", "RedoSourceSession", "RedoSessionProtocol",
             "RedoSessionMain", "MangaDexTransport", "RedoPublicTransport",
-            "ImageFailure", "RedoImageException", "RedoBrowserVerificationException"
+            "ImageFailure", "RedoImageException", "RedoBrowserVerificationException", "ManifestFailure", "RedoManifestException"
         }) {
             Class<?> type = Class.forName(PREFIX + name, false, loader);
             type.getDeclaredConstructors();

@@ -11,7 +11,7 @@ from package_manifest import make_manifest
 
 HOST_PREFIX = "org/tsugi/reader/redo/host/"
 # These diagnostic-only Kotlin types compile as exact top-level classes.
-DIAGNOSTIC_TYPES = frozenset({"ImageFailure", "RedoImageException", "RedoBrowserVerificationException"})
+DIAGNOSTIC_TYPES = frozenset({"ImageFailure", "RedoImageException", "RedoBrowserVerificationException", "ManifestFailure", "RedoManifestException"})
 HOST_TYPES = frozenset({
     "CatalogueMode", "TitleSummary", "SavedTitle", "CatalogueBatch",
     "ChapterSummary", "TitleDetails", "PageSet", "PageBytes",
