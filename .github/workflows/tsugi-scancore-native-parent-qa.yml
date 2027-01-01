@@ -1,0 +1,130 @@
+name: TSUGI Scancore dormant factory witness Windows QA
+on:
+  push:
+    branches: [research/tsugi-scancore-native-parent-qa]
+permissions:
+  contents: read
+concurrency:
+  group: tsugi-scancore-native-factory-exact-windows
+  cancel-in-progress: false
+jobs:
+  native-contract:
+    if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-scancore-native-parent-qa' && github.event.head_commit.message == 'Run exact dormant Scancore cache pin Windows QA'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout reviewed marker without retained credentials
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 4
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Verify exact previous native marker, source tree, sole marker and single immutable Rust pin input
+        run: |
+          $ErrorActionPreference='Stop'
+          Set-StrictMode -Version Latest
+          $PSNativeCommandUseErrorActionPreference=$false
+          if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or $env:GITHUB_REF -cne 'refs/heads/research/tsugi-scancore-native-parent-qa' -or $env:GITHUB_EVENT_NAME -cne 'push' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or $env:GITHUB_RUN_ATTEMPT -cne '1') {throw 'Wrong runner/ref/event'}
+          $marker=(git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $marker -cne $env:GITHUB_SHA) {throw 'Wrong marker checkout'}
+          $markerTree=(git rev-parse 'HEAD^{tree}').Trim()
+          $source=(git show -s --format=%P HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $source -cne '9ab2dbd7eac8c03b3f7a3ea67e4e1b178d7ad53e') {throw 'Wrong exact sole marker source parent'}
+          $base='4002817aa4477b534585ec57064e92d57b8ec324'
+          $baseTree='2b898519579537c66b83d34fa4662698b11f866b'
+          $sourceTree='c7b080be0bbc2d4f0305ebb2476a0d2e99338f85'
+          $parent=(git show -s --format=%P $source).Trim()
+          if ($LASTEXITCODE -ne 0 -or $parent -cne $base) {throw 'Wrong exact source parent'}
+          if ((git rev-parse "${base}^{tree}").Trim() -cne $baseTree -or $LASTEXITCODE -ne 0) {throw 'Wrong base tree'}
+          $previousSource='2acd369a29e8efead03fdfbdf797af366565c1da'
+          if ((git show -s --format=%P $base).Trim() -cne $previousSource -or $LASTEXITCODE -ne 0) {throw 'Wrong previous reviewed native source parent'}
+          if ((git rev-parse "${previousSource}^{tree}").Trim() -cne 'b3a2d551e9536d09f03fb24a36f289dbffe64748' -or $LASTEXITCODE -ne 0) {throw 'Wrong previous reviewed native source tree'}
+          $oldMarkerChanges=@(git diff --no-renames --name-status $previousSource $base)
+          if ($LASTEXITCODE -ne 0 -or $oldMarkerChanges.Count -ne 1 -or $oldMarkerChanges[0] -cne "A`t.github/workflows/tsugi-scancore-native-parent-qa.yml") {throw 'Wrong prior isolated marker scope'}
+          if ((git rev-parse "${base}:.github/workflows/tsugi-scancore-native-parent-qa.yml").Trim() -cne '64a1025449ecdc2ef621976ca7823133e0d7db54' -or $LASTEXITCODE -ne 0) {throw 'Wrong previous reviewed workflow blob'}
+          if ((git rev-parse "${source}^{tree}").Trim() -cne $sourceTree -or $LASTEXITCODE -ne 0) {throw 'Wrong reviewed source tree'}
+          $markerChanges=@(git diff --no-renames --name-status $source $marker)
+          if ($LASTEXITCODE -ne 0 -or $markerChanges.Count -ne 1 -or $markerChanges[0] -cne "A`t.github/workflows/tsugi-scancore-native-parent-qa.yml") {throw 'Marker adds more than the isolated QA workflow'}
+          $entries=@(
+            @{status='M';path='packages/desktop/core/src/read_scancore_factory.rs';bytes=21921;sha256='cf81b7d4992279c35d80d3d70c880c3e38dd7c9ff64831514ab1fe04d572c6f9';blob='9b7292d46cc5682ca2ff9b69d0e5966e9cf6cb95'}
+          )
+          $expected=@($entries|ForEach-Object {"$($_.status)`t$($_.path)"})+@("D`t.github/workflows/tsugi-scancore-native-parent-qa.yml")
+          $changes=@(git diff --no-renames --name-status $base $source)
+          if ($LASTEXITCODE -ne 0 -or $changes.Count -ne 2 -or @(Compare-Object -CaseSensitive @($expected|Sort-Object) @($changes|Sort-Object)).Count -ne 0) {throw 'Unexpected source changes'}
+          git checkout --detach $source
+          if ($LASTEXITCODE -ne 0 -or (git rev-parse HEAD).Trim() -cne $source) {throw 'Cannot detach exact source'}
+          if (Test-Path -LiteralPath '.github/workflows/tsugi-scancore-native-parent-qa.yml') {throw 'Prior workflow not removed from source'}
+          foreach($entry in $entries){
+            $file=Get-Item -LiteralPath $entry.path
+            if ($file.Length -ne $entry.bytes -or (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -cne $entry.sha256 -or (git hash-object --no-filters -- $entry.path).Trim() -cne $entry.blob -or $LASTEXITCODE -ne 0) {throw "Source identity mismatch: $($entry.path)"}
+          }
+          $lock=(Get-FileHash -LiteralPath 'packages/desktop/Cargo.lock' -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($lock -cne '33ea226995b5d8267f73886197f3ddbdeb6b3776504a667095fb1827befd8bdd') {throw 'Cargo.lock changed'}
+          $evidence=Join-Path $env:RUNNER_TEMP 'scancore-native-factory-evidence'
+          if (Test-Path -LiteralPath $evidence) {throw 'Unexpected prior evidence path'}
+          New-Item -ItemType Directory -Path $evidence|Out-Null
+          "QA_MARKER=$marker","QA_MARKER_TREE=$markerTree","QA_SOURCE=$source","QA_SOURCE_TREE=$sourceTree","QA_BASE=$base","QA_LOCK=$lock","QA_EVIDENCE=$evidence"|Out-File -LiteralPath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Install exact compiler and fetch locked dependencies
+        working-directory: packages/desktop
+        run: |
+          $ErrorActionPreference='Stop'
+          Set-StrictMode -Version Latest
+          rustup toolchain install 1.101.0 --profile minimal --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) {throw 'Exact toolchain unavailable'}
+          $rust=rustc +1.101.0 --version --verbose
+          if ($LASTEXITCODE -ne 0 -or $rust[0] -cnotmatch '^rustc 1\.101\.0 ' -or $rust -notcontains 'host: x86_64-pc-windows-msvc') {throw 'Unexpected Rust compiler'}
+          cargo +1.101.0 fetch --locked --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) {throw 'Exact locked dependency fetch failed'}
+      - name: Compile actual core, run only four authored tests, verify normal feature-off core
+        working-directory: packages/desktop
+        run: |
+          $ErrorActionPreference='Stop'
+          Set-StrictMode -Version Latest
+          $PSNativeCommandUseErrorActionPreference=$false
+          # Never inject trusted runtime/policy/fixture pins. No worker launch, provider calls, installer or app build.
+          if (@(Get-ChildItem Env: | Where-Object {$_.Name -like 'TSUGI_NATIVE_READER_*'}).Count -ne 0) {throw 'Unexpected native Reader runtime configuration'}
+          $env:CARGO_TARGET_DIR=Join-Path $env:RUNNER_TEMP 'scancore-native-factory-target'
+          cargo +1.101.0 check --locked --offline --target x86_64-pc-windows-msvc -p aiostreams-desktop-core --lib --features native-reader
+          if ($LASTEXITCODE -ne 0) {throw 'Actual native-reader core compile failed'}
+          $testOutput=@(cargo +1.101.0 test --locked --offline --target x86_64-pc-windows-msvc -p aiostreams-desktop-core --lib --features native-reader scancore -- --test-threads=1 2>&1 | Tee-Object -FilePath (Join-Path $env:QA_EVIDENCE 'focused-tests.log'))
+          $testExit=$LASTEXITCODE
+          $testOutput|Write-Host
+          $testText=$testOutput|Out-String
+          $expectedTests=@(
+            'read_scancore_parent::tests::native_session_page_immutable_and_bounded_v2'
+            'read_source_broker::manifest::scancore_page::tests::exact_resolver_and_derived_media_callback'
+            'read_scancore_parent::factory::tests::scancore_factory_exact_held_runtime_and_source_language'
+            'read_scancore_parent::factory::tests::scancore_factory_manifest_wrong_protocol_paths_or_pin_refused'
+          )
+          $passedTests=@([regex]::Matches($testText,'(?m)^test ([A-Za-z0-9_:]+) \.\.\. ok\r?$')|ForEach-Object {$_.Groups[1].Value})
+          if ($testExit -ne 0 -or $passedTests.Count -ne 4 -or @(Compare-Object -CaseSensitive @($expectedTests|Sort-Object) @($passedTests|Sort-Object)).Count -ne 0 -or [regex]::Matches($testText,'(?m)^test result: ok\. 4 passed; 0 failed; 0 ignored; 0 measured; [0-9]+ filtered out; finished in [0-9.]+s\r?$').Count -ne 1) {throw 'Expected exactly four authored native contract tests'}
+          cargo +1.101.0 check --locked --offline --target x86_64-pc-windows-msvc -p aiostreams-desktop-core --lib
+          if ($LASTEXITCODE -ne 0) {throw 'Normal feature-off core compile failed'}
+          if (@(git status --porcelain --untracked-files=no).Count -ne 0 -or $LASTEXITCODE -ne 0) {throw 'Tracked inputs changed during QA'}
+          if ((Get-FileHash -LiteralPath 'Cargo.lock' -Algorithm SHA256).Hash.ToLowerInvariant() -cne $env:QA_LOCK) {throw 'Lock changed during QA'}
+          $rust=rustc +1.101.0 --version --verbose
+          @{schema=1;purpose='dormant Scancore factory and native parent compile and authored V2 contract only';fixture_only=$true;repository=$env:GITHUB_REPOSITORY;run_id=$env:GITHUB_RUN_ID;run_attempt=$env:GITHUB_RUN_ATTEMPT;ref=$env:GITHUB_REF;marker=$env:QA_MARKER;marker_tree=$env:QA_MARKER_TREE;source=$env:QA_SOURCE;source_tree=$env:QA_SOURCE_TREE;base=$env:QA_BASE;patch_sha256='a466c169436bdd24b3b53309d6a7000ebaebe52e9ba97fdcb6f3559c0ded3d08';lock_sha256=$env:QA_LOCK;rustc=$rust;target='x86_64-pc-windows-msvc';native_reader_check=$true;feature_off_check=$true;authored_tests_passed=4;production_activation=$false;provider_requests=0;worker_launched=$false;installed_app_test=$false}|ConvertTo-Json -Depth 4|Set-Content -LiteralPath (Join-Path $env:QA_EVIDENCE 'receipt.json') -Encoding utf8
+      - name: Upload small QA receipts only after all gates pass
+        id: evidence
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: scancore-native-factory-contract-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/scancore-native-factory-evidence/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+          overwrite: false
+      - name: Report exact uploaded receipt identity
+        env:
+          ARTIFACT_ID: ${{ steps.evidence.outputs.artifact-id }}
+          ARTIFACT_SHA: ${{ steps.evidence.outputs.artifact-digest }}
+        run: |
+          if ($env:ARTIFACT_ID -cnotmatch '^\d+$' -or $env:ARTIFACT_SHA -cnotmatch '^[0-9a-f]{64}$') {throw 'Missing exact receipt artifact identity'}
+          Write-Host "artifact-id=$env:ARTIFACT_ID SHA256=$env:ARTIFACT_SHA"
