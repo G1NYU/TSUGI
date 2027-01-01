@@ -99,6 +99,29 @@ function Assert-OwnedTreePlain([string]$OwnedRoot) {
     }
   }
 }
+# Failure-only diagnostics are untrusted worker evidence, not acceptance proof.
+# Print a bounded allowlisted receipt only after observing process exit.
+function Write-WorkerFailureDiagnostic([string]$OwnedRoot,[int]$WorkerExit) {
+  Write-Host "Standard worker exit code: $WorkerExit"
+  try {
+    $dir=Get-Item -LiteralPath (Join-Path $OwnedRoot 'worker-evidence') -Force
+    if(!$dir.PSIsContainer -or ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Unsafe failure directory'}
+    $file=Get-Item -LiteralPath (Join-Path $dir.FullName 'failure-diagnostic.json') -Force
+    if($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $file.Length -lt 1 -or $file.Length -gt 1024){throw 'Unsafe failure receipt'}
+    $links=@(& fsutil.exe hardlink list $file.FullName)
+    if($LASTEXITCODE -ne 0 -or @($links|Where-Object {$_.Trim()}).Count -ne 1){throw 'Unsafe failure receipt links'}
+    $stream=[IO.File]::Open($file.FullName,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+    try{
+      if($stream.Length -lt 1 -or $stream.Length -gt 1024){throw 'Unsafe failure receipt length'}
+      $reader=[IO.StreamReader]::new($stream,[Text.UTF8Encoding]::new($false,$true))
+      try{$proof=$reader.ReadToEnd()|ConvertFrom-Json -AsHashtable -Depth 3}finally{$reader.Dispose()}
+    }finally{$stream.Dispose()}
+    $stages=@('input','token','profile','environment','immutable-hashes','stage-identity','classpath','immutable-access','fixture-hashes','fixture-classpath','jvm-environment','probe-setup','probe-link','probe-denied','probe-inventory','inventory-validation','native-environment','test-baseline','test-registry','test-session','temp-reap','success-receipt')
+    if($proof -isnot [System.Collections.IDictionary] -or $proof.Count -ne 4 -or @('schema','stage','scriptLine','childExit'|Where-Object {!$proof.Contains($_)}).Count -ne 0 -or $proof.schema -isnot [long] -or $proof.schema -ne 1 -or $proof.stage -isnot [string] -or $proof.stage -cnotin $stages -or $proof.scriptLine -isnot [long] -or $proof.scriptLine -lt 0 -or $proof.scriptLine -gt 10000 -or ($null -ne $proof.childExit -and ($proof.childExit -isnot [long] -or $proof.childExit -lt [int]::MinValue -or $proof.childExit -gt [int]::MaxValue))){throw 'Invalid failure receipt shape'}
+    $child=if($null -eq $proof.childExit){'not-observed'}else{[string]$proof.childExit}
+    Write-Host "Standard worker failure stage: $($proof.stage); worker script line: $($proof.scriptLine); child exit: $child"
+  }catch{Write-Host 'Standard worker failure receipt unavailable or rejected'}
+}
 function Assert-NoOwnedProcesses([string]$Account,[string]$ExpectedSid,[string]$OwnedRoot,[string]$Java,[string]$NativeExe){
   $processes=@(Get-CimInstance Win32_Process|Where-Object {$_.ExecutablePath -ieq $Java -or $_.ExecutablePath -ieq $NativeExe -or ($_.CommandLine -like "*$OwnedRoot*" -and $_.ProcessId -ne $PID)})
   if($processes.Count -ne 0 -or @(Get-Process -IncludeUserName|Where-Object {$_.UserName -ieq $Account}).Count -ne 0){throw 'Owned SID account or fixture process still active'}
@@ -183,7 +206,10 @@ try {
   if([IO.Path]::GetFullPath([string]$observed.LocalPath) -ine $profilePath -or !(Test-Path -LiteralPath "Registry::HKEY_USERS\$sid") -or !(Test-Path -LiteralPath $profilePath -PathType Container)){throw 'Standard SID actual profile identity mismatch'}
   if(!$worker.WaitForExit(480000)){throw 'Standard worker timeout; retain disposable root and firewall'}
   Assert-ActiveFirewall
-  if($worker.ExitCode -ne 0){throw 'Standard worker failed'}
+  if($worker.ExitCode -ne 0){
+    try{Assert-NoOwnedProcesses "$env:COMPUTERNAME\$name" $sid $root $java $exe;Write-WorkerFailureDiagnostic $root $worker.ExitCode}catch{Write-Host "Standard worker exit code: $($worker.ExitCode); failure diagnostics withheld because reaping could not be verified"}
+    throw 'Standard worker failed'
+  }
   if((Get-FileHash -LiteralPath $exe).Hash.ToLowerInvariant() -cne $testHash -or (Get-FileHash -LiteralPath "$copy/stage-receipt.json").Hash.ToLowerInvariant() -cne $stageHash){throw 'Worker immutable binary/receipt changed'}
   foreach($row in $r.classpath){$file=Get-Item -LiteralPath (Join-Path $copy $row.path);if($file.Length -ne $row.bytes -or (Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant() -cne $row.sha256){throw 'Worker split bytes changed'}}
   foreach($f in $jreRows){$file=Get-Item -LiteralPath (Join-Path $root $f.path);if($file.Length -ne $f.bytes -or (Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant() -cne $f.sha256){throw 'Worker JRE changed'}}
