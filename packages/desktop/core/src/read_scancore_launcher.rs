@@ -55,6 +55,8 @@ mod windows{
         fn tsugi_reader_scancore_source_alive(value:*mut c_void)->i32;
         fn tsugi_reader_scancore_source_cancel(value:*mut c_void)->i32;
         fn tsugi_reader_scancore_source_close(value:*mut c_void,wait:u32)->i32;
+        #[cfg(all(test,feature="native-reader-contained-fixture"))]
+        fn tsugi_reader_scancore_fixture_no_loopback(value:*mut c_void)->i32;
         fn tsugi_reader_scancore_source_free(value:*mut c_void);
     }
     const MAX_PATH:usize=260;
@@ -110,14 +112,18 @@ mod windows{
         // Private pending launch only. No ScancoreRuntimeAdmission is minted,
         // no protocol commands sent, no actor receives this owner.
         fn launch(self:Rc<Self>,proof:&ScancoreRegistryProof<'_>,stop:&AtomicBool)->Result<PendingScancoreChild>{
+            let registry=RegistryExpected::from_registry(proof)?;
+            self.launch_registry(registry,proof.launch().jar_path(),stop)
+        }
+        // Private sealed input path shared with the authored-only fixture.
+        // No production constructor or renderer-provided proof.
+        fn launch_registry(self:Rc<Self>,registry:RegistryExpected,jar:&Path,stop:&AtomicBool)->Result<PendingScancoreChild>{
             if stop.load(Ordering::Acquire){return Err(INVALID)}
             self.verify_retained()?;
-            let registry=RegistryExpected::from_registry(proof)?;
             let scope=source_scope(self.manifest_sha,&registry)?;
             let sha=CString::new(hex(&registry.jar_sha)).map_err(|_|INVALID)?;
             let scope_c=CString::new(hex(&scope)).map_err(|_|INVALID)?;
             let runtime_sha=CString::new(hex(&self.manifest_sha)).map_err(|_|INVALID)?;
-            let jar=proof.launch().jar_path();
             let expected=self.sources_root.join(generation_name(&scope)).join(format!("{}.jar",hex(&registry.jar_sha)));
             if !jar.is_absolute()||jar.as_os_str().encode_wide().count()>=MAX_PATH||expected.as_os_str().encode_wide().count()>=MAX_PATH
                 ||expected.parent().is_none_or(|p|p.as_os_str().encode_wide().count()>=MAX_PATH-12){return Err(INVALID)}
@@ -147,6 +153,8 @@ mod windows{
     }
     impl Drop for HeldScancoreRuntime{fn drop(&mut self){unsafe{tsugi_reader_scancore_runtime_free(self.native.as_ptr())}}}
     struct ScancoreChild{value:NonNull<c_void>,_runtime:Rc<HeldScancoreRuntime>}
+    #[cfg(all(test,feature="native-reader-contained-fixture"))]
+    impl ScancoreChild{fn fixture_no_loopback_exemption(&self)->bool{unsafe{tsugi_reader_scancore_fixture_no_loopback(self.value.as_ptr())==1}}}
     impl ChildControl for ScancoreChild{
         fn alive(&self)->bool{unsafe{tsugi_reader_scancore_source_alive(self.value.as_ptr())==1}}
         fn cancel(&self)->bool{unsafe{tsugi_reader_scancore_source_cancel(self.value.as_ptr())==1}}
@@ -158,6 +166,8 @@ mod windows{
     /// sequence relay from hello onward and confirm cleanup before switch.
     /// No generic Mango host witness; no factory admission or renderer access.
     struct PendingScancoreChild{child:ScancoreChild,pipes:TransferredPipes,staged_jar:PathBuf,registry:RegistryExpected}
+    #[cfg(all(test,feature="native-reader-contained-fixture"))]
+    mod authored_launch_fixture{use super::*;include!("read_scancore_native_launcher_fixture.rs");}
 }
 
 #[cfg(test)]

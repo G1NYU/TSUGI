@@ -37,6 +37,23 @@ struct Profile {
     }
     ~Profile(){if(sid)FreeSid(sid);}
 };
+#ifdef TSUGI_SCANCORE_NATIVE_QA
+void fixture_assert_no_exemption(PSID sid){
+    // Read-only official Windows API. Never call SetAppContainerConfig.
+    HMODULE module=LoadLibraryExW(L"FirewallAPI.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+    require(module!=nullptr,"loopback configuration API");
+    struct Dll{HMODULE h;~Dll(){FreeLibrary(h);}} dll{module};
+    using Query=DWORD(WINAPI*)(DWORD*,PSID_AND_ATTRIBUTES*);
+    auto query=reinterpret_cast<Query>(GetProcAddress(module,"NetworkIsolationGetAppContainerConfig"));
+    require(query!=nullptr,"loopback configuration API symbol");
+    DWORD count=0;PSID_AND_ATTRIBUTES sids=nullptr;
+    DWORD rc=query(&count,&sids);
+    struct Allocation{DWORD count;PSID_AND_ATTRIBUTES rows;~Allocation(){if(rows){for(DWORD i=0;i<count;i++)HeapFree(GetProcessHeap(),0,rows[i].Sid);HeapFree(GetProcessHeap(),0,rows);}}} memory{count,sids};
+    require(rc==ERROR_SUCCESS&&count<=100000&&(!count||sids),"actual loopback configuration");
+    for(DWORD i=0;i<count;i++)require(IsValidSid(sids[i].Sid)&&!EqualSid(sid,sids[i].Sid),"no exact profile loopback exemption");
+    std::puts("authored native exact profile has no loopback exemption");std::fflush(stdout);
+}
+#endif
 bool same_file(HANDLE a,HANDLE b){
     FILE_ID_INFO x{},y{};
     return GetFileInformationByHandleEx(a,FileIdInfo,&x,sizeof(x))&&GetFileInformationByHandleEx(b,FileIdInfo,&y,sizeof(y))&&
@@ -82,6 +99,9 @@ struct SourceChild{
             fi.nNumberOfLinks==1&&same_file(original.h,borrowed)&&((uint64_t(fi.nFileSizeHigh)<<32)|fi.nFileSizeLow)==size,"exact held admitted JAR identity");
         final_identity(original.h,jar);require(digest_file(original.h,size)==sha,"exact held admitted JAR digest");
         profile=std::make_unique<Profile>(source_profile(root_pin.h,user,scope));
+#ifdef TSUGI_SCANCORE_NATIVE_QA
+        if(scancore)fixture_assert_no_exemption(profile->sid);
+#endif
         auto u=sidstr(user),app=sidstr(profile->sid);
         auto base=L"O:"+u+L"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;"+u+L")";
         Sd readAcl(base+L"(A;OICI;GRGX;;;"+app+L")");
@@ -158,3 +178,9 @@ extern "C" int tsugi_reader_scancore_source_alive(void* value)noexcept{return so
 extern "C" int tsugi_reader_scancore_source_cancel(void* value)noexcept{return source_cancel(value,RuntimeRole::Scancore);}
 extern "C" int tsugi_reader_scancore_source_close(void* value,DWORD wait)noexcept{return source_close(value,wait,RuntimeRole::Scancore);}
 extern "C" void tsugi_reader_scancore_source_free(void* value)noexcept{delete role_child(value,RuntimeRole::Scancore);}
+
+#ifdef TSUGI_SCANCORE_NATIVE_QA
+extern "C" int tsugi_reader_scancore_fixture_no_loopback(void* value)noexcept{
+    try{auto* child=role_child(value,RuntimeRole::Scancore);require(child&&child->profile,"exact fixture child profile");fixture_assert_no_exemption(child->profile->sid);return 1;}catch(...){return 0;}
+}
+#endif

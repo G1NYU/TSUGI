@@ -126,6 +126,12 @@ impl BrokerPlan{
     }
 }
 impl Scope<'_>{
+    #[cfg(test)]
+    pub(crate) fn scancore_fixture(&self,frame:&[u8],cancel:&AtomicBool,reply:&impl Fn(&str)->Option<(String,Vec<u8>)>)->Result<Vec<u8>,&'static str>{
+        let r=self.operation.as_ref().ok_or(FAILED)?.callback_scancore_fixture(self.binding,frame,cancel,reply).map_err(|_|FAILED)?;
+        if r.refusal.is_some(){return Err(FAILED)}Ok(r.bytes)
+    }
+
     pub(crate) fn callback(&self,frame:&[u8],cancel:&AtomicBool)->Result<Vec<u8>,&'static str>{
         let operation=self.operation.as_ref().ok_or(FAILED)?;
         #[cfg(any(test,feature="native-reader-contained-fixture"))]

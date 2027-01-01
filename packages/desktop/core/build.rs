@@ -19,7 +19,10 @@ fn main() {
         for file in ["shared_runtime.cpp","native_source.cpp","shared_runtime.hpp","ordinary_controller.hpp","persistent_generation.hpp"] {
             println!("cargo:rerun-if-changed=src/native_reader_containment/{file}");
         }
-        cc::Build::new().cpp(true)
+        let mut native=cc::Build::new();
+        #[cfg(feature = "native-reader-contained-fixture")]
+        native.define("TSUGI_SCANCORE_NATIVE_QA",None);
+        native.cpp(true)
             .file("src/native_reader_containment/shared_runtime.cpp")
             .file("src/native_reader_containment/native_source.cpp")
             .flag_if_supported("/std:c++17")

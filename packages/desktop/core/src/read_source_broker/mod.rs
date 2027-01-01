@@ -611,6 +611,21 @@ impl BrokerOperation<'_>{
             Ok(Hop::Reply{status:200,mime:Some("application/json".into()),body:br#"{"authored":true}"#.to_vec()})
         }))
     }
+    // ISOLATED TEST HARNESS ONLY. Real authority/framing/route/header/rate
+    // checks; replace the final transport with exact original authored bytes.
+    #[cfg(test)]
+    pub(crate) fn callback_scancore_fixture(&self,current:&ActorBinding,f:&[u8],cancel:&AtomicBool,
+        reply:&impl Fn(&str)->Option<(String,Vec<u8>)>)->Result<CallbackReply,Failure>{
+        self.callback_execute(current,f,cancel,|meta,body|self.broker.execute_with_send(meta,body,cancel,|admitted,method,body,_|{
+            if method!=Method::Get||!body.is_empty(){return Err(Failure::Rejected)}
+            // Strict manifest mode canonicalizes Accept and strips
+            // source Accept-Language and UA; do not broaden forwarding.
+            let accept=if admitted.route.kind==Kind::Image{"image/png,image/jpeg,image/webp,image/gif,image/avif"}else{"application/json,text/html,text/plain,application/xhtml+xml"};
+            if admitted.headers!=[("accept".to_owned(),accept.to_owned())]{return Err(Failure::Rejected)}
+            let (mime,bytes)=reply(admitted.url.as_str()).ok_or(Failure::Rejected)?;
+            Ok(Hop::Reply{status:200,mime:Some(mime),body:bytes})
+        }))
+    }
     fn callback_execute(&self,current:&ActorBinding,f:&[u8],cancel:&AtomicBool,execute:impl FnOnce(&[u8],&[u8])->Result<Reply,Failure>)->Result<CallbackReply,Failure>{
         remaining(cancel,self.broker.deadline)?;
         if current!=&self.actor || !(37..=MAX_CALLBACK_PAYLOAD).contains(&f.len())||

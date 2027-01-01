@@ -10,6 +10,8 @@ use std::sync::atomic::{AtomicBool,Ordering};
 
 #[path="read_scancore_factory.rs"]
 pub(crate) mod factory;
+#[path="read_scancore_relay.rs"]
+pub(crate) mod relay;
 
 const CHANGED:&str="Reading session changed. Open the chapter again.";
 const UNAVAILABLE:&str="This page has no reviewed native media origin.";
