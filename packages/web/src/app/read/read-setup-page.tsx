@@ -54,8 +54,8 @@ export function ReadSetupPage({ openWelcome, onReady, openBooks, openLightNovels
         <div className="yomi-setup-detail">
           <WatchIcon name="Plug"/>
           <div>
-            <h2><Trans id="Mihon-compatible extensions">Mihon-compatible extensions</Trans></h2>
-            <p><Trans id="Already use Mihon, Komikku or another Tachiyomi-compatible fork? Tsugi supports the same compatible extension repositories. After setup, add a trusted repository URL in Settings → Browse → Sources → Extension repositories, then install individual extensions from Extensions. Sources are not bundled, and compatibility varies by extension.">Already use Mihon, Komikku or another Tachiyomi-compatible fork? Tsugi supports the same compatible extension repositories. After setup, add a trusted repository URL in Settings → Browse → Sources → Extension repositories, then install individual extensions from Extensions. Sources are not bundled, and compatibility varies by extension.</Trans></p>
+            <h2><Trans id="Community reading sources">Community reading sources</Trans></h2>
+            <p><Trans id="Explore Kotatsu and Aidoku community source directories after setup. Source availability is checked independently. Existing compatible backups can be reviewed in Reader import and export.">Explore Kotatsu and Aidoku community source directories after setup. Source availability is checked independently. Existing compatible backups can be reviewed in Reader import and export.</Trans></p>
           </div>
         </div>
       </section>

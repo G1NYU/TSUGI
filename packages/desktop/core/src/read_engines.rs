@@ -316,9 +316,13 @@ pub struct RedoRegistry {
     // Index just by host to bound the number of comparisons for an index
     // refresh. Source metadata still has to match title, locale and type.
     hosts: std::collections::BTreeMap<String, Vec<usize>>,
+    health_runtime: Option<String>,
 }
 
 impl RedoRegistry {
+    pub(crate) fn set_health_runtime(&mut self, value: String) {
+        if value.len()==64&&value.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)) {self.health_runtime=Some(value);}
+    }
     fn is_supported(row: &RedoSourceWire) -> bool {
         !row.upstream_broken && !row.domains.is_empty() && !matches!(row.content_type.as_str(), "BOOK" | "NOVEL")
     }
@@ -326,13 +330,18 @@ impl RedoRegistry {
     // Known limitations of exact reviewed upstream parser code, not a live health verdict.
     // Keep catalogue and detail access enabled; do not extend these claims to a future pin.
     fn reviewed_page_limitation(row: &RedoSourceWire) -> Option<&'static str> {
-        if REDO_REVISION != "e933e8844f" || !Self::is_supported(row) { return None; }
+        if !Self::is_supported(row) { return None; }
+        let original_pin = REDO_PACKAGE_REVISION == "e933e8844f9bfd5d0efa8371e13fa2ecc0dbfbf0";
+        let lunar_reviewed_pin = original_pin || REDO_PACKAGE_REVISION == "84b9c53dc83c8cbd5d6dfccb488cf47f45262714";
         match Self::id(row) {
             // WEBNEX blob cb7304422c.. requires evaluateJs for every chapter;
             // this desktop host intentionally does not implement that service.
-            "WEBNEX" if row.domains.iter().any(|d| d == "webnex.cc") => Some("viewer-required"),
+            "WEBNEX" if original_pin && row.domains.iter().any(|d| d == "webnex.cc") => Some("viewer-required"),
             // MANGAGO blob 9d548e8b4e.. may require an unsupported image redraw.
-            "MANGAGO" if row.domains.iter().any(|d| d == "www.mangago.me") => Some("conditional-images"),
+            "MANGAGO" if original_pin && row.domains.iter().any(|d| d == "www.mangago.me") => Some("conditional-images"),
+            // LUNARANIME blob 0c35b48b14.. requires browser device validation for the chapter manifest.
+            // Keep normal catalogue and release metadata available without attempting that flow.
+            "LUNARANIME" if lunar_reviewed_pin && row.domains.iter().any(|d| d == "lunarx.to") => Some("viewer-required"),
             _ => None,
         }
     }
@@ -401,8 +410,10 @@ impl RedoRegistry {
             }
             Ok(node)
         }).collect::<Result<Vec<_>, &'static str>>()?;
-        Ok(serde_json::json!({"engine":ReaderEngine::KotatsuRedo,"totalCount":nodes.len(),
-            "complete":true,"revision":REDO_PACKAGE_REVISION,"nodes":nodes}))
+        let mut inventory=serde_json::json!({"engine":ReaderEngine::KotatsuRedo,"totalCount":nodes.len(),
+            "complete":true,"revision":REDO_PACKAGE_REVISION,"nodes":nodes});
+        if let Some(hash)=&self.health_runtime { inventory["healthRuntime"]=hash.clone().into(); }
+        Ok(inventory)
     }
 }
 
@@ -756,6 +767,22 @@ mod tests {
         let mismatched = redo_row("WEBNEX", "en", "MANGA", false);
         let wrong_domain = project_redo(&redo_envelope(vec![mismatched])).unwrap();
         assert!(wrong_domain["nodes"][0].get("pageSupport").is_none());
+    }
+
+    #[test]
+    fn lunar_reviewed_viewer_limitation_preserves_catalogue_and_exact_identity() {
+        let mut lunar = redo_row("LUNARANIME", "all", "MANGA", false);
+        lunar["domains"] = json!(["lunarx.to"]);
+        let wrong_domain = redo_row("LUNARANIME", "all", "MANGA", false);
+        let mut other = redo_row("ORIGINAL", "all", "MANGA", false);
+        other["domains"] = json!(["lunarx.to"]);
+        let projected = project_redo(&redo_envelope(vec![lunar])).unwrap();
+        assert_eq!(projected["nodes"][0]["desktopReadable"], true);
+        assert_eq!(projected["nodes"][0]["pageSupport"], "viewer-required");
+        for row in [wrong_domain, other] {
+            let projected = project_redo(&redo_envelope(vec![row])).unwrap();
+            assert!(projected["nodes"][0].get("pageSupport").is_none());
+        }
     }
 
     #[test]

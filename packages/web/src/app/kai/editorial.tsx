@@ -95,7 +95,7 @@ function KaiDrama({active,actions}:{active:boolean;actions:EditorialActions}){
 }
 export function KaiEditorialPage({pane}:{pane:string}){
   const active=usePageShown();
-  const actions=useKaiEditorialActions(active&&pane!=='taste');
+  const actions=useKaiEditorialActions(active&&pane!=='taste',pane==='anime'||pane==='drama'?pane:undefined);
   if(!kaiEdition)return null;
   return <PageBody className="min-w-0"><section data-ui="kai-editorial" data-kai-pane={pane} className="tsugi-watch-board min-w-0">
     {actions.notice&&<p role="status">{actions.notice}</p>}

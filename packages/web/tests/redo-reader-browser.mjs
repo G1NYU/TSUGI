@@ -61,7 +61,9 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
       window.__readerFixture.enableChapterDiscussionFixture();
       window.__readerFixture.installed=true;
       const failedCover=sessionStorage.getItem('tsugi-fixture-failed-cover')==='yes';
-      window.__readerFixture.redoFixture={binding:sessionStorage.getItem('tsugi-fixture-redo-binding')??'a'.repeat(64),revision:sessionStorage.getItem('tsugi-fixture-redo-revision')??'a'.repeat(40),saved:failedCover,progress:failedCover?{index:1,pageCount:2,finished:true}:null,active:null,sourceId:'ORIGINAL_HTML',testOrigins:true,alternateRelease:true,pageSupport:failedCover?'conditional-images':'viewer-required',...(failedCover?{failCover:true,repoUrls:['https://directory.example.org/kotatsu.json']}: {})};
+      window.__readerFixture.redoFixture={binding:sessionStorage.getItem('tsugi-fixture-redo-binding')??'a'.repeat(64),revision:sessionStorage.getItem('tsugi-fixture-redo-revision')??'a'.repeat(40),saved:failedCover,progress:failedCover?{index:1,pageCount:2,finished:true}:null,active:null,sourceId:'ORIGINAL_HTML',testOrigins:'installed-recovery',alternateRelease:true,pageSupport:'conditional-images',healthRuntime:'d'.repeat(64),...(failedCover?{failCover:true,repoUrls:['https://directory.example.org/kotatsu.json']}: {})};
+      // Authored positive receipt for the compatible fixture only; not live provider evidence.
+      const f=window.__readerFixture.redoFixture;localStorage.setItem('tsugi.redo.local-health.v1',JSON.stringify({receipts:[{sourceId:f.sourceId,revision:f.revision,runtimeRevision:f.healthRuntime,sourceBinding:f.binding,checkedAt:Date.now(),status:'readable'}],pending:[]}));
       window.__readerFixture.stores.push({name:'Keiyoushi',indexUrl:'https://keiyoushi.example.org/index.min.json'},{name:'Reader community',indexUrl:'https://community.example.org/reader/index.min.json'});
     }.toString()+')();'});
     await page.goto(origin,{waitUntil:'domcontentloaded'});
@@ -69,6 +71,7 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     const rail=page.getByRole('navigation',{name:'Reading sections'});
     await rail.getByRole('button',{name:'Extensions',exact:true}).click();
     const extensions=page.locator('[data-ui="extension-browser"]');
+    await extensions.getByRole('button',{name:'Mihon recovery',exact:true}).click();
     const originA=extensions.locator('[data-extension-package="org.tsugi.originfixture0"] [data-ui="reader-repository-origin"]');
     const originB=extensions.locator('[data-extension-package="org.tsugi.originfixture1"] [data-ui="reader-repository-origin"]');
     await originA.getByText('Keiyoushi',{exact:true}).waitFor();
@@ -76,15 +79,15 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     assert.ok((await originA.innerText()).includes('keiyoushi.example.org/index.min.json'));
     assert.ok((await originB.innerText()).includes('community.example.org/reader/index.min.json'));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,`redo-extension-origins-${width}.png`),animations:'disabled'});
-    const filter=extensions.getByRole('combobox',{name:'Repository',exact:true});
-    await filter.selectOption('https://community.example.org/reader/index.min.json');
+    const filter=extensions.getByRole('textbox',{name:'Find a legacy extension',exact:true});
+    await filter.fill('Comic source 2');await filter.press('Enter');
     await originB.waitFor();
     assert.equal(await originA.count(),0);
     await rail.getByRole('button',{name:'Browse',exact:true}).click();
-    const browseNav=page.getByRole('navigation',{name:'Browse sections'});
+
     const openKotatsu=async()=>{
       await rail.getByRole('button',{name:'Extensions',exact:true}).click();
-      await page.getByRole('group',{name:'Extension engine'}).getByRole('button',{name:'Kotatsu',exact:true}).click();
+      await page.getByRole('group',{name:'Extension engine'}).locator('[data-provider="kotatsu"]').click();
       await page.locator('[data-ui="redo-source-directory"]').waitFor();
       const directories=page.locator('[data-ui="kotatsu-directory-disclosure"]').getByRole('button',{name:'Source directories'});
       if(await directories.getAttribute('aria-expanded')!=='true')await directories.click();
@@ -108,9 +111,8 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     const savedSource=sourceList.locator(`[data-redo-source="${sourceId}"]`);
     await savedSource.waitFor();
     await savedSource.locator('.yomi-source-directory-main').waitFor();
-    await sourceList.locator('[data-ui="installed-source-row"]').waitFor();
-    assert.equal(await sourceList.locator('[data-ui="installed-source-row"]').count(),1);
-    await page.waitForFunction(()=>window.__readerFixture.requests.some(a=>a.kind==='source-inventory'));
+    assert.equal(await sourceList.locator('[data-ui="installed-source-row"]').count(),0,'legacy extensions stay in explicit recovery');
+    assert.equal(await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='source-inventory').length),0,'normal Browse never starts legacy sources');
     assert.equal(await savedSource.locator('.yomi-source-directory-main').isEnabled(),true);
     const languageButton=sourceList.getByRole('button',{name:'Reader languages',exact:true});
     await languageButton.focus();await page.keyboard.press('Enter');
@@ -162,10 +164,11 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
       await savedSource.waitFor();
       await page.waitForFunction(id=>!document.querySelector(`[data-redo-source="${id}"] .yomi-source-directory-main`)?.disabled,sourceId);
       const filterBox=sourceList.getByRole('textbox',{name:'Filter installed sources'});
-      await filterBox.fill('Original HTML');
-      assert.equal(await sourceList.locator('[data-ui="installed-source-row"]').count(),0);
+      await filterBox.fill('not the saved source');
+      await savedSource.waitFor({state:'detached'});
       await filterBox.fill('');
-      assert.equal(await sourceList.locator('[data-ui="installed-source-row"]').count(),1);
+      await savedSource.waitFor();
+      assert.equal(await sourceList.locator('[data-ui="installed-source-row"]').count(),0);
       if(screenshotDir){await page.mouse.move(1,1);await page.screenshot({path:join(screenshotDir,`unified-sources-final-${width}.png`),animations:'disabled'});}
       const persisted=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-kotatsu-saved-sources-v1')));
       assert.equal(persisted.length,1);assert.equal(persisted[0].binding,'b'.repeat(64));assert.equal(persisted[0].revision,'b'.repeat(40));
@@ -201,17 +204,17 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     await page.mouse.move(1,1);
     await field.blur();
     const images = settings.locator('.yomi-repository-family-title img');
-    assert.equal(await images.count(),3);
+    assert.equal(await images.count(),2,'one mark per current Aidoku/Kotatsu family');
     await page.waitForFunction(()=>[...document.querySelectorAll('.yomi-repository-family-title img')].every(i=>i.complete&&i.naturalWidth>0));
     const metrics=await settings.locator('.yomi-repository-family').evaluateAll(nodes=>nodes.map(el=>{
       const r=el.getBoundingClientRect();
-      return {x:r.x,y:r.y,right:r.right,fieldY:el.querySelector('input').getBoundingClientRect().y,overflow:el.scrollWidth>el.clientWidth+1};
+      return {x:r.x,y:r.y,right:r.right,controlY:el.querySelector('input,button').getBoundingClientRect().y,overflow:el.scrollWidth>el.clientWidth+1};
     }));
     assert.equal(metrics.length,2);
     assert.ok(metrics.every(m=>!m.overflow&&m.right<=width));
     if(width===2048) {
       assert.ok(Math.abs(metrics[0].y-metrics[1].y)<1);
-      assert.ok(Math.abs(metrics[0].fieldY-metrics[1].fieldY)<1, JSON.stringify(metrics));
+      assert.ok(metrics.every(m=>m.controlY>m.y), JSON.stringify(metrics));
       const columnGap=metrics[1].x-metrics[0].right;
       assert.ok(columnGap>=20, `repository families need at least a 20px gutter, got ${columnGap}px: ${JSON.stringify(metrics)}`);
     } else assert.ok(metrics[0].y<metrics[1].y);
@@ -247,10 +250,10 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     assert.ok(await repoMangaDex.isEnabled());
     // The compact source list can be below the fold. Witness the actual badge
     // geometry before and after a user-equivalent scroll, not a hidden DOM match.
-    const repositoryPageSupport=repoMangaDex.locator('[data-page-support="viewer-required"]');
+    const repositoryPageSupport=repoMangaDex.locator('[data-page-support="conditional-images"]');
     const badgeGeometry=()=>repositoryPageSupport.evaluate(el=>{const style=getComputedStyle(el),r=el.getBoundingClientRect();return {display:style.display,visibility:style.visibility,width:r.width,height:r.height,top:r.top,bottom:r.bottom,viewport:innerHeight};});
     console.log('Kotatsu repository page badge before scroll',width,await badgeGeometry());
-    await repositoryPageSupport.getByText('Chapter uses website viewer',{exact:true}).waitFor();
+    await repositoryPageSupport.getByText('Some chapter images may not be supported',{exact:true}).waitFor();
     await repositoryPageSupport.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
     const visibleBadge=await badgeGeometry();
     console.log('Kotatsu repository page badge after scroll',width,visibleBadge);
@@ -276,7 +279,7 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     const catalogue=workspace.locator('[data-ui="redo-catalogue"]');
     const card=catalogue.locator('.tsugi-manga-card').filter({hasText:'Original Redo title'});
     await card.waitFor();
-    await catalogue.locator('[data-page-support="viewer-required"]').getByText('Chapter uses website viewer',{exact:true}).waitFor();
+    await catalogue.locator('[data-page-support="conditional-images"]').getByText('Some chapter images may not be supported',{exact:true}).waitFor();
     await catalogue.locator('[data-ui="reader-repository-origin"]').getByText('directory.example.org/kotatsu.json',{exact:true}).waitFor();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,`redo-catalogue-origin-${width}.png`),animations:'disabled'});
     await catalogue.getByRole('button',{name:'More results',exact:true}).click();
@@ -309,7 +312,7 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     });
     assert.ok(Object.values(edges).every(value=>Math.abs(value)<=1),'Kotatsu artwork fills the window behind the rail and header '+JSON.stringify(edges));
     const inspector=details.locator('.reader-series-inspector');
-    await hero.locator('[data-page-support="viewer-required"]').getByText('Chapter uses website viewer',{exact:true}).waitFor();
+    await hero.locator('[data-page-support="conditional-images"]').getByText('Some chapter images may not be supported',{exact:true}).waitFor();
     await hero.locator('.reader-series-ratings strong').filter({hasText:'8.22/10'}).waitFor();
     await hero.locator('.reader-series-ratings strong').filter({hasText:'83/100'}).waitFor();
     assert.ok(await hero.locator('[data-provider-mark="kotatsu"]').evaluate(img=>img.complete&&img.naturalWidth>0));
@@ -336,7 +339,8 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     await chapterFilter.fill('Other group');
     assert.equal(await details.locator('.reader-chapter-release').innerText(),'Other group');
     await details.locator('.reader-chapter-jump-disclosure > summary').click();
-    await details.getByRole('button',{name:'Choose a release for Original next chapter'}).click();
+    const choice=details.locator('[data-ui="manga-chapter-jump"] [data-chapter-jump-id]').filter({hasText:'2'});
+    await choice.waitFor();assert.match(await choice.getAttribute('aria-label'),/Choose a release for/);await choice.click();
     const versions=details.locator('.tsugi-chapter-versions[open]');
     await versions.waitFor();
     assert.equal(await chapterFilter.inputValue(),'');
@@ -462,22 +466,21 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     await page.evaluate(()=>{window.__readerFixture.redoFixture.badProgress=false;});
     await workspace.getByRole('button',{name:'Retry opening title',exact:true}).click();
     await details.waitFor();
-    // Only the exact native Unsupported error for a viewer-required source
-    // offers a manual Web Sources route; the prior transient error above
-    // continued to offer Retry. Never open a guessed URL or mark it read.
+    // Exact deterministic native failure blocks further reading; the prior
+    // transient error continued to offer Retry. No website route or progress write.
     await page.evaluate(()=>{window.__readerFixture.redoFixture.unsupportedChapter=true;});
     await details.locator('[data-engine-chapter="'+chapterId+'"]').click();
     const unsupported=workspace.getByRole('alert').filter({hasText:'This source requires a feature Kotatsu Reader does not support.'});
-    await unsupported.getByText('Open the website and choose this chapter there. Reading progress is not synchronized.',{exact:true}).waitFor();
+    await details.getByText('Native reading unavailable',{exact:false}).first().waitFor();
+    assert.equal(await details.locator('[data-engine-chapter="'+chapterId+'"]').isDisabled(),true);
     assert.equal(await unsupported.getByRole('button',{name:'Retry chapter',exact:true}).count(),0);
     const nativeWritesBefore=await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='engine-read'&&a.request.kind==='progress').length);
     const websiteOpensBefore=await page.evaluate(()=>(window.__readerFixture.redoWebSourceRequests??[]).filter(a=>a.kind==='open').length);
-    await unsupported.getByRole('button',{name:'Open Web Sources',exact:true}).click();
-    await page.getByRole('heading',{name:'Web sources',exact:true}).waitFor();
+    assert.equal(await unsupported.getByRole('button',{name:'Open Web Sources',exact:true}).count(),0);
     assert.equal(await page.evaluate(()=>(window.__readerFixture.redoWebSourceRequests??[]).filter(a=>a.kind==='open').length),websiteOpensBefore);
     assert.equal(await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='engine-read'&&a.request.kind==='progress').length),nativeWritesBefore);
     await page.evaluate(()=>{window.__readerFixture.redoFixture.unsupportedChapter=false;});
-    await browseNav.getByRole('button',{name:'Sources',exact:true}).click();
+    await rail.getByRole('button',{name:'Browse',exact:true}).click();
     await openHistory();
     await workspace.locator('[data-ui="redo-saved"] .tsugi-manga-card').filter({hasText:title}).click();
     await details.waitFor();

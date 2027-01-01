@@ -1,65 +1,19 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
+import { toast } from 'sonner';
+import { useServerInfo } from '@/lib/jellyfin/server-info';
 import { useSession } from '@/lib/jellyfin/session';
 import { useItemPages } from '@/lib/jellyfin/queries';
 import { useSetFavorite } from '@/lib/jellyfin/watch-state';
 import { itemPath, navigate, to } from '@/lib/paths';
-import type { BaseItemDto, BaseItemDtoQueryResult } from '@/lib/jellyfin/types';
-import type { CatalogPage } from '@/lib/hosts/shell/stremio';
+import type { BaseItemDtoQueryResult } from '@/lib/jellyfin/types';
+import { editorialProviderIds, editorialType, exactEditorialMatch, editorialDetailIdentity, exactEditorialDetail, type EditorialItem, type EditorialDetailPane } from './editorial-identity';
 import type { CardContextAction } from '@/components/media/card-context-menu';
 
-type EditorialItem = CatalogPage['items'][number];
-type Identity = Pick<EditorialItem,'id'|'imdbId'|'identities'|'mediaType'>;
-
-// Only exact, public provider identifiers can select a server item. A title
-// string is a search suggestion, never a playable identity.
-export function editorialProviderIds(item:Identity):Map<string,string> | null {
-  const identities=new Map<string,string>();
-  const providers:Record<string,string>={mal:'myanimelist',kitsu:'kitsu',anilist:'anilist',anidb:'anidb',tmdb:'tmdb',tvdb:'tvdb',simkl:'simkl'};
-  const expected=editorialType(item);
-  for(const id of [item.id,item.imdbId,...(item.identities??[])]){
-    if(!id)continue;
-    let key:string|undefined,value:string|undefined;
-    if(/^tt\d{1,12}$/.test(id)){key='imdb';value=id;}
-    else{
-      const match=/^(mal|kitsu|anilist|anidb|tmdb|tvdb|simkl):(?:(movie|tv):)?([1-9]\d{0,11})$/.exec(id);
-      // eslint-disable-next-line lingui/no-unlocalized-strings -- Exact Jellyfin item-type enums.
-      if(!match||match[2]&&(match[1]!=='tmdb'||(match[2]==='movie'?'Movie':'Series')!==expected))continue;
-      key=providers[match[1]];value=match[3];
-    }
-    if(!key||!value)continue;
-    const previous=identities.get(key);
-    if(previous&&previous!==value)return null;
-    identities.set(key,value);
-  }
-  return identities;
-}
-function editorialType(item:Pick<EditorialItem,'mediaType'>):'Movie'|'Series' {
-  return item.mediaType==='movie'||item.mediaType==='anime.movie'?'Movie':'Series';
-}
-
-export function exactEditorialMatch(item:Identity,candidates:readonly BaseItemDto[]):BaseItemDto|undefined {
-  const wanted=editorialProviderIds(item);
-  if(!wanted?.size)return;
-  const matches=new Map<string,BaseItemDto>();
-  for(const candidate of candidates){
-    if(candidate.Type!==editorialType(item)||!candidate.Id||!/^[a-zA-Z0-9_-]{1,128}$/.test(candidate.Id))continue;
-    const ids=new Map(Object.entries(candidate.ProviderIds??{}).map(([key,value])=>[key.toLowerCase(),value]));
-    let exact=false,conflict=false;
-    for(const [key,value] of wanted){
-      const seen=ids.get(key);
-      if(seen===undefined)continue;
-      if(seen!==value){conflict=true;break;}
-      exact=true;
-    }
-    if(exact&&!conflict)matches.set(candidate.Id,candidate);
-  }
-  return matches.size===1?[...matches.values()][0]:undefined;
-}
-
 /** Kai uses the AIO server's identity and favourites only; no native Watch writes. */
-export function useKaiEditorialActions(active:boolean){
+export function useKaiEditorialActions(active:boolean,detailPane?:EditorialDetailPane){
   const {client,user}=useSession();
+  const {stock}=useServerInfo();
   const savedPages=useItemPages('',{filter:'favorite',types:'Movie,Series',recursive:true,enabled:active});
   const favorites=savedPages.data?.pages.flatMap(page=>page.Items??[])??[];
   const save=useSetFavorite();
@@ -84,6 +38,29 @@ export function useKaiEditorialActions(active:boolean){
     },signal);
     return exactEditorialMatch(item,result.Items??[]);
   }
+  async function resolveDetail(item:EditorialItem,pane:EditorialDetailPane,signal:AbortSignal){
+    if(stock)return; // Stock Jellyfin has no portable content-ID route.
+    const target=editorialDetailIdentity(item,pane);
+    if(!target)return;
+    const lookup=new AbortController();
+    const cancel=()=>lookup.abort();
+    signal.addEventListener('abort',cancel,{once:true});
+    if(signal.aborted)cancel();
+    const deadline=setTimeout(cancel,15000);
+    try{
+      const result=await client.get<BaseItemDtoQueryResult>('/Items',{
+        userId:user.Id,Ids:target.itemId,Fields:'ProviderIds',
+      },lookup.signal);
+      return exactEditorialDetail(item,target,result);
+    }finally{
+      clearTimeout(deadline);
+      signal.removeEventListener('abort',cancel);
+    }
+  }
+  function reportDetailFailure(){
+    const message=stock?t`Direct catalogue details require an AIOStreams server. Check your server connection.`:t`Could not verify this title on your AIO server. Check its metadata sources and try again.`;
+    setNotice(message);toast.error(message);
+  }
   function perform(item:EditorialItem,operation:'open'|'save'|'remove'){
     if(!active)return;
     request.current?.abort();
@@ -92,10 +69,13 @@ export function useKaiEditorialActions(active:boolean){
     setPending(true);setNotice('');
     void (async()=>{
       try{
-        const match=await resolve(item,controller.signal);
+        const match=operation==='open'&&detailPane
+          ?await resolveDetail(item,detailPane,controller.signal)
+          :await resolve(item,controller.signal);
         if(controller.signal.aborted||identity.current!==owner)return;
         if(!match){
-          if(operation==='open')navigate(to.search(item.name));
+          if(operation==='open'&&detailPane)reportDetailFailure();
+          else if(operation==='open')navigate(to.search(item.name));
           else setNotice(t`No exact AIO title match. Open the title and select the correct result before saving.`);
           return;
         }
@@ -108,7 +88,8 @@ export function useKaiEditorialActions(active:boolean){
         }
       }catch{
         if(controller.signal.aborted||identity.current!==owner)return;
-        if(operation==='open')navigate(to.search(item.name));
+        if(operation==='open'&&detailPane)reportDetailFailure();
+        else if(operation==='open')navigate(to.search(item.name));
         else setNotice(t`AIO could not update favourites. Try again.`);
       }finally{
         if(request.current===controller){request.current=null;setPending(false);}

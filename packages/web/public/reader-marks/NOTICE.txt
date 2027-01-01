@@ -7,3 +7,8 @@ Komikku (Apache-2.0)
 https://github.com/komikku-app/komikku/blob/d8119342ea88d3f6fc3269d6e90460c4c40f1dfc/.github/readme-images/app-icon.png
 Kotatsu Redo (GPL-3.0)
 https://github.com/Kotatsu-Redo/Kotatsu-Redo/blob/1e75085f99847e42b4ea09d005e1017c3c385676/metadata/en-US/images/icon.png
+
+Aidoku (GPL-3.0)
+https://github.com/Aidoku/Aidoku/blob/a022832f1f73a7e8c50cdedb0402013dc21cc66f/Aidoku/App/Resources/Assets.xcassets/AidokuLogo.imageset/Icon.png
+Original Git blob: 41a0e37bc04bfebbf0d1e6e0667b4c4255ff9d93
+Upstream icon resized (RGBA, Lanczos) from 1024 × 1024 to 72 × 72. All trademarks belong to their owners. No endorsement is implied.

@@ -77,6 +77,10 @@ internal class RedoSessionProtocol(private val session: RedoSourceSession) {
                 replyError(writer, sequence, "browser-verification")
                 sequence++
                 continue
+            } catch (error: RedoManifestException) {
+                replyError(writer, sequence, error.failure.wireCode)
+                sequence++
+                continue
             } catch (error: RedoImageException) {
                 replyError(writer, sequence, error.failure.wireCode)
                 sequence++

@@ -51,9 +51,15 @@ internal data class TitleDetails(
 internal data class PageSet(val chapterId: String, val count: Int)
 internal data class PageBytes(val mime: String, val bytes: ByteArray)
 internal enum class ImageFailure(val wireCode: String) {
-    UNSUPPORTED_MIME("unsupported-image-mime"), INVALID_IMAGE("invalid-image")
+    UNSUPPORTED_MIME("unsupported-image-mime"), INVALID_IMAGE("invalid-image"),
+    INVALID_LOCATOR("unsupported-page-locator")
 }
 internal class RedoImageException(val failure: ImageFailure) : IllegalArgumentException("Invalid Reader image")
+
+internal enum class ManifestFailure(val wireCode: String) {
+    EMPTY("empty-page-manifest"), INVALID("invalid-page-manifest")
+}
+internal class RedoManifestException(val failure: ManifestFailure) : IllegalArgumentException("Invalid Reader page manifest")
 
 /**
  * One reviewed source per session. Identities include their owning source
@@ -343,12 +349,17 @@ internal class RedoSourceSession private constructor(
         val chapter = requireNotNull(chapters[id]) { "Unknown source-local chapter" }
         val current = requireNotNull(detailParser)
         val raw = withTimeout(TIMEOUT_MS) { current.getPages(chapter) }
-        require(raw.isNotEmpty() && raw.size <= MAX_PAGES) { "Invalid chapter page count" }
+        if (raw.isEmpty()) throw RedoManifestException(ManifestFailure.EMPTY)
+        if (raw.size > MAX_PAGES) throw RedoManifestException(ManifestFailure.INVALID)
         val ids = HashSet<Long>()
-        raw.forEach {
-            owned(it.source)
-            text(it.url, 4096)
-            require(ids.add(it.id)) { "Duplicate page identity" }
+        try {
+            raw.forEach {
+                owned(it.source)
+                text(it.url, 4096)
+                require(ids.add(it.id)) { "Duplicate page identity" }
+            }
+        } catch (_: IllegalArgumentException) {
+            throw RedoManifestException(ManifestFailure.INVALID)
         }
         pages = raw.toList()
         openedChapter = id
@@ -359,8 +370,8 @@ internal class RedoSourceSession private constructor(
         require(chapterId == openedChapter && index in pages.indices) { "Page is not part of the active chapter" }
         val current = requireNotNull(detailParser)
         val resolved = withTimeout(TIMEOUT_MS) { current.getPageUrl(pages[index]) }
-        val url = requireNotNull(resolved.toHttpUrlOrNull()) { "Unsupported page URL" }
-        require(url.isHttps && url.username.isEmpty() && url.password.isEmpty()) { "Unsupported page URL" }
+        val url = resolved.toHttpUrlOrNull() ?: throw RedoImageException(ImageFailure.INVALID_LOCATOR)
+        if (!url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty()) throw RedoImageException(ImageFailure.INVALID_LOCATOR)
         // The private HTTP client is provided by the trusted host. No raw
         // URL, headers or cookies are accepted from the renderer.
         val request = Request.Builder().url(url).get()

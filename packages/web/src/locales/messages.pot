@@ -32788,3 +32788,11 @@ msgstr ""
 #: src/app/vault/native-queue.tsx
 msgid "{selectedCount, plural, one {# selected} other {# selected}}"
 msgstr ""
+
+#: src/app/kai/editorial-actions.ts
+msgid "Direct catalogue details require an AIOStreams server. Check your server connection."
+msgstr ""
+
+#: src/app/kai/editorial-actions.ts
+msgid "Could not verify this title on your AIO server. Check its metadata sources and try again."
+msgstr ""

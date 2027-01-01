@@ -24,6 +24,8 @@ export type ChapterTransport = {
   page(index: number, signal: AbortSignal): Promise<string>;
   save(index: number, finished: boolean): Promise<{ index: number; finished: boolean }>;
   close(): Promise<void>;
+  observe?(index:number,url:string):void;
+  decodeFailed?(index:number,url:string):void;
 };
 
 type Props = {
@@ -168,6 +170,7 @@ export function ChapterReader({ title, identity, commentSeries, visible, onMusic
   const explicitPageRetries=React.useRef(new Set<number>());
   const [nativeReviewPage,setNativeReviewPage]=React.useState<number|null>(null);
   const observed=React.useRef<Set<number>>(initialReaderCoverage(start,count));
+  const healthObserved=React.useRef<Set<number>>(new Set());
   const contiguousObserved = React.useRef(observed.current.size - 1);
   // A chapter opened in spread mode must not lose the missing-page guard
   // if the reader switches temporarily to another layout.
@@ -273,10 +276,12 @@ export function ChapterReader({ title, identity, commentSeries, visible, onMusic
     if(!root||!visibleRef.current||!root.getClientRects().length)return;
     const bounds=root.getBoundingClientRect();
     for(const page of readerWindow(current.current,count,mode.current,grouping.current.columns)){
-      if(!memory.current[page]?.shown||observed.current.has(page))continue;
-      const rect=pageElements.current.get(page)?.getBoundingClientRect();
-      if(rect&&rect.bottom>bounds.top&&rect.top<bounds.bottom&&rect.right>bounds.left&&rect.left<bounds.right)
-        observed.current.add(page);
+      const entry=memory.current[page];if(!entry?.shown||(observed.current.has(page)&&(!transport?.observe||healthObserved.current.has(page))))continue;
+      const node=pageElements.current.get(page),rect=node?.getBoundingClientRect();
+      if(rect&&rect.bottom>bounds.top&&rect.top<bounds.bottom&&rect.right>bounds.left&&rect.left<bounds.right){
+        if(!observed.current.has(page))observed.current.add(page);
+        if(transport?.observe&&!healthObserved.current.has(page)){const image=node?.querySelector('img');if(image&&image.getAttribute('src')===entry.url&&image.complete&&image.naturalWidth>1&&image.naturalHeight>1){healthObserved.current.add(page);transport.observe(page,entry.url);}}
+      }
     }
     while (observed.current.has(contiguousObserved.current + 1)) contiguousObserved.current++;
     if(observed.current.size===count)setCoverageComplete(true);
@@ -512,9 +517,10 @@ export function ChapterReader({ title, identity, commentSeries, visible, onMusic
     // A one-page chapter can be fully visible without a scroll event.
     if (mode.current === 'scroll') queueScroll();
   }
-  function imageFailed(page: number) {
+  function imageFailed(page: number, image?:HTMLImageElement) {
     const entry = memory.current[page];
-    if (!entry) return;
+    if (!entry || (image&&image.getAttribute('src')!==entry.url)) return;
+    if(entry.url)transport?.decodeFailed?.(page,entry.url);
     if (entry.url) URL.revokeObjectURL(entry.url);
     memory.current[page] = { url: '', error: t({ id: "Could not display this page.", message: "Could not display this page." }) };
     setPages({ ...memory.current });
@@ -698,7 +704,7 @@ export function ChapterReader({ title, identity, commentSeries, visible, onMusic
             ref={(node) => { if (node) pageElements.current.set(page, node); else pageElements.current.delete(page); }}>
             {pages[page]?.url ? <div className="tsugi-chapter-artwork">
               <img src={pages[page].url} style={filter ? { filter } : undefined} alt={t({ id: "Reading page", message: "Reading page" }) + ' ' + (page + 1)}
-                onLoad={(event) => imageLoaded(page, event.currentTarget)} onError={() => imageFailed(page)} />
+                onLoad={(event) => imageLoaded(page, event.currentTarget)} onError={(event) => imageFailed(page,event.currentTarget)} />
             </div>
               : <div className="tsugi-chapter-placeholder" style={{ aspectRatio: dimensions[page]?.ratio || (preferences.mode === 'scroll' ? 0.62 : 0.72) }}>
                 <span>{page + 1} / {count}</span>

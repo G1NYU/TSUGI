@@ -9,7 +9,7 @@ import { MangaBackupSettings } from './manga-backup-settings';
 import { MihonReconstruction } from './mihon-reconstruction';
 import { restoreSessionFeedback } from './restore-session-feedback';
 
-export function MihonImportSettings({onBusyChange,embedded=false}:{onBusyChange?:(value:boolean)=>void;embedded?:boolean}={}) {
+export function MihonImportSettings({onBusyChange,embedded=false,previewOnly=false}:{onBusyChange?:(value:boolean)=>void;embedded?:boolean;previewOnly?:boolean}={}) {
   const nativeRegistry=supportsNativeReaderRegistry();
   const [parsed, setParsed] = React.useState<MihonImport | null>(null);
   const [includePages, setIncludePages] = React.useState(false);
@@ -41,7 +41,7 @@ export function MihonImportSettings({onBusyChange,embedded=false}:{onBusyChange?
   async function load(file: File | undefined) {
     if (!file) return;
     if (activeChapter()) { setError(t`Close the current chapter before reviewing a Mihon backup.`); return; }
-    try { freshImport(); } catch (reason) { setError(restoreSessionFeedback(reason) ?? t`An existing restore must be resolved before starting a Mihon import.`); return; }
+    try { if(!previewOnly) freshImport(); } catch (reason) { setError(restoreSessionFeedback(reason) ?? t`An existing restore must be resolved before starting a Mihon import.`); return; }
     setBusy(true); setError(''); setParsed(null); setPrepared(null); setIncludePages(false);
     setProgress(t`Reading the Mihon backup…`);
     try {
@@ -58,7 +58,7 @@ export function MihonImportSettings({onBusyChange,embedded=false}:{onBusyChange?
   }
 
   async function prepare() {
-    if (!parsed) return;
+    if (!parsed || previewOnly) return;
     if (activeChapter()) { setError(t`Close the current chapter before preparing a Mihon import.`); return; }
     try { freshImport(); } catch (reason) { setError(restoreSessionFeedback(reason) ?? t`An existing restore must be resolved before starting a Mihon import.`); return; }
     setBusy(true); setError(''); setPrepared(null);
@@ -98,6 +98,14 @@ export function MihonImportSettings({onBusyChange,embedded=false}:{onBusyChange?
   }
 
   if (!supportsReading()) return null;
+  if(previewOnly)return <section className="tsugi-app-general" aria-label={t`Review a legacy reading backup`}>
+    <h3><Trans>Review a legacy reading backup</Trans></h3><p><Trans>Choose a .tachibk or .proto.gz backup to inspect its local reading records. This does not install extensions or change your library.</Trans></p>
+    <label className="min-w-0"><span><Trans>Choose a Mihon backup</Trans></span><input type="file" accept=".tachibk,.proto.gz,.gz,.proto,application/gzip,application/octet-stream" className="tsugi-read-input w-full min-w-0 max-w-full" disabled={blocked} onChange={event=>{const file=event.target.files?.[0];event.target.value='';void load(file);}}/></label>
+    {busy&&<p role="status">{progress}</p>}{error&&<p role="alert">{error}</p>}
+    {parsed&&<><dl className="grid grid-cols-2 gap-2 text-sm"><dt><Trans>Library titles</Trans></dt><dd>{parsed.report.titles}</dd><dt><Trans>Chapters</Trans></dt><dd>{parsed.report.chapters}</dd><dt><Trans>Categories</Trans></dt><dd>{parsed.report.categories}</dd><dt><Trans>Source names</Trans></dt><dd>{parsed.report.sources}</dd></dl>
+      {!!parsed.sources.length&&<details><summary><Trans>Sources named in the backup</Trans></summary><ul className="max-h-48 overflow-auto">{parsed.sources.map(source=><li key={source.id} className="tsugi-read-row"><span className="min-w-0 break-words">{source.name}</span><small>{source.id}</small></li>)}</ul></details>}
+      <button type="button" className="tsugi-read-action" onClick={()=>{const payload=JSON.stringify({format:'tsugi-legacy-backup-review',version:1,counts:parsed.report,sourceNames:parsed.sources},null,2);const url=URL.createObjectURL(new Blob([payload],{type:'application/json'}));const anchor=document.createElement('a');anchor.href=url;anchor.download='tsugi-legacy-backup-review.json';document.body.appendChild(anchor);anchor.click();anchor.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000);}}><Trans>Download backup review</Trans></button></>}
+  </section>;
   return <section className="tsugi-app-general" aria-label={t`Mihon backup import`}>
     <h3>{embedded?<Trans>Restore a compatible backup</Trans>:<Trans>Mihon backup import</Trans>}</h3>
     {embedded?<p><Trans>Choose a .tachibk or .proto.gz backup from your reading app. Compatible backups are decoded on this device. File limit: 16 MiB; decompressed limit: 32 MiB.</Trans></p>:<p><Trans>Import a real Mihon .tachibk or .proto.gz backup. Files are decoded locally using the supported Mihon 0.21.3 protobuf schema, including compatible older backups. The limit is 16 MiB per file and 32 MiB after decompression.</Trans></p>}

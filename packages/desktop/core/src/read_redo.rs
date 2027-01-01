@@ -330,7 +330,19 @@ pub fn packaged_registry(read_tools: &Path, redo_data: &Path, stopped: &AtomicBo
     if !java.is_file() { return Err("Prepare the shared Reader Java runtime first."); }
     // Java is the existing pinned, native-prepared Reader distribution;
     // the embedded manifest authenticates the separate Redo parser assets.
-    registry_verified(&java, &runtime, redo_data, manifest, stopped)
+    let mut registry=registry_verified(&java, &runtime, redo_data, manifest, stopped)?;
+    if let Some(fingerprint)=health_runtime(&exe,manifest,stopped) { registry.set_health_runtime(fingerprint); }
+    Ok(registry)
+}
+
+// A device-local observation is valid only for this exact verified package
+// and native app binary. Optional fingerprinting must never prevent browsing.
+fn health_runtime(exe:&Path, manifest:&str, stopped:&AtomicBool)->Option<String> {
+    if stopped.load(Ordering::Acquire){return None;}
+    let file=fs::OpenOptions::new().read(true).share_mode(1).custom_flags(0x00200000).open(exe).ok()?;
+    let info=file.metadata().ok()?;
+    if !info.is_file()||info.file_attributes()&REPARSE_POINT!=0{return None;}
+    crate::read_redo_health_hash::fingerprint(file,info.len(),manifest,stopped)
 }
 
 // The session owner outlives every request, and field drop order terminates

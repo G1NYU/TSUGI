@@ -1585,13 +1585,13 @@
 
 /* Both providers use the same compact source directory, with distinct source identity. */
 .yomi-workspace .yomi-source-engine { color:var(--tsugi-accent); font-weight:600; }
-:root[data-host='desktop'] .yomi-workspace :is([data-ui='source-browser'],[data-ui='redo-source-directory']) > .yomi-redo-source-row {
+:root[data-host='desktop'] .yomi-workspace :is([data-ui='source-browser'],[data-ui='redo-source-directory'],[data-ui='aidoku-source-directory']) > .yomi-redo-source-row {
   display:grid; grid-template-columns:minmax(0,1fr) 132px; align-items:center; gap:12px;
   min-height:76px; padding:10px 12px; margin:0 0 3px; border:0; border-radius:8px; background:transparent;
 }
-:root[data-host='desktop'] .yomi-workspace :is([data-ui='source-browser'],[data-ui='redo-source-directory']) > .yomi-redo-source-row:is(:hover,:focus-within) { background:var(--tsugi-row-hover); }
+:root[data-host='desktop'] .yomi-workspace :is([data-ui='source-browser'],[data-ui='redo-source-directory'],[data-ui='aidoku-source-directory']) > .yomi-redo-source-row:is(:hover,:focus-within) { background:var(--tsugi-row-hover); }
 @media (max-width:900px) {
-  :root[data-host='desktop'] .yomi-workspace :is([data-ui='source-browser'],[data-ui='redo-source-directory']) > .yomi-redo-source-row { grid-template-columns:minmax(0,1fr); gap:8px; }
+  :root[data-host='desktop'] .yomi-workspace :is([data-ui='source-browser'],[data-ui='redo-source-directory'],[data-ui='aidoku-source-directory']) > .yomi-redo-source-row { grid-template-columns:minmax(0,1fr); gap:8px; }
   .yomi-redo-source-row > .tsugi-read-action { width:max-content; max-width:100%; justify-self:end; }
 }
 
@@ -1640,3 +1640,59 @@
 @media (max-width:650px) {
   .yomi-workspace [data-ui='source-browser'] .yomi-directory-filters > [data-tsugi-search] { flex:1 1 100%; }
 }
+
+/* Extensions: branded provider choices, quiet tools, one source-search surface. */
+.yomi-workspace[data-read-view='extensions'] .tsugi-reading-header { min-height:0; gap:16px; margin-block-end:20px; }
+.yomi-workspace .yomi-extension-page-description { margin:7px 0 0; color:var(--tsugi-muted); font-size:13px; line-height:1.55; }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-header {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px 20px; margin-block:0 16px; min-width:0;
+  padding:0; border:0; border-radius:0; background:transparent;
+}
+.yomi-workspace [data-ui='extension-browser'] :is(.yomi-extension-providers,.yomi-extension-tools) { display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0; }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-tools { justify-content:flex-end; }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-provider {
+  display:inline-flex;align-items:center;justify-content:flex-start;gap:11px;min-height:60px;min-width:0;max-width:100%;padding:9px 15px;
+  border:1px solid transparent;border-radius:10px;background:transparent;color:var(--tsugi-muted);font-size:14px;font-weight:600;line-height:1.2;text-align:start;box-shadow:none;
+}
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-provider { --provider-color: #db91e5; --provider-wash: #ad27b4; position:relative;min-width:216px;background:color-mix(in srgb,var(--provider-wash) 5%,var(--tsugi-panel));border-color:color-mix(in srgb,var(--provider-wash) 12%,transparent); }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-provider[data-provider='aidoku'] { --provider-color:#ff8ca3; --provider-wash:#ff2e5a; }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-provider[aria-pressed='true'] { background:color-mix(in srgb,var(--provider-wash) 12%,var(--tsugi-panel));border-color:color-mix(in srgb,var(--provider-wash) 48%,transparent);color:var(--tsugi-ink); }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-provider[aria-pressed='true'] strong { color:var(--provider-color); }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-provider[aria-pressed='true'] .yomi-extension-selected-mark { width:7px;height:7px;border-radius:50%;margin-inline-start:auto;flex:none;background:var(--provider-color); }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-provider:not([aria-pressed='true']) .yomi-extension-selected-mark { display:none; }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-directory-meta>strong { display:inline-flex;align-items:center;gap:7px;color:var(--tsugi-ink); }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-directory-meta>strong::before { content:'';width:7px;height:7px;border-radius:50%;background:#dfad67;flex:none; }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-directory-meta>strong[data-health='verified']::before {background:#6ad9a1;}
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-directory-meta .yomi-source-count { font-variant-numeric:tabular-nums;color:var(--tsugi-ink); }
+.yomi-workspace [data-ui='extension-browser'] .yomi-source-engine { color:#d797e5; }
+.yomi-workspace [data-ui='aidoku-source-directory'] .yomi-source-engine { color:#ff90a7; }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-provider:hover:not(:disabled):not([aria-pressed='true']) { background:var(--tsugi-row-hover);color:var(--tsugi-ink); }
+.yomi-workspace [data-ui='extension-browser'] :is(.yomi-extension-provider,.yomi-extension-recovery):focus-visible { outline:2px solid var(--tsugi-focus,var(--tsugi-accent));outline-offset:2px; }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-provider img { flex:none;object-fit:contain;display:block;width:36px;height:36px;border-radius:8px; }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-provider-name { display:flex;flex-direction:column;gap:4px;overflow-wrap:anywhere;min-width:0; }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-provider-name strong { font-size:15px;font-weight:650;color:var(--provider-color); }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-provider-name small { font-size:11px;font-weight:400;line-height:1.35;color:var(--tsugi-muted); }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-provider:disabled { cursor:default; }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-tools>.tsugi-read-action { min-height:44px;gap:8px;max-width:100%;white-space:normal; }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-recovery { min-height:44px;padding:8px 10px;color:var(--tsugi-muted);font-size:12px;text-align:start;border-radius:8px; }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-recovery:hover:not(:disabled),.yomi-workspace [data-ui='extension-browser'] .yomi-extension-recovery[aria-pressed='true'] { color:var(--tsugi-ink);background:var(--tsugi-row-hover); }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-directory-head { min-width:0; }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-directory-search { display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;margin-bottom:12px; }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-directory-search > [data-tsugi-search] { flex:1 1 270px;min-width:0; }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-directory-search > select { min-height:44px; }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-directory-meta { display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;color:var(--tsugi-muted);font-size:12px;margin-bottom:12px; }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-directory-meta > label,.yomi-workspace [data-ui='extension-browser'] .yomi-extension-directory-meta > p { margin:0; }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-directory-meta .yomi-source-count { margin-inline-start:auto; }
+@media (max-width:700px) { .yomi-workspace [data-ui='extension-browser'] .yomi-extension-header { grid-template-columns:minmax(0,1fr);gap:8px;margin-bottom:12px;padding:0; }
+  .yomi-workspace [data-ui='extension-browser'] .yomi-extension-tools { justify-content:flex-start; }
+  .yomi-workspace [data-ui='extension-browser'] .yomi-extension-provider { flex:1 1 145px;min-width:0;padding-inline:10px; }
+  .yomi-workspace [data-ui='extension-browser'] .yomi-extension-directory-meta .yomi-source-count { margin-inline-start:0; }
+}
+@media (forced-colors:active) { .yomi-workspace [data-ui='extension-browser'] .yomi-extension-provider[aria-pressed='true'] { border-color:Highlight;color:Highlight; } .yomi-workspace [data-ui='extension-browser'] .yomi-extension-provider[aria-pressed='true'] strong {color:Highlight;} }
+
+@media (min-width:901px) { :root[data-host='desktop'] .yomi-workspace [data-ui='extension-browser'] :is([data-ui='redo-source-directory'],[data-ui='aidoku-source-directory']) > .yomi-redo-source-row {grid-template-columns:minmax(0,1fr) minmax(140px,max-content);} }
+.yomi-workspace [data-ui='extension-browser'] .yomi-redo-source-row > .tsugi-read-action { min-height:40px;padding-inline:12px;white-space:nowrap; }
+.yomi-workspace [data-ui='extension-browser'] .yomi-extension-tools>.tsugi-read-action svg {color:var(--tsugi-accent);}
+.yomi-workspace [data-ui='redo-source-directory'] .yomi-community-ranking { color:var(--tsugi-muted); }
+.yomi-workspace [data-ui='redo-source-directory'] .yomi-community-ranking > summary { width:max-content;max-width:100%;color:var(--tsugi-ink);padding-block:3px; }
+.yomi-workspace [data-ui='redo-source-directory'] .yomi-community-ranking[open] { padding-block:4px 8px; }

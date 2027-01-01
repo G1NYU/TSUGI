@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readSavedRedoSources,storeSavedRedoSources,sourceSelection,currentRedoSource } from '../src/app/read/redo-source-preferences.ts';
+import { readSavedRedoSources,storeSavedRedoSources,sourceSelection,currentRedoSource,boundRedoSource } from '../src/app/read/redo-source-preferences.ts';
 import type { EngineSource, EngineSourceInventory } from '../src/lib/hosts/shell/reader-engines.ts';
 const storage=new Map<string,string>();
 Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)}});
@@ -26,4 +26,13 @@ test('reject malformed or unavailable provenance and preserve corrupted storage'
  const unsupported=fixture();unsupported.nodes[0].desktopReadable=false;assert.equal(sourceSelection(unsupported,unsupported.nodes[0]),null);
  storage.set('tsugi-kotatsu-saved-sources-v1','corrupt');assert.equal(readSavedRedoSources(),null);
  const inv=fixture();assert.equal(storeSavedRedoSources(null,sourceSelection(inv,inv.nodes[0])!,true),null);assert.equal(storage.get('tsugi-kotatsu-saved-sources-v1'),'corrupt');
+});
+
+test('native eligibility, exact receipts and retained bindings are separate',()=>{
+ storage.clear();const inv=fixture(), row=inv.nodes[0];inv.healthRuntime='d'.repeat(64);const saved=sourceSelection(inv,row)!;
+ const value=storeSavedRedoSources(readSavedRedoSources(),saved,true)!;
+ const readable=new Map([[saved.id,'readable' as const]]), unavailable=new Map([[saved.id,'unavailable' as const]]);
+ assert.equal(currentRedoSource(inv,saved,readable),row);
+ row.pageSupport='viewer-required';assert.equal(sourceSelection(inv,row),null);assert.equal(currentRedoSource(inv,saved,readable),undefined);assert.equal(boundRedoSource(inv,saved),row);assert.deepEqual(readSavedRedoSources(),value);
+ row.pageSupport='conditional-images';assert.equal(currentRedoSource(inv,saved,unavailable),undefined);assert.equal(boundRedoSource(inv,saved),row);assert.deepEqual(readSavedRedoSources(),value);
 });

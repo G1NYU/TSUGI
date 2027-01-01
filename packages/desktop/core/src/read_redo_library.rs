@@ -349,10 +349,24 @@ pub struct SavedReader {
 fn data(outcome: SessionOutcome, failure: &'static str) -> Result<(ReplyData, Vec<u8>), &'static str> {
     match outcome {
         SessionOutcome::Data { data, image } => Ok((data, image)),
-        SessionOutcome::Rejected(HostError::Unsupported) =>
-            Err("This source requires a feature Kotatsu Reader does not support."),
-        SessionOutcome::Rejected(HostError::Timeout) => Err("The Kotatsu source timed out."),
-        SessionOutcome::Rejected(_) => Err(failure),
+        SessionOutcome::Rejected(reason,status) => Err(match reason {
+            HostError::Unsupported => "This source requires a feature Kotatsu Reader does not support.",
+            HostError::Timeout => "The Kotatsu source timed out.",
+            HostError::EmptyPageManifest => "The Kotatsu source returned no chapter images. The source may have changed.",
+            HostError::InvalidPageManifest => "The Kotatsu source returned an invalid chapter page list.",
+            HostError::UnsupportedPageLocator => "The Kotatsu source returned an unsupported page image address.",
+            HostError::BrowserVerification => "This source requires browser verification.",
+            HostError::UnsupportedImageMime => "The Kotatsu source returned an unsupported image format instead of a readable image.",
+            HostError::InvalidImage => "The Kotatsu source returned invalid or oversized image data.",
+            HostError::HttpStatus => match status {
+                Some(401|403|407) => "The Kotatsu source denied access to the request.",
+                Some(404|410) => "The requested Kotatsu source content is unavailable.",
+                Some(429) => "The Kotatsu source is rate limiting requests. Retry later.",
+                Some(500..=599) => "The Kotatsu source is temporarily unavailable.",
+                _ => failure,
+            },
+            HostError::Rejected | HostError::SourceFailed => failure,
+        }),
     }
 }
 
@@ -485,14 +499,30 @@ mod tests {
     #[test]
     fn parser_rejections_report_stage_without_exposing_provider_data() {
         let stage = "Could not load this Kotatsu catalogue.";
-        assert_eq!(data(SessionOutcome::Rejected(HostError::Rejected), stage).unwrap_err(), stage);
-        assert_eq!(data(SessionOutcome::Rejected(HostError::SourceFailed), stage).unwrap_err(), stage);
-        assert_eq!(data(SessionOutcome::Rejected(HostError::Unsupported), stage).unwrap_err(),
+        assert_eq!(data(SessionOutcome::Rejected(HostError::Rejected,None), stage).unwrap_err(), stage);
+        assert_eq!(data(SessionOutcome::Rejected(HostError::SourceFailed,None), stage).unwrap_err(), stage);
+        assert_eq!(data(SessionOutcome::Rejected(HostError::Unsupported,None), stage).unwrap_err(),
             "This source requires a feature Kotatsu Reader does not support.");
-        assert_eq!(data(SessionOutcome::Rejected(HostError::Timeout), stage).unwrap_err(),
+        assert_eq!(data(SessionOutcome::Rejected(HostError::Timeout,None), stage).unwrap_err(),
             "The Kotatsu source timed out.");
     }
 
+    #[test]
+    fn specific_page_and_manifest_failures_keep_safe_closed_messages() {
+        let stage="Could not load this Kotatsu page.";
+        for (error,status,expected) in [
+            (HostError::EmptyPageManifest,None,"The Kotatsu source returned no chapter images. The source may have changed."),
+            (HostError::InvalidPageManifest,None,"The Kotatsu source returned an invalid chapter page list."),
+            (HostError::UnsupportedPageLocator,None,"The Kotatsu source returned an unsupported page image address."),
+            (HostError::BrowserVerification,None,"This source requires browser verification."),
+            (HostError::UnsupportedImageMime,None,"The Kotatsu source returned an unsupported image format instead of a readable image."),
+            (HostError::InvalidImage,None,"The Kotatsu source returned invalid or oversized image data."),
+            (HostError::HttpStatus,Some(403),"The Kotatsu source denied access to the request."),
+            (HostError::HttpStatus,Some(404),"The requested Kotatsu source content is unavailable."),
+            (HostError::HttpStatus,Some(429),"The Kotatsu source is rate limiting requests. Retry later."),
+            (HostError::HttpStatus,Some(503),"The Kotatsu source is temporarily unavailable."),
+        ]{assert_eq!(data(SessionOutcome::Rejected(error,status),stage).unwrap_err(),expected);}
+    }
     struct TestRoot(PathBuf);
     impl TestRoot {
         fn new() -> Self {

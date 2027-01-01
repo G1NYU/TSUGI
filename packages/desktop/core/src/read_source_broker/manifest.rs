@@ -44,6 +44,8 @@ impl Mode{
 struct RouteSpec{
     mode:Mode,origin:String,path:String,#[serde(default)] head:bool,query:Vec<QuerySpec>,
     #[serde(default)] queryless_search:bool,
+    // Shared independently reviewed first-page Popular literal; never a new origin or path.
+    #[serde(default)] shared_auxiliary:bool,
 }
 #[derive(Clone,Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -149,6 +151,11 @@ fn json_part_index(token:&str,prefix:char)->Option<usize>{
 fn validate_route(r:&RouteSpec,manga:usize,chapter:usize,singleton_manga:bool)->Result<(),Failure>{
     origin(&r.origin)?;
     let path=split_pattern(&r.path,true)?;
+    if r.shared_auxiliary {
+        if !matches!(r.mode,Mode::Details|Mode::Pages)||r.head||r.queryless_search||!r.query.is_empty()||
+            r.path=="/"||r.path.contains('{')||r.path.contains('}') {return Err(Failure::Rejected)}
+        return Ok(())
+    }
     // Source filters the exact already-reviewed popular catalogue on device.
     // This is one fixed first-page GET, not a local no-callback mode or wildcard.
     if r.queryless_search && (r.mode!=Mode::Search||r.head||!r.query.is_empty()||
@@ -218,6 +225,19 @@ pub(crate) fn load_reviewed_policy(bytes:&[u8],expected_digest:[u8;32],package:&
                 validate_route(r,manga,chapter,singleton_manga)?;
                 if !routes.insert((r.mode.bit(),r.origin.as_str(),r.path.as_str())){return Err(Failure::Rejected)}
                 metadata_origins.insert(r.origin.clone());capabilities|=r.mode.bit();
+            }
+            // Shared auxiliary is a finite literal already independently reviewed for Popular.
+            // A real bound primary route in the same mode and same origin is mandatory.
+            for aux in spec.routes.iter().filter(|r|r.shared_auxiliary){
+                if !spec.routes.iter().any(|r|r.mode==Mode::Popular&&r.origin==aux.origin&&r.path==aux.path&&
+                    !r.shared_auxiliary&&!r.head&&!r.queryless_search&&r.query.is_empty())||
+                    !spec.routes.iter().any(|r|r.mode==aux.mode&&r.origin==aux.origin&&!r.shared_auxiliary&&
+                        (r.path.contains("{m")&&aux.mode==Mode::Details||r.path.contains("{c")&&aux.mode==Mode::Pages||
+                        r.query.iter().any(|q|match (&q.value,aux.mode){
+                            (QueryValue::MangaSegment{..},Mode::Details)|(QueryValue::ChapterSegment{..},Mode::Pages)=>true,_=>false
+                        }))){
+                    return Err(Failure::Rejected)
+                }
             }
             // Queryless search cannot add a route or origin that Popular has
             // not already independently declared. No mixed search alternatives.
@@ -523,3 +543,86 @@ pub(crate) mod scancore_page;
 
 #[path="scancore_cover.rs"]
 pub(crate) mod scancore_cover;
+
+#[cfg(test)]
+mod shared_auxiliary_tests {
+    use super::*;
+    use serde_json::json;
+    fn descriptor(v:serde_json::Value)->Result<PolicyDescriptor,Failure> {
+        let bytes=serde_json::to_vec(&v).unwrap();
+        load_reviewed_policy(&bytes,Sha256::digest(&bytes).into(),"org.fixture.extension",1,[42;32],
+            &BTreeSet::from(["42".to_owned()])).map(|mut p|p.remove(0))
+    }
+    fn input()->serde_json::Value {
+        json!({"schema":1,"package":"org.fixture.extension","version_code":1,"package_sha256":"2a".repeat(32),"sources":[{
+            "id":"42","rate_ms":2000,"manga_locator":"/series/{id}","chapter_locator":"/chapter/{id}",
+            "routes":[
+                {"mode":"popular","origin":"https://fixture.example.com","path":"/metadata/version.txt","query":[]},
+                {"mode":"details","origin":"https://fixture.example.com","path":"/series/{m0}","query":[]},
+                {"mode":"details","origin":"https://fixture.example.com","path":"/metadata/version.txt","query":[],"shared_auxiliary":true},
+                {"mode":"pages","origin":"https://fixture.example.com","path":"/chapter/{c0}","query":[]},
+                {"mode":"pages","origin":"https://fixture.example.com","path":"/metadata/version.txt","query":[],"shared_auxiliary":true}
+            ],"media":[{"origin":"https://fixture.example.com","path":"/images/{id}/{id}"}]
+        }]})
+    }
+    #[test]
+    fn exact_common_auxiliary_and_static_media_policy() {
+        let d=descriptor(input()).unwrap();
+        assert_eq!(d.capabilities(),POPULAR|DETAILS|PAGES|IMAGE);
+        assert_eq!(d.metadata_origins(),&["https://fixture.example.com"]);
+        assert_eq!(d.media_origins(),&["https://fixture.example.com"]);
+        assert!(!d.reviewable_media());
+        let route=d.spec.routes.iter().find(|r|r.shared_auxiliary).unwrap();
+        let ctx=Context{page:1,search:None,manga:&["alpha".into()],chapter:&["beta".into()]};
+        assert_eq!(resolve_route(route,&ctx).unwrap().path,"/metadata/version.txt");
+        assert!(super::super::path_matches("/images/{id}/{id}","/images/chapter/1.png"));
+        assert!(!super::super::path_matches("/images/{id}/{id}","/outside/chapter/1.png"));
+    }
+    #[test]
+    fn actual_static_selected_page_never_grants_adjacent_or_foreign_route() {
+        let d=descriptor(input()).unwrap();
+        let broker=ManifestSourceBroker::from_approved(&d,SourceApproval{
+            source:42,package:d.package(),version_code:d.version_code(),package_sha256:d.package_sha256(),
+            catalog_digest:d.catalog_digest(),metadata_origins:d.metadata_origins(),media_origins:d.media_origins(),capabilities:d.capabilities()}).unwrap();
+        let b=ActorBinding{source:42,package_sha256:[42;32],generation:7};
+        let pages=[json!({"index":0,"url":"","imageUrl":"https://fixture.example.com/images/one/1.png"}),
+            json!({"index":1,"url":"","imageUrl":"https://fixture.example.com/images/one/2.png"})];
+        let stored=|pages,slot|StoredPageLocator{source:42,package_sha256:[42;32],generation:7,manga_handle:11,chapter_handle:22,
+            manga_locator:"/series/one",chapter_locator:"/chapter/two",manifest_digest:[8;32],pages,slot};
+        let deadline=Instant::now()+Duration::from_secs(8);
+        let op=broker.begin_exact_page_image(b.clone(),1,stored(&pages,1),deadline).unwrap();
+        assert!(op.broker.policy.route("https://fixture.example.com/images/one/2.png",Method::Get).is_ok());
+        assert!(op.broker.policy.route("https://fixture.example.com/images/one/1.png",Method::Get).is_err());
+        assert!(op.broker.policy.route("https://fixture.example.com/images/one/2.png",Method::Post).is_err());
+        assert!(!op.broker.policy.allow_redirect);
+        drop(op);
+        for bad in ["https://other.example.com/images/one/2.png","https://fixture.example.com/else/one/2.png",
+            "https://fixture.example.com/images/one/2.png?token=x","https://127.0.0.1/images/one/2.png"]{
+            let mut rows=pages.clone();rows[1]["imageUrl"]=json!(bad);
+            assert!(broker.begin_exact_page_image(b.clone(),2,StoredPageLocator{pages:&rows,..stored(&pages,1)},deadline).is_err());
+        }
+    }
+    #[test]
+    fn refuses_auxiliary_grants_and_unbound_modes() {
+        for (ptr,replacement) in [
+            ("/sources/0/routes/2/origin",json!("https://other.example.com")),
+            ("/sources/0/routes/2/path",json!("/metadata/other.txt")),
+            ("/sources/0/routes/2/path",json!("/series/{m0}")),
+            ("/sources/0/routes/2/path",json!("/login")),
+            ("/sources/0/routes/2/query",json!([{"key":"v","value":{"kind":"fixed","value":"1"}}])),
+            ("/sources/0/routes/2/head",json!(true)),
+            ("/sources/0/routes/2/queryless_search",json!(true)),
+            ("/sources/0/routes/0/head",json!(true)),
+            ("/sources/0/routes/0/query",json!([{"key":"v","value":{"kind":"fixed","value":"1"}}])),
+            ("/sources/0/media/0/path",json!("/{id}"))
+        ]{
+            let mut v=input(); if let Some(p)=v.pointer_mut(ptr){*p=replacement;}else{
+                let (parent,key)=ptr.rsplit_once('/').unwrap();v.pointer_mut(parent).unwrap()[key]=replacement;
+            }
+            assert!(descriptor(v).is_err(),"unexpected policy acceptance: {ptr}");
+        }
+        let mut v=input();v["sources"][0]["routes"].as_array_mut().unwrap().remove(1);assert!(descriptor(v).is_err());
+        let mut v=input();v["sources"][0]["routes"].as_array_mut().unwrap().remove(3);assert!(descriptor(v).is_err());
+        let mut v=input();v["sources"][0]["routes"].as_array_mut().unwrap().remove(0);assert!(descriptor(v).is_err());
+    }
+}

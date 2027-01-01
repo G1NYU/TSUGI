@@ -6,7 +6,7 @@ import {
   MAX_FEED_SOURCES, SOURCE_FEED_PREFERENCE_EVENT, SOURCE_FEED_PREFERENCE_KEY,
   readSourceFeedPreferences, saveSourceFeedPreferences, type SourceFeedPreferences, type SourceFeedMode,
 } from './source-feed-preferences';
-import { MAX_FEED_PAGE, SourceFeedController, parseFeedSourceInventory, type FeedSource, type FeedManga } from './source-feed-state';
+import { MAX_FEED_PAGE, SourceFeedController, parseFeedSourceInventory, type FeedSource, type FeedManga, type FeedController, type SourceFeedSnapshot } from './source-feed-state';
 
 type StoredChoices = { preferences: SourceFeedPreferences; error: boolean };
 function readChoices(): StoredChoices {
@@ -77,18 +77,20 @@ export function useSourceFeed(visible: boolean) {
     reloadSources, save, reloadChoices: () => { controller.cancel(); setStored(readChoices()); } };
 }
 
-type FeedState = ReturnType<typeof useSourceFeed>;
-export function SourceFeed({ feed, busy, renderManga, onOpen, onRequest }: {
-  feed: FeedState; busy: boolean;
-  renderManga(items: FeedManga[], select: (item: FeedManga) => void): React.ReactNode;
-  onOpen(item: FeedManga): void;
+export type FeedState<Item> = { controller: FeedController<Item>; snapshot: SourceFeedSnapshot<Item>; preferences: SourceFeedPreferences; storageError: boolean; sources: FeedSource[]; inventoryStatus: 'idle' | 'loading' | 'ready' | 'error'; reloadSources: () => void | Promise<unknown>; save: (preferences: SourceFeedPreferences) => void; reloadChoices: () => void };
+export function SourceFeed<Item = FeedManga>({ feed, busy, renderManga, onOpen, onRequest, choiceIdentity = id => id }: {
+  feed: FeedState<Item>; busy: boolean;
+  renderManga(items: Item[], select: (item: Item) => void): React.ReactNode;
+  onOpen(item: Item): void;
   onRequest(): void;
+  choiceIdentity?(id: string): string;
 }) {
   const { controller, snapshot, preferences, storageError, sources, inventoryStatus } = feed;
   const [addition, setAddition] = React.useState('');
   const [sourcesInitiallyOpen] = React.useState(() => preferences.sources.length === 0);
   const selected = new Set(preferences.sources.map(choice => choice.sourceId));
-  const available = sources.filter(source => !selected.has(source.id)).sort((a, b) => (a.displayName || a.name).localeCompare(b.displayName || b.name) || a.lang.localeCompare(b.lang));
+  const selectedIdentities = new Set([...selected].map(choiceIdentity));
+  const available = sources.filter(source => !selectedIdentities.has(choiceIdentity(source.id))).sort((a, b) => (a.displayName || a.name).localeCompare(b.displayName || b.name) || a.lang.localeCompare(b.lang));
   const inventoryReady = inventoryStatus === 'ready';
   const blocked = busy || storageError || !inventoryReady;
   const fetching = busy || snapshot.busy || storageError || !inventoryReady;
@@ -105,7 +107,7 @@ export function SourceFeed({ feed, busy, renderManga, onOpen, onRequest }: {
     setAddition('');
   }
   function request(work: () => boolean) { if (work()) onRequest(); }
-  function open(item: FeedManga) {
+  function open(item: Item) {
     // The native worker finishes its current request before opening the title.
     // Its obsolete catalogue reply cannot repopulate this view afterwards.
     controller.cancel();
@@ -141,7 +143,7 @@ export function SourceFeed({ feed, busy, renderManga, onOpen, onRequest }: {
           const source = sources.find(source => source.id === choice.sourceId);
           const name = source?.displayName || source?.name || (inventoryReady ? t({ id: 'Unavailable source', message: 'Unavailable source' }) : t({ id: 'Saved source', message: 'Saved source' }));
           return <div key={choice.sourceId} className="tsugi-read-row flex-wrap" data-feed-choice={choice.sourceId}>
-            <div className="min-w-0 basis-full sm:basis-0 sm:flex-1"><strong className="block break-words">{name}</strong><small className="block break-all text-[--tsugi-muted]">{source ? source.lang.toUpperCase() : choice.sourceId}</small></div>
+            <div className="min-w-0 basis-full sm:basis-0 sm:flex-1"><strong className="block break-words">{name}</strong><small className="block break-all text-[--tsugi-muted]">{source ? source.lang.toUpperCase() : choiceIdentity(choice.sourceId)}</small></div>
             <label className="flex items-center gap-2 text-sm"><span><Trans id="Show">Show</Trans></span><select className="tsugi-read-input" aria-label={t({ id: 'Feed mode for {name}', message: `Feed mode for ${name}` })} value={choice.mode} disabled={blocked} onChange={event => changeMode(choice.sourceId, event.target.value as SourceFeedMode)}>
               <option value="popular"><Trans id="Popular">Popular</Trans></option><option value="latest" disabled={!source?.supportsLatest}><Trans id="Latest">Latest</Trans></option>
             </select></label>
@@ -173,7 +175,7 @@ export function SourceFeed({ feed, busy, renderManga, onOpen, onRequest }: {
       return <section key={row.sourceId} className="tsugi-search-source" data-feed-source={row.sourceId} data-result-state={row.status === 'error' ? 'error' : row.result?.mangas.length ? 'matches' : 'empty'} aria-label={name}>
         <header className="tsugi-search-source-header"><div className="tsugi-search-source-label"><h3>{name}</h3><span className="tsugi-search-language">{source?.lang.toUpperCase()}</span></div><span className="tsugi-search-result-count">{mode}{row.result && <> · <Trans id="Page {page}">Page {page}</Trans></>}</span></header>
         {!inventoryReady ? <p className="py-3 text-sm text-[--tsugi-muted]"><Trans id="Waiting for a verified source list.">Waiting for a verified source list.</Trans></p>
-          : !source ? <p className="py-3 text-sm text-[--tsugi-muted]"><Trans id="This saved source is unavailable. Its choice is kept so you can reconnect it through Extensions.">This saved source is unavailable. Its choice is kept so you can reconnect it through Extensions.</Trans> <span className="break-all">{row.sourceId}</span></p>
+          : !source ? <p className="py-3 text-sm text-[--tsugi-muted]"><Trans id="This saved source is unavailable. Its choice is kept so you can reconnect it through Extensions.">This saved source is unavailable. Its choice is kept so you can reconnect it through Extensions.</Trans> <span className="break-all">{choiceIdentity(row.sourceId)}</span></p>
           : !controller.eligible(row) ? <p className="py-3 text-sm text-[--tsugi-muted]"><Trans id="Latest is unavailable for this source. Choose Popular above to refresh it.">Latest is unavailable for this source. Choose Popular above to refresh it.</Trans></p>
           : <>
             {row.status === 'loading' && <p role="status" className="py-3 text-sm text-[--tsugi-muted]"><Trans id="Loading page {requestedPage}…">Loading page {requestedPage}…</Trans></p>}

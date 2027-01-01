@@ -44,7 +44,10 @@ export async function verifyKaiEdition({browser,origin,installDesktopFixture,scr
   const homeArtwork=await readFile(new URL('../public/design/anime/art-neon.webp',import.meta.url));
   for (const width of [2048,1440,440]) {
     const page=await browser.newPage({viewport:{width,height:width===2048?1124:900},locale:'en-GB',reducedMotion:'reduce'});
-    const neighbourRequests=[];
+    const neighbourRequests=[],itemRequests=[];
+    let detailLookupMode='valid';
+    const animeId='a125030000000004d2ffffffff000000',dramaId='a122020000000004d2ffffffff000000';
+    const unavailable='Could not verify this title on your AIO server. Check its metadata sources and try again.';
     try {
       await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')(false);('+function(){
         const base=location.origin+'/fixture-api';
@@ -77,6 +80,16 @@ export async function verifyKaiEdition({browser,origin,installDesktopFixture,scr
         const json=(data)=>route.fulfill({json:data,headers:{'access-control-allow-origin':'*'}});
         if(url.origin===origin&&!path.startsWith('/fixture-api'))return route.continue();
         if(path.includes('/fixture-api')){
+          if(path.endsWith('/Items')){
+            itemRequests.push({ids:url.searchParams.get('Ids'),search:url.searchParams.get('SearchTerm')});
+            const id=url.searchParams.get('Ids');
+            if(id===animeId||id===dramaId){
+              const isAnime=id===animeId;
+              const item={Id:id,Type:'Series',Name:isAnime?'Exact MAL detail':'Exact TMDB detail',ImageTags:{Primary:'detail-art'},ProviderIds:isAnime?{MyAnimeList:'1234'}:{Tmdb:'1234'},Overview:'Exact provider metadata fixture'};
+              const Items=detailLookupMode==='missing'?[{...item,aiostreams:{noMeta:true}}]:detailLookupMode==='ambiguous'?[item,item]:[item];
+              return json({Items,TotalRecordCount:Items.length});
+            }
+          }
           if(path.endsWith('/Users/Me'))return json({Id:'fixture-user',Name:'Fixture',Policy:{IsAdministrator:true},Configuration:{}});
           if(path.endsWith('/System/Info/Public'))return json({Id:'fixture',ServerName:'Fixture AIO',aiostreams:{features:{}}});
           if(path.endsWith('/UserItems/Resume'))return json({Items:[{Id:'episode-anime-4',Type:'Episode',Name:'Exact anime chapter',SeriesName:'Kai AIO anime resume',SeriesId:'series-anime-1',SeasonId:'season-anime-1',ParentIndexNumber:1,IndexNumber:4,ProviderIds:{MyAnimeList:'1234'},ImageTags:{Primary:'resume-still'},RunTimeTicks:1200000000,UserData:{PlaybackPositionTicks:420000000}}],TotalRecordCount:1});
@@ -312,6 +325,14 @@ export async function verifyKaiEdition({browser,origin,installDesktopFixture,scr
             await rail.getByRole('button',{name:'Discover'}).focus();
             await rail.locator('xpath=self::*[not(@data-away)]').waitFor();
           }
+          const beforeDiscover=itemRequests.length;
+          await cards.first().click();
+          await page.waitForURL(/#\/search\?q=Kai/);
+          await page.locator('dialog[data-aio-search][open]').waitFor();
+          assert.ok(itemRequests.slice(beforeDiscover).some(r=>r.search==='Kai series fixture'),'Discover still uses its existing search handoff');
+          await page.keyboard.press('Escape');
+          await page.locator('dialog[data-aio-search]').waitFor({state:'hidden'});
+          await active.waitFor();
           console.log('PASS Kai Western catalogue default, explicit ordering, status, Korean selection and reset',width);
         }
         if(pane==='anime'){
@@ -344,6 +365,28 @@ export async function verifyKaiEdition({browser,origin,installDesktopFixture,scr
           await active.getByRole('combobox',{name:'Broadcast day',exact:true}).waitFor();
           await active.getByRole('button',{name:'Overview',exact:true}).click();
           await active.locator('.tsugi-anime-hero').waitFor();
+          // Use the real ranked poster button rather than invoking a route directly.
+          const rank=active.locator('.tsugi-anime-rank-card[aria-label="Kai anime fixture"]');
+          await rank.waitFor();
+          const firstAnimeRequest=itemRequests.length,animeRoute=page.url();
+          await rank.click();
+          await page.waitForURL(new RegExp('#/item/'+animeId+'$'));
+          await page.locator('[data-ui="item-title"]:visible').filter({hasText:'Exact MAL detail'}).waitFor();
+          assert.ok(itemRequests.slice(firstAnimeRequest).some(r=>r.ids===animeId));
+          assert.ok(!itemRequests.slice(firstAnimeRequest).some(r=>r.search));
+          assert.equal(await page.locator('dialog[data-aio-search][open]').count(),0);
+          await page.goBack();await active.waitFor();assert.equal(page.url(),animeRoute);
+          await rank.waitFor();assert.ok(await rank.isEnabled());
+          detailLookupMode='missing';
+          const missingStart=itemRequests.length;
+          await rank.click();
+          await active.locator(':scope > [role="status"]').filter({hasText:unavailable}).waitFor();
+          assert.equal(page.url(),animeRoute);
+          assert.ok(itemRequests.slice(missingStart).some(r=>r.ids===animeId));
+          assert.ok(!itemRequests.slice(missingStart).some(r=>r.search));
+          assert.equal(await page.locator('dialog[data-aio-search][open]').count(),0);
+          detailLookupMode='valid';
+          console.log('PASS exact MAL card, real title detail, Back and unavailable metadata without search',width);
           if(width<1024&&await rail.getAttribute('data-away')){
             // The dock intentionally hides on scroll; its keyboard-focus
             // contract also reveals it without changing route or state.
@@ -358,13 +401,28 @@ export async function verifyKaiEdition({browser,origin,installDesktopFixture,scr
       await drama.locator('[data-ui="kai-drama-metadata"]').waitFor();
       await drama.getByRole('button',{name:'Back to Asian Drama',exact:true}).click();
       await drama.getByRole('button',{name:'AIO favourites',exact:true}).waitFor();
+      const dramaCard=drama.locator('.tsugi-drama-landscape').first();
+      const dramaStart=itemRequests.length,dramaRoute=page.url();
+      await dramaCard.click();
+      await page.waitForURL(new RegExp('#/item/'+dramaId+'$'));
+      await page.locator('[data-ui="item-title"]:visible').filter({hasText:'Exact TMDB detail'}).waitFor();
+      assert.ok(itemRequests.slice(dramaStart).some(r=>r.ids===dramaId));
+      assert.ok(!itemRequests.slice(dramaStart).some(r=>r.search));
+      assert.equal(await page.locator('dialog[data-aio-search][open]').count(),0);
+      await page.goBack();await drama.waitFor();assert.equal(page.url(),dramaRoute);
+      await dramaCard.waitFor();assert.ok(await dramaCard.isEnabled());
+      detailLookupMode='ambiguous';
+      const ambiguousStart=itemRequests.length;
       await drama.getByRole('button',{name:'View episodes'}).first().click();
-      await page.waitForURL(/#\/search\?q=Drama/);
+      await drama.locator(':scope > [role="status"]').filter({hasText:unavailable}).waitFor();
+      assert.equal(page.url(),dramaRoute);
+      assert.ok(itemRequests.slice(ambiguousStart).some(r=>r.ids===dramaId));
+      assert.ok(!itemRequests.slice(ambiguousStart).some(r=>r.search));
+      assert.equal(await page.locator('dialog[data-aio-search][open]').count(),0);
+      detailLookupMode='valid';
       const calls=await page.evaluate(()=>window.__stremioFixture.calls);
       assert.ok(!calls.some(c=>['stream','catalog','watch-history'].includes(c.action?.kind)));
-      console.log('PASS',width,'AIO search handoff; old Watch shell, catalogue/history/playback not mounted');
-      await page.keyboard.press('Escape');
-      await page.locator('dialog[data-aio-search]').waitFor({state:'hidden'});
+      console.log('PASS',width,'Exact TMDB card, title detail, Back, ambiguous response fails closed; old Watch shell, catalogue/history/playback not mounted');
       if(width>=1024){
         const tasteNav=rail.locator('[data-name=taste]');
         const playlistNav=rail.locator('[data-name=playlists]');

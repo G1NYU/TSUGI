@@ -24,7 +24,6 @@ import { PreferencesBackupSettings } from './preferences-backup-settings';
 import { MusicBackupSettings } from './music-backup-settings';
 import { BookBackupSettings } from './book-backup-settings';
 import { MangaBackupSettings } from './manga-backup-settings';
-import { MihonImportSettings } from './mihon-import-settings';
 import { PortableArchiveSettings } from './portable-archive-settings';
 import { StorageUsageSettings } from './storage-usage-settings';
 import { TsugiReleaseSettings } from './tsugi-release-settings';
@@ -465,7 +464,6 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
       <BookBackupSettings archiveEntry={archived('books')} />
       <MangaBackupSettings archiveEntry={archived('manga')} />
     </React.Fragment>
-    <MihonImportSettings />
     <StorageUsageSettings />
     {groupHeading('support')}
     <TsugiReleaseSettings />

@@ -34,11 +34,17 @@ import { TsugiRail } from '@/components/shell/tsugi-rail';
 import { TsugiWorkspaceSettingsIcon, BrushDownload, BrushSliders } from '@/components/tsugi-icons';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { closeReadingChapter, readRequest, readImage, peekReaderCover, supportsSourceWebview, supportsDeviceSync, supportsNativeReaderRegistry, supportsNativeReaderTracking, type ReadAction } from '@/lib/hosts/shell/reading';
+import { parseScancoreCover, subscribeScancoreCoverInvalidation, type ScancoreCoverSelection } from '@/lib/hosts/shell/scancore-cover-contract';
 import { ChapterReader } from './chapter-reader';
-import { RedoBrowser, RedoReader, RedoRepositoryPane, useRedoWorkspace } from './redo-workspace';
+import { RedoBrowser, RedoReader, RedoRepositoryPane, EngineCover, useRedoWorkspace } from './redo-workspace';
 import { RedoSourceDirectory, SavedRedoSourceRow } from './redo-source-directory';
+import { ReaderExtensionHeader } from './reader-extension-header';
+import { AidokuSourceDirectory } from './aidoku-source-directory';
 import { readSavedRedoSources, storeSavedRedoSources, sourceSelection, currentRedoSource, type SavedRedoSource } from './redo-source-preferences';
-import type { EngineSource } from '@/lib/hosts/shell/reader-engines';
+import type { EngineSource, EngineCatalogue, EngineSourceInventory, EngineTitle } from '@/lib/hosts/shell/reader-engines';
+import { nativeRedoStatus, nativeRedoStatuses } from './redo-source-availability';
+import { noteRedoCatalogue, REDO_HEALTH_CHANGED } from './redo-local-health';
+import { checkedRedoInventory, checkedRedoResults, redoSearchCandidates, type RedoSearchGroup } from './redo-global-search';
 import { ReaderRepositoryOrigin, repositoryAddress } from './repository-origin';
 import { BatchAddWorkspace, MigrationWorkspace } from './collection-transfer';
 import { MalMangaLibrary } from './mal-manga-library';
@@ -59,13 +65,13 @@ import { MangaDownloadTools } from './manga-download-tools';
 import { mangaDownloadLocked, mangaDownloadReview, mangaReviewCanDownload, type MangaDownloadPreset, type MangaDownloadReview } from './manga-download-presets';
 import { LocalComicImport, useLocalComicImport } from './local-comic-import';
 import type { LocalComicResult } from './local-comic-import-state';
-import { SourceFeed, useSourceFeed } from './source-feed';
-import type { FeedManga } from './source-feed-state';
+import { SourceFeed } from './source-feed';
+import { useRedoSourceFeed } from './redo-feed';
+import { replayRedoFeedResult, type RedoFeedManga } from './redo-feed-state';
 import { extensionSourceKey, groupInstalledSources, preferredSourceMember, readPreferredSourceLanguages, savePreferredSourceLanguage, READER_LANGUAGE_CHOICES, readReaderLanguages, readerLanguageMatches, saveReaderLanguages, normalizedContentWarning, readHiddenSourceLanguages, saveSourceLanguageEnabled, saveSourceLanguagePreset, sourceLanguageEnabled, sourceLanguages, sourceMatchesFilters, uniqueSourceLanguages, type ContentFilter, type SourceLanguagePreset, type SourceMetadata as Source } from './source-metadata';
 import { SourceSettings } from './source-settings';
 import { SourcePermissions } from './source-permissions';
 import { canInstallReaderExtension, canUpdateReaderExtension, canUninstallReaderExtension, checkedNativeExtensionResult, checkedNativeUninstallResult, type ExtensionAdmission } from './native-reader-registry';
-import { GlobalSearchExtensionSection, type GlobalSearchVariant } from './global-search-extension-section';
 import { ReaderLanguageToggle, SourceLanguageMenu, SourceLanguageSettings } from './source-language-controls';
 import { SourceIcon } from './source-icon';
 import { ExtensionHealthBadge, SourceHealthBadge, SourceHealthCheck, useExtensionHealthTime } from '@/components/shell/source-health';
@@ -120,7 +126,7 @@ function languageLabel(language: string) {
 function versionLabel(version: string, installed: boolean) {
   return installed ? t({ id: 'Installed version {version}', message: `Installed version ${version}` }) : t({ id: 'Available version {version}', message: `Available version ${version}` });
 }
-type Manga = { id: number | string; sourceId?: string; readerIdentity?: string; categories?: { nodes: { id: number }[] }; title: string; author?: string | null; artist?: string | null; genre?: string[]; thumbnailUrl?: string | null; description?: string | null; inLibrary: boolean; unreadCount?: number; lastReadChapter?: { id: number; name: string; lastPageRead: number; pageCount: number; isRead: boolean; lastReadAt?: number | string } | null };
+type Manga = { id: number | string; sourceId?: string; readerIdentity?: string; categories?: { nodes: { id: number }[] }; title: string; author?: string | null; artist?: string | null; genre?: string[]; thumbnailUrl?: string | null; scancoreCover?: unknown; description?: string | null; inLibrary: boolean; unreadCount?: number; lastReadChapter?: { id: number; name: string; lastPageRead: number; pageCount: number; isRead: boolean; lastReadAt?: number | string } | null };
 type Chapter = ReadingChapter & { isDownloaded?: boolean };
 type Details = { manga: Manga; chapters: Chapter[]; refreshWarning?: string };
 function sameReaderTitle(a: Manga, b: Manga) {
@@ -145,9 +151,7 @@ function activityDate(value?: number | string) {
 }
 type BrowseTab = 'sources' | 'extensions' | 'search' | 'feed' | 'redo' | 'web-sources';
 type SettingsPage = 'repositories' | 'reader' | 'trackers' | 'transfer' | 'device-sync' | null;
-type SearchGroup = { source: Source; order: number; result?: Catalogue; error?: string };
 type SearchInventory = Nodes<Source> & { complete: boolean };
-const GLOBAL_SEARCH_LIMIT = 3;
 type Mode = 'popular' | 'latest' | 'search';
 
 function mangaHealth(source: Source) {
@@ -206,10 +210,10 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const [browseTab, setBrowseTab] = React.useState<BrowseTab>('sources');
   const [savedRedoSources,setSavedRedoSources] = React.useState(readSavedRedoSources);
   const [redoSourceNotice,setRedoSourceNotice] = React.useState('');
-  const [extensionEngine,setExtensionEngine] = React.useState<'mihon'|'kotatsu'>('mihon');
-  const [showUnsupportedExtensions,setShowUnsupportedExtensions] = React.useState(false);
+  const [extensionEngine,setExtensionEngine] = React.useState<'mihon'|'kotatsu'|'aidoku'>('kotatsu');
+  const [showUnsupportedExtensions,setShowUnsupportedExtensions] = React.useState(true);
   const [showRedoDirectories,setShowRedoDirectories] = React.useState(false);
-  const redoEntryOrigin = React.useRef<'sources'|'extensions'>('sources');
+  const redoEntryOrigin = React.useRef<'sources'|'extensions'|'search'|'feed'>('sources');
   const [settingsPage, setSettingsPage] = React.useState<SettingsPage>(null);
   const [syncStatus,setSyncStatus]=React.useState<DeviceSyncStatus|null>(null);
   const syncSupported=supportsDeviceSync();
@@ -222,15 +226,15 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const [globalQuery, setGlobalQuery] = React.useState('');
   const railSearchInput = React.useRef<HTMLInputElement>(null);
   const [globalTerm, setGlobalTerm] = React.useState('');
-  const [globalResults, setGlobalResults] = React.useState<SearchGroup[]>([]);
   const [globalCompleted, setGlobalCompleted] = React.useState(0);
-  const [globalSources, setGlobalSources] = React.useState<Source[] | null>(null);
-  const globalSourceCount = globalSources?.length ?? null;
   const [globalSearching, setGlobalSearching] = React.useState(false);
   const [globalStopped, setGlobalStopped] = React.useState(false);
+  const [redoSearchGroups,setRedoSearchGroups]=React.useState<RedoSearchGroup[]>([]);
+  const [redoSearchTotal,setRedoSearchTotal]=React.useState<number|null>(null);
+  const [redoSearchSkipped,setRedoSearchSkipped]=React.useState(0);
   const searchGeneration = React.useRef(0);
-  const searchInventory = React.useRef<Promise<SearchInventory> | null>(null);
-  const searchFlights = React.useRef(new Map<string, Promise<void>>());
+  const searchWasVisible = React.useRef(visible);
+  const redoSearchFlight = React.useRef<Promise<void> | null>(null);
   const previewGeneration = React.useRef(0);
   const [previewManga, setPreviewManga] = React.useState<Manga | null>(null);
   const [previewLoading, setPreviewLoading] = React.useState(false);
@@ -238,7 +242,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const [storeFilter, setStoreFilter] = React.useState('');
   const [appliedFilter, setAppliedFilter] = React.useState('');
   const [extensionLanguage, setExtensionLanguage] = React.useState('');
-  const [extensionState, setExtensionState] = React.useState<'all' | 'installed' | 'available' | 'updates' | 'obsolete'>('all');
+  const [extensionState, setExtensionState] = React.useState<'installed' | 'updates' | 'obsolete'>('installed');
   const [extensionContent, setExtensionContent] = React.useState<ContentFilter>('');
   const [sourceFilter, setSourceFilter] = React.useState('');
   const [sourceLanguage, setSourceLanguage] = React.useState('');
@@ -361,7 +365,6 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const stopExtensionUpdates = React.useRef(false);
   const active = React.useRef(true);
   const openGeneration = React.useRef(0);
-  const feed = useSourceFeed(visible && tab === 'browse' && browseTab === 'feed' && !details && !reader);
   const serializedRequest = React.useCallback(async <T,>(action: ReadAction): Promise<T> => {
     if (lock.current) throw new Error(t({ id: 'Another Reader request is still running.', message: 'Another Reader request is still running.' }));
     lock.current = true; setBusy(true); setError('');
@@ -375,21 +378,26 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     if (!redoSettings || !visible) setRedoManageOpen(false);
   }, [redoSettings, visible]);
   const redoManageActive = redoSettings && (!nativeRegistry || redoManageOpen);
-  const redoBrowseScope = tab==='browse' && ['sources','extensions','redo'].includes(browseTab) && !details && !reader && !previewManga && !importedEntry;
-  const redoInventoryNeeded = redoActive || (redoBrowseScope && (browseTab==='sources' && !!savedRedoSources?.length || browseTab==='extensions' && extensionEngine==='kotatsu'));
+  const redoBrowseScope = tab==='browse' && ['sources','extensions','redo','search','feed'].includes(browseTab) && !details && !reader && !previewManga && !importedEntry;
+  const redoInventoryNeeded = redoActive || (redoBrowseScope && (['sources','feed'].includes(browseTab) && !!savedRedoSources?.length || browseTab==='extensions' && extensionEngine==='kotatsu'));
   const redo = useRedoWorkspace({ probe: visible && (tab === 'browse' || redoSettings), active: redoBrowseScope || redoManageActive, inventoryActive: redoInventoryNeeded, visible, busy, releaseChapter, request: serializedRequest });
+  const feed=useRedoSourceFeed({visible:visible&&redoBrowseScope&&browseTab==='feed',inventory:redo.inventory,inventoryStatus:savedRedoSources===null?'error':redo.inventory||!savedRedoSources.length?'ready':redo.busy?'loading':redo.error?'error':'idle',saved:savedRedoSources,enabled:readerLanguages,reloadSources:redo.loadSources,request:serializedRequest});
+  const [redoHealthEpoch,setRedoHealthEpoch]=React.useState(0);
+  React.useEffect(()=>{const changed=()=>setRedoHealthEpoch(n=>n+1);window.addEventListener(REDO_HEALTH_CHANGED,changed);return()=>window.removeEventListener(REDO_HEALTH_CHANGED,changed);},[]);
+  const redoSourceStatuses=React.useMemo(()=>nativeRedoStatuses(redo.inventory),[redo.inventory,redoHealthEpoch]);
   function updateRedoSource(row: SavedRedoSource, add: boolean) {
     const next=storeSavedRedoSources(savedRedoSources,row,add);
     if(next) { setSavedRedoSources(next);setRedoSourceNotice(''); }
     else setRedoSourceNotice(t({id:'Could not save your sources. Reload the page and try again.',message:'Could not save your sources. Reload the page and try again.'}));
   }
   function addRedoSource(source:EngineSource) {
+    if(nativeRedoStatus(redo.inventory,source.identity.id)!=='readable')return;
     const row=sourceSelection(redo.inventory,source);
     if(row)updateRedoSource(row,true);
   }
   function openRedoSource(source:EngineSource,repository:string|null=null) {
-    if(redo.busy)return;
-    redoEntryOrigin.current=browseTab==='extensions'?'extensions':'sources';
+    if(redo.busy||nativeRedoStatus(redo.inventory,source.identity.id)==='unavailable')return;
+    redoEntryOrigin.current=browseTab==='extensions'?'extensions':browseTab==='feed'?'feed':browseTab==='search'?'search':'sources';
     switchBrowse('redo');
     void redo.browse(source,'popular','',false,repository);
   }
@@ -423,7 +431,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   }, [visible, busy, localImportOpen, reader, vaultComicTarget, consumeVaultComic, localImport.controller]);
 
   const websiteStatus = useExtensionWebsiteStatus(extensions?.nodes,
-    !nativeRegistry && visible && tab === 'browse' && browseTab === 'extensions' && !busy && checkVisibleExtensionSites);
+    false);
 
   async function run(work: () => Promise<void>) {
     if (lock.current) return;
@@ -514,7 +522,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       kind: 'extensions', offset: next, query: term || undefined, store: store || undefined,
       ...(nativeRegistry ? {reviewedOnly:!showUnsupported}:{}),
       language: language || undefined, languages: selected,
-      installed: state === 'all' ? undefined : state !== 'available',
+      installed: true,
       updatesOnly: state === 'updates', obsoleteOnly: state === 'obsolete', contentWarning: content || undefined,
     });
     setExtensions(result);
@@ -547,63 +555,64 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     setPreviewLoading(false);
   }
   async function searchAll(query = globalQuery, enabled = readerLanguages) {
-    const term = query.trim();
-    if (!term || lock.current) return;
-    clearPreview();
-    const generation = ++searchGeneration.current;
-    const current = () => active.current && searchGeneration.current === generation;
-    setError('');
-    setGlobalTerm(term);
-    setGlobalCompleted(0);
-    setGlobalResults([]);
-    setGlobalSources(null);
-    setGlobalSearching(true);
-    setGlobalStopped(false);
-    try {
-      // Share a pending inventory request if the user immediately re-submits.
-      const inventory = await (searchInventory.current ??= readRequest<SearchInventory>({ kind: 'sources' })
-        .finally(() => { searchInventory.current = null; }));
-      if (!current()) return;
-      if (inventory.complete !== true) throw new Error(t({ id: 'The installed source list is incomplete. Retry global search.', message: 'The installed source list is incomplete. Retry global search.' }));
-      const hidden = readHiddenSourceLanguages();
-      const available = inventory.nodes.filter(item => item.id !== '0' && (!nativeRegistry || item.permissionRecordedForVersion===true) && sourceLanguageEnabled(item, hidden) && readerLanguageMatches(item.lang, enabled));
-      setGlobalSources(available);
-      if (!available.length) return;
-
-      const flights = searchFlights.current;
-      const pending = Array.from(available.entries());
-      let completed = 0;
-      while (current() && completed < available.length) {
-        while (flights.size < GLOBAL_SEARCH_LIMIT) {
-          const next = pending.findIndex(([, item]) => !flights.has(item.id));
-          if (next === -1) break;
-          const [[index, item]] = pending.splice(next, 1);
-          const task = requestMangaCatalogue({ kind: 'global-catalogue', source: item.id, query: term }, item, current)
-            .then<SearchGroup, SearchGroup>(
-              result => ({ source: item, order: index, result }),
-              error => ({ source: item, order: index, error: error instanceof Error ? error.message : t({ id: "Search failed.", message: "Search failed." }) }),
-            ).then(group => {
-              if (!current()) return;
-              // Publish on completion without moving the group out of inventory order.
-              setGlobalResults(old => {
-                const next = old.slice();
-                const position = next.findIndex(row => row.order > group.order);
-                next.splice(position < 0 ? next.length : position, 0, group);
-                return next;
-              });
-              setGlobalCompleted(++completed);
-            }).finally(() => { flights.delete(item.id); });
-          flights.set(item.id, task);
+    const term=query.trim(), previous=redoSearchFlight.current;
+    if(!visible||transferBusy||!term||lock.current&&!previous)return;
+    clearPreview();const generation=++searchGeneration.current;
+    const current=()=>active.current&&searchGeneration.current===generation;
+    setError('');setGlobalTerm(term);setGlobalCompleted(0);setRedoSearchGroups([]);setRedoSearchTotal(null);setRedoSearchSkipped(0);setGlobalSearching(true);setGlobalStopped(false);
+    // The native Kotatsu worker owns one catalogue at a time. A replacement
+    // query invalidates the old generation immediately, then waits for its
+    // single current request to settle rather than launching a competing worker.
+    const flight=(async()=>{
+      try{
+        if(previous)await previous;
+        if(!current())return;
+        const saved=readSavedRedoSources();if(!saved)throw Error(t({id:'Saved sources could not be read. No selection has been changed.',message:'Saved sources could not be read. No selection has been changed.'}));
+        if(!saved.length){setRedoSearchTotal(0);return;}
+        const inventory=checkedRedoInventory(await serializedRequest<EngineSourceInventory>({kind:'engine-read',request:{kind:'source-inventory',engine:'kotatsu-redo'}}));
+        if(!current())return;
+        const {rows,skipped}=redoSearchCandidates(inventory,saved,enabled);setRedoSearchTotal(rows.length);setRedoSearchSkipped(skipped);
+        let completed=0;
+        for(const row of rows){
+          if(!current())return;
+          const latest=readSavedRedoSources()?.find(x=>x.id===row.selection.id&&x.binding===row.selection.binding&&x.lang===row.selection.lang);
+          if(!latest||nativeRedoStatus(inventory,latest.id)!=='readable'||!currentRedoSource(inventory,latest)){if(current())setGlobalCompleted(++completed);continue;}
+          let group:RedoSearchGroup;
+          try{const result=await serializedRequest<EngineCatalogue>({kind:'engine-read',request:{kind:'catalogue',source:row.source.identity,page:1,mode:'search',query:term}});group={...row,term,items:checkedRedoResults(result,row.source)};}
+          catch(reason){group={...row,term,items:[],error:reason instanceof Error?reason.message:t({id:'Search failed.',message:'Search failed.'})};}
+          if(!current())return;setRedoSearchGroups(old=>[...old,group]);setGlobalCompleted(++completed);
         }
-        // Obsolete queries do not enqueue more work. As their flights settle,
-        // the latest query can use released slots without waiting on all of them.
-        await Promise.race(flights.values());
-      }
-    } catch (reason) {
-      if (current()) setError(reason instanceof Error ? reason.message : t({ id: "Search failed.", message: "Search failed." }));
-    } finally {
-      if (current()) setGlobalSearching(false);
-    }
+      }catch(reason){if(current())setError(reason instanceof Error?reason.message:t({id:'Search failed.',message:'Search failed.'}));}
+      finally{if(current())setGlobalSearching(false);}
+    })();
+    redoSearchFlight.current=flight;
+    await flight;
+    if(redoSearchFlight.current===flight)redoSearchFlight.current=null;
+  }
+  async function openRedoGlobalResult(group:RedoSearchGroup,item:EngineTitle){
+    if(!visible||transferBusy||globalSearching||busy||lock.current)return;
+    const generation=searchGeneration.current;const current=()=>active.current&&searchGeneration.current===generation;
+    try{
+      const inventory=checkedRedoInventory(await serializedRequest<EngineSourceInventory>({kind:'engine-read',request:{kind:'source-inventory',engine:'kotatsu-redo'}}));
+      if(!current())return;
+      const saved=readSavedRedoSources()?.find(r=>r.id===group.selection.id&&r.binding===group.selection.binding&&r.lang===group.selection.lang);
+      const bound=saved&&nativeRedoStatus(inventory,saved.id)==='readable'&&currentRedoSource(inventory,saved);
+      if(!saved||!bound)throw Error(t({id:'Source changed or unavailable. Review in Extensions.',message:'Source changed or unavailable. Review in Extensions.'}));
+      checkedRedoResults({engine:'kotatsu-redo',source:bound.identity,items:[item],nextPage:null},bound);
+      const refreshed=checkedRedoResults(await serializedRequest<EngineCatalogue>({kind:'engine-read',request:{kind:'catalogue',source:bound.identity,page:1,mode:'search',query:group.term}}),bound);
+      if(!current())return;
+      if(nativeRedoStatus(inventory,saved.id)!=='readable'||!readSavedRedoSources()?.some(row=>row.id===saved.id&&row.binding===saved.binding&&row.lang===saved.lang))throw Error(t({id:'Source changed or unavailable. Review in Extensions.',message:'Source changed or unavailable. Review in Extensions.'}));
+      if(!refreshed.some(result=>result.identity.id===item.identity.id))throw Error(t({id:'This result has changed. Search again to reopen it.',message:'This result has changed. Search again to reopen it.'}));
+      noteRedoCatalogue(inventory,bound.identity.id,refreshed);
+      redoEntryOrigin.current='search';switchBrowse('redo');void redo.showDetails(item.identity);
+    }catch(reason){if(current())setError(reason instanceof Error?reason.message:t({id:'Reading request failed.',message:'Reading request failed.'}));}
+  }
+  async function openRedoFeedResult(item:RedoFeedManga){
+    if(feed.snapshot.busy||busy||lock.current)return;
+    const generation=searchGeneration.current;const current=()=>active.current&&searchGeneration.current===generation;
+    feed.clearCoverOwner();
+    try{const identity=await replayRedoFeedResult(item,readerLanguages,serializedRequest,current);if(!identity||!current())return;redoEntryOrigin.current='feed';switchBrowse('redo');void redo.showDetails(identity);}
+    catch(reason){if(current())setError(reason instanceof Error?reason.message:t({id:'Reading request failed.',message:'Reading request failed.'}));}
   }
   function openSearchResult(manga: Manga) {
     stopGlobalSearch();
@@ -627,11 +636,15 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     void run(loadLibrary);
     return () => { active.current = false; openGeneration.current++; searchGeneration.current++; previewGeneration.current++; };
   }, []);
-  // Leaving Reader retains the results already received, but must not keep
-  // queuing additional provider calls while another media workspace is open.
+  // Leaving Reader retains received results but invalidates both an active
+  // search and any result replay waiting on the native worker. Only the
+  // visibility transition advances the generation, not every hidden render.
   React.useLayoutEffect(() => {
-    if (!visible && globalSearching) {
-      searchGeneration.current++;
+    const leaving=searchWasVisible.current&&!visible;
+    searchWasVisible.current=visible;
+    if(!leaving)return;
+    searchGeneration.current++;
+    if(globalSearching){
       setGlobalSearching(false);
       setGlobalStopped(true);
     }
@@ -706,7 +719,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     setError('');
     content.current?.scrollTo(0, 0);
     if (next === 'downloads') return;
-    if (next === 'browse') { redo.showCatalogueOrigin(); setBrowseTab('sources'); setSource(''); setBrowse(null); }
+    if (next === 'browse') { redo.showCatalogueOrigin(); setBrowseTab('sources'); setSource(''); setBrowse(null); return; }
     void run(next === 'migrate' || next === 'batch' ? async () => { await loadLibrary(); await loadSources(); } : next === 'library' || next === 'categories' ? loadLibrary : next === 'history' ? loadHistory : next === 'updates' ? loadUpdates : loadSources);
   }
   function switchBrowse(next: BrowseTab) {
@@ -717,8 +730,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     if(next!=='redo')redo.showCatalogueOrigin();
     setDetails(null); setImportedTitleKey(null); setReader(null); setTab('browse'); setBrowseTab(next); setSource(''); setBrowse(null); setError('');
     content.current?.scrollTo(0, 0);
-    if (next === 'extensions' && extensionEngine==='mihon') void run(() => loadExtensions());
-    else if (next === 'sources') void run(loadSources);
+    if (next === 'extensions') setExtensionEngine('kotatsu');
+    else if (next === 'sources' || next === 'feed') { /* Native Kotatsu inventory is loaded on demand by the workspace. */ }
   }
   function openSettings(next: SettingsPage, initialQuery = '') {
     if (transferBusy) return;
@@ -729,7 +742,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     content.current?.scrollTo(0, 0);
     if (next === 'reader') setReaderPreferences(readReaderPreferences());
     if (next === 'trackers' && trackingAvailable) void run(async () => setTrackers(await readRequest<Nodes<Tracker>>({ kind: 'trackers' })));
-    if (next === 'repositories') void run(loadStores);
+    // Legacy repository data is loaded only through explicit recovery.
     if (next === 'device-sync') void run(async()=>setSyncStatus(await deviceSyncStatus()));
   }
   const settingsSessionActive = !!reader || transferBusy || localImportOpen || globalSearching || previewLoading || openingSourceWebview;
@@ -878,7 +891,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     onSeriesSearchOpened?.(seriesSearch);
     searchGeneration.current++;
     previewGeneration.current++;
-    setGlobalSearching(false);setGlobalStopped(false);setGlobalResults([]);setGlobalTerm('');setGlobalSources(null);
+    setGlobalSearching(false);setGlobalStopped(false);setRedoSearchGroups([]);setRedoSearchTotal(null);setRedoSearchSkipped(0);setGlobalCompleted(0);setGlobalTerm('');
     setDetails(null);setPreviewManga(null);setPreviewLoading(false);setImportedTitleKey(null);setSettingsReturn(null);
     setGlobalQuery(seriesSearch.title);setError('');setSource('');setBrowse(null);
     setTab('browse');setBrowseTab('search');content.current?.scrollTo(0,0);
@@ -1315,8 +1328,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     { id: 'updates' as const, label: t({ id: "Chapter updates", message: "Chapter updates" }) },
     { id: 'downloads' as const, label: t({ id: 'Downloads', message: 'Downloads' }) },
     { id: 'categories' as const, label: t({ id: "Categories", message: "Categories" }) },
-    { id: 'migrate' as const, label: t({ id: "Migrate", message: "Migrate" }) },
-    { id: 'batch' as const, label: t({ id: "Batch Add", message: "Batch Add" }) },
+    { id: 'migrate' as const, label: t({ id: "Legacy migration", message: "Legacy migration" }) },
+    { id: 'batch' as const, label: t({ id: "Legacy batch add", message: "Legacy batch add" }) },
   ];
   const allLibrary = library?.nodes || [];
   const recent = allLibrary.filter((manga) => manga.lastReadChapter).sort((a, b) => Number(b.lastReadChapter?.lastReadAt || 0) - Number(a.lastReadChapter?.lastReadAt || 0));
@@ -1391,18 +1404,6 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const rows = browse?.result.mangas || [];
   const activeCatalogueIssue = catalogueIssue?.source === source ? catalogueIssue : null;
   const availableSources = sources.filter(item => sourceLanguageEnabled(item, hiddenSourceLanguages) && readerLanguageMatches(item.lang, readerLanguages));
-  const visibleGlobalResults = globalResults.filter(({source: item}) => sourceLanguageEnabled(item, hiddenSourceLanguages) && readerLanguageMatches(item.lang, readerLanguages));
-  const completedGlobalSources = new Map(visibleGlobalResults.map(variant => [variant.source.id, variant]));
-  const globalExtensionSections = new Map<string, { first: Source; variants: GlobalSearchVariant<Catalogue>[] }>();
-  for (const item of globalSources ?? []) {
-    if (!sourceLanguageEnabled(item, hiddenSourceLanguages) || !readerLanguageMatches(item.lang, readerLanguages)) continue;
-    const variant = completedGlobalSources.get(item.id);
-    if (!variant && !globalSearching) continue;
-    const key = item.extension?.isInstalled && item.extension?.storeIndexUrl ? extensionSourceKey(item.extension) : 'id:' + item.id;
-    const group = globalExtensionSections.get(key) ?? { first: item, variants: [] };
-    group.variants.push(variant ?? { source: item });
-    globalExtensionSections.set(key, group);
-  }
   const matchingRedoSources=(savedRedoSources??[]).filter(row=>readerLanguageMatches(row.lang,readerLanguages) && sourceMatchesFilters({id:row.id,name:row.name,lang:row.lang,supportsLatest:false},sourceFilter,sourceLanguage,sourceContent));
   const matchingSources = availableSources.filter(item => sourceMatchesFilters(item, sourceFilter, sourceLanguage, sourceContent));
   const matchingSourceIds = new Set(matchingSources.map(item => item.id));
@@ -1456,7 +1457,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     </div>;
   }
 
-  const selectedSource = sources.find(item => item.id === source) ?? globalResults.find(group => group.source.id === source)?.source;
+  const selectedSource = sources.find(item => item.id === source);
   const selectedSourceMembers = installedSourceGroups.find(group => group.extension && group.members.some(item => item.id === source))?.members
     .filter(item => sourceLanguageEnabled(item, hiddenSourceLanguages) && readerLanguageMatches(item.lang, readerLanguages) && (!sourceLanguage || item.lang === sourceLanguage)) ?? [];
   const languageSettingsMembers = languageSettings ? sources.filter(item => item.extension && extensionSourceKey(item.extension) === languageSettings.key) : [];
@@ -1491,19 +1492,18 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       if (tab === 'browse' && browseTab === 'search' && globalTerm) void searchAll(globalTerm, next);
       else {
         stopGlobalSearch();
-        setGlobalResults([]);
+        setRedoSearchGroups([]);setRedoSearchTotal(null);setRedoSearchSkipped(0);
         setGlobalTerm('');
         setGlobalCompleted(0);
-        setGlobalSources(null);
         setGlobalStopped(false);
       }
     }
     if (selectedSource && !readerLanguageMatches(selectedSource.lang, next)) { setSource(''); setBrowse(null); }
-    if (browseTab === 'extensions') void run(() => loadExtensions(0, appliedFilter, storeFilter, '', extensionState, extensionContent, false, next));
+    if (browseTab === 'extensions' && extensionEngine==='mihon') void run(() => loadExtensions(0, appliedFilter, storeFilter, '', extensionState, extensionContent, false, next));
     return true;
   }
   const extensionHealthLanguages = readerLanguages.length ? readerLanguages : extensionLanguage ? [extensionLanguage] : [];
-  const visibleExtensions = (extensions?.nodes ?? []).map(extension => ({
+  const visibleExtensions = (extensions?.nodes ?? []).filter(extension=>extension.isInstalled).map(extension => ({
     extension, health: extensionHealth.status(extension, extensionHealthLanguages, extensionHealthTime),
     website: websiteStatus.status(extension),
   })).filter(row => nativeRegistry || !hideExtensionIssues || row.extension.isInstalled || (row.health !== 'recent-issue' && (row.health !== 'not-checked' || !isWebsiteWarning(row.website))));
@@ -1666,6 +1666,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const libraryHero=visible&&!details&&!previewManga&&!importedEntry&&!reader&&tab==='library';
   const readingHeader=<header className="tsugi-reading-header">
         <div><h1 tabIndex={-1}>{seriesView ? t({ id: "Series", message: "Series" }) : tab==='browse'&&browseTab==='web-sources'?t({ id: "Web sources", message: "Web sources" }):tabs.find(item => item.id === tab)?.label ?? (tab === 'settings' ? t({ id: "Settings", message: "Settings" }) : browseTab === 'search' ? t({ id: "Global search", message: "Global search" }) : browseTab === 'extensions' ? t({ id: "Extensions", message: "Extensions" }) : browseTab === 'feed' ? t({ id: "Feed", message: "Feed" }) : t({ id: "Browse", message: "Browse" }))}</h1>
+          {!seriesView && tab==='browse' && browseTab==='extensions' && <p className="yomi-extension-page-description"><Trans id="Find and manage community reading sources.">Find and manage community reading sources.</Trans></p>}
           {!details && tab === 'settings' && settingsPage === null && <p className="yomi-settings-summary"><Trans id="Set up your sources, reading layout and connected trackers.">Set up your sources, reading layout and connected trackers.</Trans></p>}
           {!details && !importedEntry && tab === 'library' && (library || collectionItems.length>0) && <p className="tsugi-library-summary"><Trans id="Saved titles">Saved titles</Trans> <strong data-count-badge="compact">{collectionItems.length}</strong><span aria-hidden="true"> · </span><Trans id="Unread chapters">Unread chapters</Trans> <strong data-count-badge="compact">{allLibrary.reduce((sum, manga) => sum + (manga.unreadCount || 0), 0)}</strong></p>}
         </div>
@@ -1697,7 +1698,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
             onSubmit={(event) => { event.preventDefault(); if (!globalQuery.trim() || busy || transferBusy) return; switchBrowse('search'); void searchAll(); }}>
             <label data-tsugi-search-entry>
               <FiSearch aria-hidden />
-              <input value={globalQuery} onChange={(event) => setGlobalQuery(event.target.value)} maxLength={200} placeholder={savedRedoSources?.length ? t({id:"Search installed Mihon sources",message:"Search installed Mihon sources"}) : t({ id: "Search all installed sources", message: "Search all installed sources" })} aria-label={t({ id: "Global manga search", message: "Global manga search" })} />
+              <input value={globalQuery} onChange={(event) => setGlobalQuery(event.target.value)} maxLength={200} placeholder={t({id:'Search saved Kotatsu sources',message:'Search saved Kotatsu sources'})} aria-label={t({ id: "Global manga search", message: "Global manga search" })} />
             </label>
             <SearchAction disabled={busy || transferBusy || !globalQuery.trim()} label={t({ id: "Search", message: "Search" })} />
           </form>}
@@ -1900,40 +1901,9 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
             </header>
             <div className="yomi-repository-families">
               <section className="yomi-repository-family">
-                <header>
-                  <h3 className="yomi-repository-family-title">
-                    <img src="/reader-marks/mihon.png" alt="" width="24" height="24"/>
-                    <img src="/reader-marks/komikku.png" alt="" width="24" height="24"/>
-                    <Trans id="Mihon and compatible apps">Mihon and compatible apps</Trans>
-                  </h3>
-                  <p className="yomi-repository-trust">{nativeRegistry ? <Trans id="Add an HTTPS index to view repository metadata. Adding an index never installs its extensions.">Add an HTTPS index to view repository metadata. Adding an index never installs its extensions.</Trans> : <Trans id="Paste the HTTPS extension repository index URL you use with Mihon, Komikku or another compatible Tachiyomi fork. Adding a repository lists its extensions; install the ones you want from Extensions.">Paste the HTTPS extension repository index URL you use with Mihon, Komikku or another compatible Tachiyomi fork. Adding a repository lists its extensions; install the ones you want from Extensions.</Trans>}</p>
-                </header>
-                <div className="yomi-repository-family-body">
-                <form className="yomi-repository-form" onSubmit={(event) => {
-                  event.preventDefault();
-                  void run(async () => {
-                    const result=await readRequest<{status?:string}>({ kind: 'add-store', index: repository.trim() });
-                    if(nativeRegistry && result?.status==='cancelled'){toast.info(t({id:'Repository review cancelled.',message:'Repository review cancelled.'}));return;}
-                    setRepository('');
-                    await loadStores();
-                    await readRequest({ kind: 'refresh-extensions' });
-                  });
-                }}>
-                  <label className="yomi-repository-field">
-                    <span><Trans id="Repository index URL">Repository index URL</Trans></span>
-                    <input className="tsugi-read-input" type="url" required value={repository} onChange={(event) => setRepository(event.target.value)} placeholder={t({ id: "HTTPS repository index URL", message: "HTTPS repository index URL" })} aria-label={t({ id: "Repository index URL", message: "Repository index URL" })} />
-                  </label>
-                  <button className="tsugi-read-action" disabled={busy || !repository.trim()}><Trans id="Add repository">Add repository</Trans></button>
-                </form>
-                {!stores.length && !busy && <p className="yomi-repository-empty"><Trans id="No repositories added yet.">No repositories added yet.</Trans></p>}
-                {!!stores.length && <ul className="yomi-repository-list" aria-label={t({ id: "Extension repositories", message: "Extension repositories" })}>
-                  {stores.map((store) => <li className="yomi-repository-row" key={store.indexUrl}>
-                    <div className="yomi-repository-identity"><strong>{store.name}</strong><span>{store.indexUrl}</span></div>
-                    <button className="tsugi-read-action" disabled={busy} onClick={() => void run(async () => { await readRequest({ kind: 'remove-store', index: store.indexUrl }); if (storeFilter === store.indexUrl) setStoreFilter(''); await loadStores(); await readRequest({ kind: 'refresh-extensions' }); if(nativeRegistry)await loadSources(); })}><Trans id="Remove">Remove</Trans></button>
-                  </li>)}
-                </ul>}
-                <p className="yomi-repository-trust">{nativeRegistry ? <Trans id="Compatible extensions require a separate native artifact review. Network access is reviewed per source and version. Removing an index retains your library, reading progress and downloads.">Compatible extensions require a separate native artifact review. Network access is reviewed per source and version. Removing an index retains your library, reading progress and downloads.</Trans> : <Trans id="Only install extensions from publishers you trust. Extensions run with your Windows account permissions; their signatures are not independently verified.">Only install extensions from publishers you trust. Extensions run with your Windows account permissions; their signatures are not independently verified.</Trans>}</p>
-                </div>
+                <header><h3 className="yomi-repository-family-title"><img src="/reader-marks/aidoku.png" alt="" width="24" height="24"/><Trans id="Aidoku sources">Aidoku sources</Trans></h3>
+                <p className="yomi-repository-trust"><Trans id="Explore the community-maintained Aidoku directory. Reading availability is separate from catalogue membership.">Explore the community-maintained Aidoku directory. Reading availability is separate from catalogue membership.</Trans></p></header>
+                <div className="yomi-repository-family-body"><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>{switchBrowse('extensions');setExtensionEngine('aidoku');}}><Trans id="Open Aidoku directory">Open Aidoku directory</Trans></button></div>
               </section>
               {redo.capability?.inventory && <section className="yomi-repository-family">
                 <header><h3 className="yomi-repository-family-title">
@@ -1947,6 +1917,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
                 </div> : <RedoRepositoryPane workspace={redo} manage/>}
               </section>}
             </div>
+            <details className="mt-4"><summary className="cursor-pointer text-sm text-[--tsugi-muted]"><Trans id="Legacy Mihon repository records">Legacy Mihon repository records</Trans></summary><p className="mt-2 text-sm text-[--tsugi-muted]"><Trans id="Existing repository records are retained for recovery. New extensions are not installed from here.">Existing repository records are retained for recovery. New extensions are not installed from here.</Trans></p><button type="button" className="tsugi-read-action mt-2" disabled={busy} onClick={()=>void run(loadStores)}><Trans id="View previous repositories">View previous repositories</Trans></button><ul className="yomi-repository-list">{stores.map(store=><li className="yomi-repository-row" key={store.indexUrl}><div className="yomi-repository-identity"><strong>{store.name}</strong><span>{store.indexUrl}</span></div></li>)}</ul></details>
             <button className="tsugi-read-action" disabled={busy} onClick={() => switchTab('browse')}><Trans id="Return to Browse">Return to Browse</Trans></button>
           </div>}
       </section>
@@ -2046,129 +2017,54 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           <ReaderLanguageToggle languages={extensionLanguages} enabled={readerLanguages} label={languageLabel} busy={busy} onApply={applyReaderLanguages} />}
         </div>
         </>}
-        {browseTab === 'web-sources' ? <WebSources scope="read" visible={visible} showHeading={false}/> : browseTab === 'redo' && redo.capability?.inventory ? <RedoBrowser header={<>{readingHeader}{readingFeedback}</>} workspace={redo} visible={visible} enabledLanguages={readerLanguages} onReturnToSources={()=>switchBrowse(redoEntryOrigin.current)} onWebSources={supportsWebSources()?()=>switchBrowse('web-sources'):undefined} onManage={() => { setRedoManageOpen(true); openSettings('repositories'); }}/> : browseTab === 'feed' ? <SourceFeed feed={feed} busy={busy} onRequest={() => setError('')} renderManga={(items, select) => mangaGrid(items, item => select(item as FeedManga))} onOpen={item => { void run(async () => { await showManga(item); }); }} /> : browseTab === 'extensions' ? <section data-ui="extension-browser" ref={websiteStatus.panel}>
-          <div className="mb-5 flex flex-wrap items-center gap-3">
-            <h2 className="mr-auto text-xl font-semibold"><Trans id="Extensions">Extensions</Trans></h2>
-            {redo.capability?.inventory&&<div className="yomi-extension-engine-switch flex flex-wrap gap-2" role="group" aria-label={t({id:'Extension engine',message:'Extension engine'})}>
-              <button type="button" className={`tsugi-read-action${extensionEngine==='mihon'?' tsugi-series-primary':''}`} aria-pressed={extensionEngine==='mihon'} disabled={busy} onClick={()=>{setExtensionEngine('mihon');void run(()=>loadExtensions());}}><img src="/reader-marks/mihon.png" alt="" width="18" height="18"/><Trans id="Mihon">Mihon</Trans></button>
-              <button type="button" className={`tsugi-read-action${extensionEngine==='kotatsu'?' tsugi-series-primary':''}`} aria-pressed={extensionEngine==='kotatsu'} disabled={busy} onClick={()=>setExtensionEngine('kotatsu')}><img src="/reader-marks/kotatsu.png" alt="" width="18" height="18"/><Trans id="Kotatsu">Kotatsu</Trans></button>
-            </div>}
-            <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => openSettings('repositories')}><Trans id="Manage repositories">Manage repositories</Trans></button>
-            {extensionEngine==='mihon'&&<button type="button" className="tsugi-read-action" disabled={busy} onClick={() => void run(checkExtensionUpdates)}><Trans id="Check extension updates">Check extension updates</Trans></button>}
-          </div>
+        {browseTab === 'web-sources' ? <WebSources scope="read" visible={visible} showHeading={false}/> : browseTab === 'redo' && redo.capability?.inventory ? <RedoBrowser header={<>{readingHeader}{readingFeedback}</>} workspace={redo} visible={visible} enabledLanguages={readerLanguages} onReturnToSources={()=>switchBrowse(redoEntryOrigin.current)} onReturnFromDetails={['feed','search'].includes(redoEntryOrigin.current)?()=>switchBrowse(redoEntryOrigin.current):undefined} onManage={() => { setRedoManageOpen(true); openSettings('repositories'); }}/> : browseTab === 'feed' ? <SourceFeed feed={feed} busy={busy} choiceIdentity={id=>id.split(':')[0]} onRequest={()=>setError('')} renderManga={(items,select)=><div className="tsugi-manga-grid">{items.map(item=><button type="button" className="tsugi-manga-card" key={item.identity.id} disabled={busy||feed.snapshot.busy} onClick={()=>select(item)}><EngineCover identity={item.identity} title={item.title} visible={visible&&!busy&&feed.canLoadCover(item)} cacheScope={item.request.source}/><span className="tsugi-manga-title">{item.title}</span></button>)}</div>} onOpen={item=>void openRedoFeedResult(item)}/> : browseTab === 'extensions' ? <section data-ui="extension-browser" ref={websiteStatus.panel}>
+          <ReaderExtensionHeader label={t({id:'Extension engine',message:'Extension engine'})} providers={[
+            {id:'kotatsu',label:t({id:'Kotatsu',message:'Kotatsu'}),description:t({id:'Community parser repositories',message:'Community parser repositories'}),mark:'/reader-marks/kotatsu.png',selected:extensionEngine==='kotatsu',busy,onSelect:()=>setExtensionEngine('kotatsu')},
+            {id:'aidoku',label:t({id:'Aidoku',message:'Aidoku'}),description:t({id:'Community source repository',message:'Community source repository'}),mark:'/reader-marks/aidoku.png',selected:extensionEngine==='aidoku',busy,onSelect:()=>setExtensionEngine('aidoku')}
+          ]} tools={<>
+            <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => openSettings('repositories')}><BrushSliders aria-hidden/><Trans id="Manage repositories">Manage repositories</Trans></button>
+            <button type="button" className="yomi-extension-recovery" aria-pressed={extensionEngine==='mihon'} disabled={busy} onClick={()=>{setExtensionEngine('mihon');void run(()=>loadExtensions(0,'','','all','installed','',false,[],true));}}><Trans id="Mihon recovery">Mihon recovery</Trans></button>
+
+          </>}/>
           {extensionEngine==='kotatsu'? <>
+            {redo.capability===null&&<p role="status" className="mb-3 text-sm text-[--tsugi-muted]"><Trans id="Kotatsu is unavailable on this device. Legacy Reader records are retained.">Kotatsu is unavailable on this device. Legacy Reader records are retained.</Trans></p>}
             {redoSourceNotice&&<p role="alert" className="tsugi-read-error">{redoSourceNotice}</p>}
             {savedRedoSources===null&&<p role="alert" className="tsugi-read-error"><Trans id="Saved sources could not be read. No selection has been changed.">Saved sources could not be read. No selection has been changed.</Trans></p>}
             <RedoSourceDirectory inventory={redo.inventory} busy={redo.busy} saved={savedRedoSources} onSave={addRedoSource} onOpen={openRedoSource} onRemove={row=>updateRedoSource(row,false)} onReload={()=>void redo.loadSources()} error={redo.error} enabledLanguages={readerLanguages} languageLabel={languageLabel}/>
             <section className="mt-6" data-ui="kotatsu-directory-disclosure"><button className="tsugi-read-action mb-3" type="button" aria-expanded={showRedoDirectories} disabled={redo.busy} onClick={()=>setShowRedoDirectories(open=>!open)}><Trans id="Source directories">Source directories</Trans></button>
               {showRedoDirectories&&<RedoRepositoryPane workspace={redo} onManage={()=>{setRedoManageOpen(true);openSettings('repositories');}} enabledLanguages={readerLanguages} onBrowse={openRedoSource} onAdd={addRedoSource} isAdded={source=>(savedRedoSources??[]).some(row=>currentRedoSource(redo.inventory,row)===source)}/>}
             </section>
-          </>:<>
-          <form className="tsugi-reading-filters mb-4" onSubmit={(event) => { event.preventDefault(); void run(() => loadExtensions(0, filter.trim())); }}>
-            <CompactSearch fieldClass="grow" value={filter} maxLength={200} onChange={(event) => setFilter(event.target.value)} placeholder={t({ id: "Search all extensions", message: "Search all extensions" })} aria-label={t({ id: "Search extensions", message: "Search extensions" })} />
-            <select className="tsugi-read-input" aria-label={t({ id: "Repository", message: "Repository" })} value={storeFilter} disabled={busy} onChange={(event) => { const index = event.target.value; setStoreFilter(index); void run(() => loadExtensions(0, filter.trim(), index)); }}>
-              <option value=""><Trans id="All repositories">All repositories</Trans></option>{stores.map((store) => <option key={store.indexUrl} value={store.indexUrl}>{store.name}{stores.some(other => other.indexUrl !== store.indexUrl && other.name === store.name) && repositoryAddress(store.indexUrl) ? ' · ' + repositoryAddress(store.indexUrl) : ''}</option>)}
-            </select>
-            <select className="tsugi-read-input" aria-label={t({ id: "Extension status", message: "Extension status" })} value={extensionState} disabled={busy} onChange={(event) => { const value = event.target.value as typeof extensionState; setExtensionState(value); void run(() => loadExtensions(0, filter.trim(), storeFilter, extensionLanguage, value)); }}><option value="all"><Trans id="All extensions">All extensions</Trans></option><option value="installed"><Trans id="Installed">Installed</Trans></option><option value="available"><Trans id="Available">Available</Trans></option><option value="updates"><Trans id="Updates available">Updates available</Trans></option><option value="obsolete"><Trans id="Obsolete">Obsolete</Trans></option></select>
-            {!readerLanguages.length && <select className="tsugi-read-input" aria-label={t({ id: "Extension language", message: "Extension language" })} value={extensionLanguage} disabled={busy} onChange={(event) => { const value = event.target.value; setExtensionLanguage(value); void run(() => loadExtensions(0, filter.trim(), storeFilter, value)); }}><option value=""><Trans id="All languages">All languages</Trans></option>{extensionLanguages.map(lang => <option key={lang} value={lang}>{languageLabel(lang)}</option>)}</select>}
-            <select className="tsugi-read-input" aria-label={t({ id: 'Extension content', message: 'Extension content' })} value={extensionContent} disabled={busy} onChange={event => { const value = event.target.value as ContentFilter; setExtensionContent(value); void run(() => loadExtensions(0, filter.trim(), storeFilter, extensionLanguage, extensionState, value)); }}><ContentFilterOptions /></select>
-            <button className="tsugi-read-action" disabled={busy}><Trans id="Search">Search</Trans></button>
+          </>:extensionEngine==='aidoku'? <AidokuSourceDirectory languageLabel={languageLabel} enabledLanguages={readerLanguages}/>:<>
+          <p className="mb-3 text-sm text-[--tsugi-muted]"><Trans id="Legacy Mihon records are kept for recovery. Installing, updating or removing extensions is not offered here.">Legacy Mihon records are kept for recovery. Installing, updating or removing extensions is not offered here.</Trans></p>
+          <form className="tsugi-reading-filters mb-4" onSubmit={event=>{event.preventDefault();void run(()=>loadExtensions(0,filter.trim(),'','all','installed','',false,[],true));}}>
+            <CompactSearch fieldClass="grow" value={filter} maxLength={200} onChange={event=>setFilter(event.target.value)} placeholder={t({id:'Find a legacy extension',message:'Find a legacy extension'})} aria-label={t({id:'Find a legacy extension',message:'Find a legacy extension'})}/>
+            <button type="submit" className="tsugi-read-action" disabled={busy}><Trans id="Search">Search</Trans></button>
           </form>
-          {!nativeRegistry && <><div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-[--tsugi-muted]">
-            <label className="inline-flex items-center gap-2">
-              <input type="checkbox" checked={checkVisibleExtensionSites} onChange={event => { const enabled = event.target.checked; saveVisibleWebsiteChecks(enabled); setCheckVisibleExtensionSites(enabled); }} />
-              <Trans id="Check websites while browsing">Check websites while browsing</Trans>
-            </label>
-            <label className="inline-flex items-center gap-2">
-              <input type="checkbox" checked={hideExtensionIssues} onChange={event => setHideExtensionIssues(event.target.checked)} />
-              <Trans id="Hide available extensions with recent issues">Hide available extensions with recent issues</Trans>
-            </label>
-          </div>
-          <p className="mb-3 text-xs text-[--tsugi-muted]"><Trans id="Website checks contact visible sources only. A website responding does not mean chapters load.">Website checks contact visible sources only. A website responding does not mean chapters load.</Trans></p></>}
-          {nativeRegistry && <><label className="flex items-center gap-2 text-sm text-[--tsugi-muted] mb-3"><input type="checkbox" checked={showUnsupportedExtensions} disabled={busy} onChange={event=>{const show=event.target.checked;setShowUnsupportedExtensions(show);void run(()=>loadExtensions(0,filter.trim(),storeFilter,extensionLanguage,extensionState,extensionContent,false,readerLanguages,show));}}/><Trans id="Show all extensions (including unsupported)">Show all extensions (including unsupported)</Trans></label><p className="mb-3 text-xs text-[--tsugi-muted]"><Trans id="Repository listings may be metadata only. Only compatible reviewed extensions can be installed.">Repository listings may be metadata only. Only compatible reviewed extensions can be installed.</Trans></p></>}
-          <p className="mb-3 text-xs text-[--tsugi-muted]"><Trans id="Content labels come from extensions. Not flagged does not guarantee suitability.">Content labels come from extensions. Not flagged does not guarantee suitability.</Trans></p>
-          {extensions && <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-[--tsugi-muted]">
-            <span>{extensions.totalCount.toLocaleString()} <Trans id="matching extensions">matching extensions</Trans></span>
-            {pageUpdateCount > 0 && <span><Trans id="{pageUpdateCount} updates on this page">{pageUpdateCount} updates on this page</Trans></span>}
-            <span role="status" data-ui="extension-check-status" className="text-[--tsugi-ink]">
-              {extensionCheck === 'checking' ? <Trans id="Checking extension repositories…">Checking extension repositories…</Trans> :
-                extensionCheck === 'done' ? pageUpdateCount > 0 ? <Trans id="Check complete. Updates are marked below.">Check complete. Updates are marked below.</Trans> : <Trans id="Check complete. No updates on this page.">Check complete. No updates on this page.</Trans> : null}
-            </span>
-          </div>}
-          {extensions?.languageMetadataIncomplete && <p role="status" className="mb-3 text-sm text-[--tsugi-muted]"><Trans id="Some extensions could not be matched by language. Choose All languages to see unverified entries.">Some extensions could not be matched by language. Choose All languages to see unverified entries.</Trans></p>}
-          {extensionState === 'updates' && <p className="mb-3 text-sm text-[--tsugi-muted]"><Trans id="Each update requires approval in a native window. Updates run one at a time with a recovery copy and stop if an update fails or is cancelled.">Each update requires approval in a native window. Updates run one at a time with a recovery copy and stop if an update fails or is cancelled.</Trans></p>}
-          {extensions?.nodes.some(extension => extension.isInstalled && extension.hasUpdate && !extension.isObsolete) && <div className="mb-4 flex flex-wrap items-center gap-3">
-            <button className="tsugi-read-action" disabled={busy} onClick={() => setSelectedExtensions(extensions.nodes.filter(extension => extension.isInstalled && extension.hasUpdate && !extension.isObsolete).map(extension => extension.pkgName))}><Trans id="Select updates on this page">Select updates on this page</Trans></button>
-            <button className="tsugi-read-action" disabled={busy || !selectedExtensions.length} onClick={() => void run(() => updateExtensions(extensions.nodes.filter(extension => selectedExtensions.includes(extension.pkgName))))}><Trans id="Update selected">Update selected</Trans> <span data-count-badge="compact">{selectedExtensions.length}</span></button>
-            {!!selectedExtensions.length && <button className="tsugi-read-action" disabled={busy} onClick={() => setSelectedExtensions([])}><Trans id="Clear selection">Clear selection</Trans></button>}
-          </div>}
-          {updatingExtension && <div className="mb-4 flex flex-wrap items-center gap-3" role="status"><span><Trans id="Reviewing or updating {updatingExtension}…">Reviewing or updating {updatingExtension}…</Trans></span><button className="tsugi-read-action" disabled={stoppingExtensions} onClick={() => { stopExtensionUpdates.current = true; setStoppingExtensions(true); }}>{stoppingExtensions ? t({ id: "Stopping after this update…", message: "Stopping after this update…" }) : t({ id: "Stop after current update", message: "Stop after current update" })}</button></div>}
-          {extensionUpdateNotices.length > 0 && <section className="mb-4" aria-label={t({ id: "Extension update results", message: "Extension update results" })} aria-live="polite">
-            {extensionUpdateNotices.map((notice,index) => <motion.div {...updateEntrance(index)} key={notice.package} className="tsugi-read-row"><span><strong className="block">{notice.name}</strong><span className="block text-sm">{notice.status === 'rolled-back' && <Trans id="Previous state restored. ">Previous state restored. </Trans>}{notice.message}</span></span></motion.div>)}
-          </section>}
-          {!stores.length && !busy && <button className="tsugi-read-action" onClick={() => openSettings('repositories')}><Trans id="Add an extension repository">Add an extension repository</Trans></button>}
-          {extensions && !extensions.nodes.length && !busy && <p className="py-6 text-[--tsugi-muted]">{nativeRegistry&&!showUnsupportedExtensions?<Trans id="No installable or installed extensions match. Show all extensions to see other repository entries and their status.">No installable or installed extensions match. Show all extensions to see other repository entries and their status.</Trans>:<Trans id="No matching extensions.">No matching extensions.</Trans>}</p>}
-          {!!extensions?.nodes.length && !visibleExtensions.length && <p className="py-6 text-[--tsugi-muted]"><Trans id="All extensions on this page have recent issues. Show those rows or go to the next page.">All extensions on this page have recent issues. Show those rows or go to the next page.</Trans></p>}
-          {visibleExtensions.map(({extension, health, website}) => <div key={extension.pkgName} data-extension-package={extension.pkgName} className="tsugi-read-row flex-wrap">
-            {canUpdateReaderExtension(extension,nativeRegistry) && <input type="checkbox" aria-label={extensionUpdateLabel(extension.name)} disabled={busy} checked={selectedExtensions.includes(extension.pkgName)} onChange={event => setSelectedExtensions(previous => event.target.checked ? [...previous, extension.pkgName] : previous.filter(pkg => pkg !== extension.pkgName))} />}
-            <SourceIcon extension={extension} variant="extension" />
-            <span className="min-w-0 basis-56 flex-1"><span className="block break-words font-medium">{extension.name}{canUpdateReaderExtension(extension,nativeRegistry) && <small className="ms-2 text-[--tsugi-accent]"><Trans id="Update available">Update available</Trans></small>}{!nativeRegistry && extension.isInstalled && extension.isObsolete && <small className="ms-2 text-[--tsugi-muted]"><Trans id="Obsolete">Obsolete</Trans></small>}</span><span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[--tsugi-muted]"><span>{languageLabel(extension.lang)}</span><span>{contentWarningLabel(extension.contentWarning)}</span><span>{versionLabel(extension.versionName, extension.isInstalled)}</span></span>{nativeRegistry && <span className="mt-1 block break-words text-xs" data-admission={extension.admission ?? 'unavailable'}><strong className={extension.admission==='review-required' ? 'text-[--tsugi-accent]' : 'text-[--tsugi-ink]'}>{admissionLabel(extension.admission)}</strong>{extension.nativeRoutes && <span className="ml-2" data-native-routes={extension.nativeRoutes}>{extension.nativeRoutes==='fixture-search-pages'
-                ? t({id:'Search and chapter path tested (fixture) · Live status unknown',message:'Search and chapter path tested (fixture) · Live status unknown'})
-                : extension.nativeRoutes==='fixture-pages'
-                ? t({id:'Chapter path tested (fixture) · Live status unknown',message:'Chapter path tested (fixture) · Live status unknown'})
-                : extension.nativeRoutes==='pages'
-                ? t({id:'Chapter support · Live status unknown',message:'Chapter support · Live status unknown'})
-                : extension.nativeRoutes==='details' ? t({id:'Details only · No reading',message:'Details only · No reading'})
-                : t({id:'Catalogue only · No reading',message:'Catalogue only · No reading'})}</span>}{extension.admissionReason && <span className="ml-2 text-[--tsugi-muted]">{extension.admissionReason}</span>}</span>}<span className="block break-all text-xs text-[--tsugi-muted]">{extension.pkgName}</span><ReaderRepositoryOrigin index={extension.storeIndexUrl} name={stores.find(store => store.indexUrl === extension.storeIndexUrl)?.name}/></span>
-            {!nativeRegistry && !extension.isInstalled && <ExtensionHealthBadge status={health === 'not-checked' && website ? website : health} />}
-            {canUpdateReaderExtension(extension,nativeRegistry) && <button className="tsugi-read-action" disabled={busy} onClick={() => void run(() => updateExtensions([extension]))}><Trans id="Update">Update</Trans></button>}
-            {extension.isInstalled && extension.lang === 'all' && <button type="button" className="tsugi-read-action" disabled={busy} aria-haspopup="dialog" onClick={event => revealExtensionLanguages(extension, event.currentTarget)}><Trans id="Languages">Languages</Trans></button>}
-            {nativeRegistry ? extension.isInstalled ? <button className="tsugi-read-action" title={t({id:'Uninstall extension; keep reading data and downloads',message:'Uninstall extension; keep reading data and downloads'})} disabled={busy || !canUninstallReaderExtension(extension,true)} onClick={()=>void run(()=>changeExtension(extension))}><Trans id="Uninstall">Uninstall</Trans></button> : <button className="tsugi-read-action" disabled={busy || !canInstallReaderExtension(extension,true)} onClick={() => void run(() => changeExtension(extension))}><Trans id="Review and install">Review and install</Trans></button> : <button className="tsugi-read-action" disabled={busy || (!extension.isInstalled && extension.isObsolete)} onClick={() => void run(() => changeExtension(extension))}>{extension.isInstalled ? t({ id: "Uninstall", message: "Uninstall" }) : t({ id: "Install", message: "Install" })}</button>}
-            {extensionFailures[extension.pkgName] && <p className="basis-full text-xs text-[--tsugi-muted]" role="alert">{extensionFailures[extension.pkgName]}</p>}
-          </div>)}
-          {!!extensions?.totalCount && <div className="mt-4 flex items-center justify-between gap-3"><button className="tsugi-read-action" disabled={busy || offset === 0} onClick={() => void run(() => loadExtensions(Math.max(0, offset - 100)))}><Trans id="Previous">Previous</Trans></button><span>{offset + extensions.nodes.length} / {extensions.totalCount}</span><button className="tsugi-read-action" disabled={busy || offset + 100 >= extensions.totalCount} onClick={() => void run(() => loadExtensions(offset + 100))}><Trans id="Next">Next</Trans></button></div>}
+          {extensions?.nodes.filter(extension=>extension.isInstalled).map(extension=><div key={extension.pkgName} data-extension-package={extension.pkgName} className="tsugi-read-row flex-wrap"><SourceIcon extension={extension} variant="extension"/><span className="min-w-0 grow"><strong className="block break-words">{extension.name}</strong><span className="block text-xs text-[--tsugi-muted]">{languageLabel(extension.lang)} · {versionLabel(extension.versionName,true)}</span><span className="block break-all text-xs text-[--tsugi-muted]">{extension.pkgName}</span><ReaderRepositoryOrigin index={extension.storeIndexUrl} name={stores.find(store=>store.indexUrl===extension.storeIndexUrl)?.name}/></span></div>)}
+          {extensions&&!extensions.nodes.some(extension=>extension.isInstalled)&&!busy&&<p className="py-6 text-[--tsugi-muted]"><Trans id="No legacy extensions found.">No legacy extensions found.</Trans></p>}
+          {!!extensions?.totalCount&&<div className="mt-4 flex items-center justify-between gap-3"><button className="tsugi-read-action" disabled={busy||offset===0} onClick={()=>void run(()=>loadExtensions(Math.max(0,offset-100),appliedFilter,'','all','installed','',false,[],true))}><Trans id="Previous">Previous</Trans></button><span>{offset+extensions.nodes.length} / {extensions.totalCount}</span><button className="tsugi-read-action" disabled={busy||offset+100>=extensions.totalCount} onClick={()=>void run(()=>loadExtensions(offset+100,appliedFilter,'','all','installed','',false,[],true))}><Trans id="Next">Next</Trans></button></div>}
           </>}
         </section> : browseTab === 'search' ? <section className="tsugi-global-search-workspace">
           <div className="tsugi-search-console">
-            {!!savedRedoSources?.length&&<p className="mb-3 text-sm text-[--tsugi-muted]"><Trans id="Global search currently searches installed Mihon sources. Search each saved Kotatsu source from Sources.">Global search currently searches installed Mihon sources. Search each saved Kotatsu source from Sources.</Trans></p>}
             {desktopArea?.openLibrarySearch&&<button type="button" className="tsugi-read-action" onClick={()=>desktopArea.openLibrarySearch?.(globalQuery)}><Trans id="My Library">My Library</Trans></button>}
-          <div className="flex max-w-[860px] flex-wrap items-center gap-[10px]">
-            <form className="tsugi-search-form min-w-0 flex-[1_1_330px]" onSubmit={(event) => { event.preventDefault(); void searchAll(); }}>
-              <label className="tsugi-global-search-field" data-tsugi-search="compact"><FiSearch aria-hidden />
-                <input ref={railSearchInput} className="tsugi-read-input" value={globalQuery} maxLength={200} onChange={(event) => setGlobalQuery(event.target.value)} placeholder={t({ id: "Search manga across installed sources", message: "Search manga across installed sources" })} aria-label={t({ id: "Global manga search", message: "Global manga search" })} />
-              </label>
-              <button type="submit" className="tsugi-read-action tsugi-series-primary tsugi-search-submit" disabled={busy || !globalQuery.trim()}><Trans id="Search">Search</Trans></button>
-              {globalSearching && <button type="button" className="tsugi-read-action" onClick={stopGlobalSearch}><Trans id="Stop search">Stop search</Trans></button>}
-            </form>
-            <ReaderLanguageToggle languages={extensionLanguages} enabled={readerLanguages} label={languageLabel} busy={busy} onApply={applyReaderLanguages} />
+            <div className="flex max-w-[860px] flex-wrap items-center gap-[10px]"><form className="tsugi-search-form min-w-0 flex-[1_1_330px]" onSubmit={event=>{event.preventDefault();void searchAll();}}>
+              <label className="tsugi-global-search-field" data-tsugi-search="compact"><FiSearch aria-hidden/><input ref={railSearchInput} className="tsugi-read-input" value={globalQuery} maxLength={200} onChange={event=>setGlobalQuery(event.target.value)} placeholder={t({id:'Search saved Kotatsu sources',message:'Search saved Kotatsu sources'})} aria-label={t({id:'Global manga search',message:'Global manga search'})}/></label>
+              <button type="submit" className="tsugi-read-action tsugi-series-primary tsugi-search-submit" disabled={busy&&!globalSearching||transferBusy||!globalQuery.trim()}><Trans id="Search">Search</Trans></button>{globalSearching&&<button type="button" className="tsugi-read-action" onClick={stopGlobalSearch}><Trans id="Stop search">Stop search</Trans></button>}
+            </form><ReaderLanguageToggle languages={extensionLanguages} enabled={readerLanguages} label={languageLabel} busy={busy} onApply={applyReaderLanguages}/></div>
+            {globalSearching&&redoSearchTotal===null&&<p role="status"><Trans id="Finding saved sources…">Finding saved sources…</Trans></p>}
+            {globalStopped&&<p role="status"><Trans id="Search stopped. Results already received are kept.">Search stopped. Results already received are kept.</Trans></p>}
+            {redoSearchTotal===0&&!busy&&<div className="mt-3"><p className="mb-2 text-sm text-[--tsugi-muted]"><Trans id="No recently verified saved sources match your selected languages.">No recently verified saved sources match your selected languages.</Trans></p><button className="tsugi-read-action" onClick={()=>switchBrowse('extensions')}><Trans id="Add sources">Add sources</Trans></button></div>}
+            {!!redoSearchSkipped&&<p className="text-sm text-[--tsugi-muted]"><Trans id="Search checks the first 20 eligible saved sources.">Search checks the first 20 eligible saved sources.</Trans> {redoSearchSkipped} <Trans id="additional sources not searched">additional sources not searched</Trans></p>}
+            {!!redoSearchTotal&&<div className="tsugi-search-status" role="status"><strong>{globalTerm}</strong><span>{globalCompleted} / {redoSearchTotal} <Trans id="sources checked">sources checked</Trans></span><progress value={globalCompleted} max={redoSearchTotal} aria-label={t({id:'Source search progress',message:'Source search progress'})}/></div>}
           </div>
-          {globalSearching && globalSourceCount===null && <p role="status"><Trans id="Finding installed sources…">Finding installed sources…</Trans></p>}
-          {globalStopped && <p role="status"><Trans id="Search stopped. Results already received are kept.">Search stopped. Results already received are kept.</Trans></p>}
-          {globalSourceCount === 0 && !busy && <div className="mt-3"><p className="mb-2 text-sm text-[--tsugi-muted]">
-            {readerLanguages.length ? <Trans id="No installed sources match your selected languages.">No installed sources match your selected languages.</Trans> : <Trans id="No installed sources. Install an extension to start browsing.">No installed sources. Install an extension to start browsing.</Trans>}
-          </p><button className="tsugi-read-action" onClick={() => switchBrowse('extensions')}><Trans id="Install a source extension">Install a source extension</Trans></button></div>}
-          {globalTerm && !!globalSourceCount && <div className="tsugi-search-status" role="status"><span><strong>{globalTerm}</strong> · {globalCompleted} / {globalSourceCount ?? 0} <Trans id="sources checked">sources checked</Trans></span><progress value={globalCompleted} max={Math.max(1,globalSourceCount ?? 0)} aria-label={t({ id: "Source search progress", message: "Source search progress" })} /><span>{visibleGlobalResults.reduce((sum,group)=>sum+(group.result?.mangas.length??0),0)} <Trans id="results shown">results shown</Trans></span></div>}
-          </div>
-          {[...globalExtensionSections].filter(([, group]) =>
-            group.variants.some(variant => completedGlobalSources.has(variant.source.id)),
-          ).map(([key, { first, variants }]) =>
-            <GlobalSearchExtensionSection key={key} name={first.extension?.name || first.displayName || first.name}
-              variants={variants} busy={busy} languageLabel={languageLabel}
-              repository={first.extension?.storeIndexUrl && <ReaderRepositoryOrigin index={first.extension.storeIndexUrl}
-                name={stores.find(store => store.indexUrl === first.extension?.storeIndexUrl)?.name} />}
-              renderMatches={({ result }) => mangaGrid(result.mangas)}
-              onMore={({ source: selected, result }) => {
-                stopGlobalSearch(); setBrowseTab('sources'); setSource(selected.id); setQuery(globalTerm);
-                setBrowse({ source: selected.id, query: globalTerm, mode: 'search', page: 1, result });
-              }} />,
-          )}
+          {redoSearchGroups.filter(group=>!redo.inventory||redoSourceStatuses.get(group.source.identity.id)==='readable').map(group=><section key={group.source.identity.id} className="tsugi-search-source" aria-label={group.source.name}><header className="tsugi-search-source-header"><h3>{group.source.name}</h3><span>{group.items.length} <Trans id="results shown">results shown</Trans></span></header>{group.error?<p role="alert" className="text-sm text-[--tsugi-muted]">{group.error}</p>:!group.items.length?<p className="text-sm text-[--tsugi-muted]"><Trans id="No matches.">No matches.</Trans></p>:group.items.map(item=><button type="button" key={item.identity.id} className="tsugi-read-row w-full text-left" disabled={globalSearching||busy} onClick={()=>void openRedoGlobalResult(group,item)}><span className="grow">{item.title}</span><FiChevronRight aria-hidden/></button>)}</section>)}
         </section> : !source ? <section data-ui="source-browser">
-          <div className="tsugi-reading-list-header flex-wrap gap-3"><div className="flex min-w-0 flex-wrap items-baseline gap-2 mr-auto"><h2 className="text-xl font-semibold"><Trans id="Your sources">Your sources</Trans></h2>{sourcesLoaded && <span className="text-xs tabular-nums text-[--tsugi-muted]" role="status">{sourceRefreshFailed ? <Trans id="Showing the last verified source list.">Showing the last verified source list.</Trans> : <>{visibleSourceGroups.length+matchingRedoSources.length} / {installedSourceGroups.length+(savedRedoSources?.length??0)} <Trans id="sources shown">sources shown</Trans></>}</span>}</div><button className="yomi-directory-icon" aria-label={t({id:"Reload installed sources",message:"Reload installed sources"})} title={t({id:"Reload installed sources",message:"Reload installed sources"})} disabled={busy} onClick={() => {void run(loadSources).then(()=>{if(savedRedoSources?.length)void redo.loadSources();});}}><FiRefreshCw aria-hidden/></button><ReaderLanguageToggle compact languages={extensionLanguages} enabled={readerLanguages} label={languageLabel} busy={busy} onApply={applyReaderLanguages} />
+          <div className="tsugi-reading-list-header flex-wrap gap-3"><div className="flex min-w-0 flex-wrap items-baseline gap-2 mr-auto"><h2 className="text-xl font-semibold"><Trans id="Your sources">Your sources</Trans></h2>{redo.inventory && <span className="text-xs tabular-nums text-[--tsugi-muted]" role="status"><>{matchingRedoSources.length} / {savedRedoSources?.length??0} <Trans id="sources shown">sources shown</Trans></></span>}</div><button className="yomi-directory-icon" aria-label={t({id:"Reload installed sources",message:"Reload installed sources"})} title={t({id:"Reload installed sources",message:"Reload installed sources"})} disabled={busy} onClick={()=>void redo.loadSources()}><FiRefreshCw aria-hidden/></button><ReaderLanguageToggle compact languages={extensionLanguages} enabled={readerLanguages} label={languageLabel} busy={busy} onApply={applyReaderLanguages} />
           {redo.capability?.library&&<DropdownMenu align="end" className="yomi-transfer-menu" aria-label={t({id:"More source actions",message:"More source actions"})} trigger={<button type="button" className="yomi-directory-icon" disabled={busy} aria-label={t({id:"More source actions",message:"More source actions"})} title={t({id:"More source actions",message:"More source actions"})}><WatchIcon name="Ellipsis"/></button>}><DropdownMenuItem onSelect={()=>openRedoCollection('library')}><FiBookOpen aria-hidden/><Trans id="Kotatsu library">Kotatsu library</Trans></DropdownMenuItem><DropdownMenuItem onSelect={()=>openRedoCollection('history')}><FiClock aria-hidden/><Trans id="Kotatsu history">Kotatsu history</Trans></DropdownMenuItem></DropdownMenu>}
           <button type="button" className="tsugi-read-action tsugi-series-primary yomi-directory-add" disabled={busy} onClick={()=>switchBrowse('extensions')}><FiPlus aria-hidden/><Trans id="Add sources">Add sources</Trans></button></div>
           <div className="tsugi-reading-filters yomi-directory-filters mb-3">
             <CompactSearch fieldClass="grow" maxLength={200} placeholder={t({ id: "Filter sources", message: "Filter sources" })} aria-label={t({ id: "Filter installed sources", message: "Filter installed sources" })} value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)} />
-            {!readerLanguages.length && <select className="tsugi-read-input" aria-label={t({ id: 'Source language', message: 'Source language' })} value={sourceLanguage} onChange={event => setSourceLanguage(event.target.value)}><option value=""><Trans id="All languages">All languages</Trans></option>{sourceLanguages([...availableSources,...(savedRedoSources??[]), { lang: sourceLanguage }]).map(lang => <option key={lang} value={lang}>{languageLabel(lang)}</option>)}</select>}
+            {!readerLanguages.length && <select className="tsugi-read-input" aria-label={t({ id: 'Source language', message: 'Source language' })} value={sourceLanguage} onChange={event => setSourceLanguage(event.target.value)}><option value=""><Trans id="All languages">All languages</Trans></option>{sourceLanguages([...(savedRedoSources??[]), { lang: sourceLanguage }]).map(lang => <option key={lang} value={lang}>{languageLabel(lang)}</option>)}</select>}
             <select className="tsugi-read-input" aria-label={t({ id: 'Source content', message: 'Source content' })} value={sourceContent} onChange={event => setSourceContent(event.target.value as ContentFilter)}><ContentFilterOptions /></select>
           </div>
           <p className="mb-3 text-xs text-[--tsugi-muted]"><Trans id="Content labels come from extensions. Not flagged does not guarantee suitability.">Content labels come from extensions. Not flagged does not guarantee suitability.</Trans></p>
@@ -2176,10 +2072,9 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           {redo.capability===null&&!!savedRedoSources?.length&&<p role="alert" className="tsugi-read-error"><Trans id="Kotatsu is unavailable in this build. Saved sources are retained.">Kotatsu is unavailable in this build. Saved sources are retained.</Trans></p>}
           {redo.error&&savedRedoSources?.length? <div className="tsugi-read-error" role="alert">{redo.error} <button className="tsugi-read-action" disabled={busy} onClick={()=>void redo.loadSources()}><Trans id="Retry">Retry</Trans></button></div>:null}
           {savedRedoSources===null&&<p role="alert" className="tsugi-read-error"><Trans id="Saved sources could not be read. No selection has been changed.">Saved sources could not be read. No selection has been changed.</Trans></p>}
-          {sourcesLoaded && !sourceRefreshFailed && !sources.length && !savedRedoSources?.length && !busy && <div className="py-6"><p className="mb-3 text-[--tsugi-muted]"><Trans id="No sources yet. Add a Kotatsu source or install a Mihon extension.">No sources yet. Add a Kotatsu source or install a Mihon extension.</Trans></p><button className="tsugi-read-action" onClick={() => switchBrowse('extensions')}><Trans id="Browse extensions">Browse extensions</Trans></button></div>}
-          {sourcesLoaded && (sources.length > 0||!!savedRedoSources?.length) && !matchingSources.length&&!matchingRedoSources.length && <p className="py-6 text-[--tsugi-muted]"><Trans id="No sources match these filters.">No sources match these filters.</Trans></p>}
-          {visibleSourceGroups.map(group=>renderSourceRow(preferredSourceMember(group, preferredSourceLanguages), group.key, uniqueSourceLanguages(group.members).length, group.extension?.name))}
-          {matchingRedoSources.map(row=><SavedRedoSourceRow key={'kotatsu:'+row.id} saved={row} inventory={redo.inventory} busy={redo.busy} onOpen={openRedoSource} onRemove={()=>updateRedoSource(row,false)} languageLabel={languageLabel}/>)}
+          {!savedRedoSources?.length && !busy && <div className="py-6"><p className="mb-3 text-[--tsugi-muted]"><Trans id="No saved sources yet. Add sources from Extensions.">No saved sources yet. Add sources from Extensions.</Trans></p><button className="tsugi-read-action" onClick={() => switchBrowse('extensions')}><Trans id="Browse extensions">Browse extensions</Trans></button></div>}
+          {!!savedRedoSources?.length && !matchingRedoSources.length && <p className="py-6 text-[--tsugi-muted]"><Trans id="No sources match these filters.">No sources match these filters.</Trans></p>}
+          {matchingRedoSources.map(row=><SavedRedoSourceRow key={'kotatsu:'+row.id} saved={row} inventory={redo.inventory} status={redoSourceStatuses.get(row.id)} busy={redo.busy} onOpen={openRedoSource} onRemove={()=>updateRedoSource(row,false)} languageLabel={languageLabel}/>)}
         </section> : <section>
           <div className="mb-5 flex flex-wrap items-center gap-3">
             <button className="tsugi-read-action" disabled={busy} onClick={() => { setSource(''); setBrowse(null); void run(loadSources); }}><FiArrowLeft aria-hidden /><Trans id="Sources">Sources</Trans></button>
@@ -2283,9 +2178,11 @@ function SeriesArtwork({manga,imported,visible,featured=false,fallbackEnabled=fa
     {featured?<div className="tsugi-spotlight-source-cover">{cover}</div>:cover}</>;
 }
 function MangaCover({ manga, imported, visible=true, fallbackEnabled = false, onHeroCover, meter, focusFrame }: { manga: Manga; imported?:ImportedLibraryTitle;visible?:boolean;fallbackEnabled?: boolean; onHeroCover?(cover:HeroCover|null|undefined):void; meter?:React.ReactNode;focusFrame?:boolean }) {
-  return <SourceMangaCover key={JSON.stringify([manga.id,manga.sourceId,manga.readerIdentity,manga.thumbnailUrl,imported?.key])} manga={manga} imported={imported} visible={visible} fallbackEnabled={fallbackEnabled} onHeroCover={onHeroCover} meter={meter} focusFrame={focusFrame}/>;
+  const nativeCover=parseScancoreCover(manga.scancoreCover,manga.id,manga.sourceId);
+  const scancoreMarker=manga.scancoreCover!==undefined;
+  return <SourceMangaCover nativeCover={nativeCover} scancoreMarker={scancoreMarker} key={JSON.stringify([manga.id,manga.sourceId,manga.readerIdentity,manga.thumbnailUrl,nativeCover?.receipt,scancoreMarker,imported?.key])} manga={manga} imported={imported} visible={visible} fallbackEnabled={fallbackEnabled} onHeroCover={onHeroCover} meter={meter} focusFrame={focusFrame}/>;
 }
-function SourceMangaCover({ manga, imported, visible, fallbackEnabled, onHeroCover, meter, focusFrame }: { manga: Manga; imported?:ImportedLibraryTitle;visible:boolean;fallbackEnabled: boolean; onHeroCover?(cover:HeroCover|null|undefined):void; meter?:React.ReactNode;focusFrame?:boolean }) {
+function SourceMangaCover({ manga, imported, visible, fallbackEnabled, onHeroCover, meter, focusFrame,nativeCover,scancoreMarker }: { manga: Manga; imported?:ImportedLibraryTitle;visible:boolean;nativeCover?:ScancoreCoverSelection;scancoreMarker:boolean;fallbackEnabled: boolean; onHeroCover?(cover:HeroCover|null|undefined):void; meter?:React.ReactNode;focusFrame?:boolean }) {
   const box = React.useRef<HTMLDivElement>(null);
   const custom=useCustomMangaCover(customCoverKeys(imported,manga),visible,box);
   const jacket=useCatalogueJacket(imported,visible&&!custom.pending&&!custom.url,box);
@@ -2293,12 +2190,14 @@ function SourceMangaCover({ manga, imported, visible, fallbackEnabled, onHeroCov
   const [url, setUrl] = React.useState('');
   const [failed, setFailed] = React.useState(false);
   const [fallback, setFallback] = React.useState('');
+  const sourceCoverAvailable=!!nativeCover||(!scancoreMarker&&!!manga.thumbnailUrl);
   React.useEffect(() => {
     const node = box.current;
     const id = Number(manga.id);
     setUrl(''); setFailed(false);
-    if (!node || !useSource || !manga.thumbnailUrl || !Number.isSafeInteger(id) || id < 1) return;
-    const cached=peekReaderCover(id);
+    if (!node || !useSource || !sourceCoverAvailable || (nativeCover&&!visible) || !Number.isSafeInteger(id) || id < 1) return;
+    // Scancore is intentionally never served from the legacy numeric-ID cache.
+    const cached=nativeCover?undefined:peekReaderCover(id);
     if(cached){
       const alreadyLoaded=URL.createObjectURL(cached);
       setUrl(alreadyLoaded);
@@ -2309,24 +2208,29 @@ function SourceMangaCover({ manga, imported, visible, fallbackEnabled, onHeroCov
     const observer = new IntersectionObserver((entries) => {
       if (!entries.some((entry) => entry.isIntersecting)) return;
       observer.disconnect();
-      void readImage({ kind: 'cover', id }, controller.signal).then((image) => {
+      void readImage(nativeCover?{kind:'scancore-cover',...nativeCover}:{kind:'cover',id}, controller.signal).then((image) => {
         if (controller.signal.aborted) { URL.revokeObjectURL(image); return; }
         objectUrl = image; setUrl(image);
       }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
     }, { rootMargin: '200px' });
     observer.observe(node);
-    return () => { controller.abort(); observer.disconnect(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [manga.id, manga.thumbnailUrl,useSource]);
+    const unsubscribe=nativeCover?subscribeScancoreCoverInvalidation(()=>{
+      controller.abort();observer.disconnect();
+      if(objectUrl){URL.revokeObjectURL(objectUrl);objectUrl='';}
+      setUrl('');setFailed(true);
+    }):()=>{};
+    return () => { unsubscribe();controller.abort(); observer.disconnect(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [manga.id, manga.thumbnailUrl,useSource,sourceCoverAvailable,nativeCover?.receipt,nativeCover?.source,nativeCover?.language,nativeCover?visible:true]);
   React.useLayoutEffect(()=>{
     if(!onHeroCover)return;
-    const pending=custom.pending||jacket.pending||!!custom.url||!!jacket.url||(!failed&&!!manga.thumbnailUrl);
+    const pending=custom.pending||jacket.pending||!!custom.url||!!jacket.url||(!failed&&sourceCoverAvailable);
     onHeroCover(pending?undefined:null);
     if(pending&&!custom.url&&!jacket.url&&!url){
       const timeout=setTimeout(()=>onHeroCover(null),6500);
       return ()=>clearTimeout(timeout);
     }
-  },[custom.pending,custom.url,jacket.pending,jacket.url,failed,manga.thumbnailUrl,url,onHeroCover]);
-  const eligible = !custom.url&&!custom.pending&&!imported&&mayLookUpCover(fallbackEnabled, manga.inLibrary, !manga.thumbnailUrl || failed);
+  },[custom.pending,custom.url,jacket.pending,jacket.url,failed,sourceCoverAvailable,url,onHeroCover]);
+  const eligible = !custom.url&&!custom.pending&&!imported&&mayLookUpCover(fallbackEnabled, manga.inLibrary, !sourceCoverAvailable || failed);
   React.useEffect(() => {
     setFallback('');
     const node = box.current;

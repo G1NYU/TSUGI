@@ -2,20 +2,20 @@ import { parseSourceFeedPreferences, type SourceFeedMode, type SourceFeedPrefere
 
 export type FeedSource = { id: string; name: string; lang: string; displayName?: string; supportsLatest: boolean };
 export type FeedManga = { id: number; sourceId: string; title: string; author: string | null; thumbnailUrl: string | null; inLibrary: boolean };
-export type FeedCatalogue = { mangas: FeedManga[]; hasNextPage: boolean };
+export type FeedCatalogue<Item = FeedManga> = { mangas: Item[]; hasNextPage: boolean };
 export type FeedRequest = { source: string; mode: SourceFeedMode; page: number };
-export type FeedRow = {
+export type FeedRow<Item = FeedManga> = {
   sourceId: string; mode: SourceFeedMode; page: number; requestedPage?: number;
   status: 'idle' | 'queued' | 'loading' | 'ready' | 'error';
-  result?: FeedCatalogue; error?: 'request' | 'invalid';
+  result?: FeedCatalogue<Item>; error?: 'request' | 'invalid';
 };
-export type SourceFeedSnapshot = {
-  rows: FeedRow[]; busy: boolean; stopping: boolean; completed: number; total: number;
+export type SourceFeedSnapshot<Item = FeedManga> = {
+  rows: FeedRow<Item>[]; busy: boolean; stopping: boolean; completed: number; total: number;
   phase: 'idle' | 'running' | 'complete' | 'stopped';
 };
 export const MAX_FEED_PAGE = 1000;
 export const MAX_FEED_TITLES = 200;
-class InvalidFeedResponse extends Error {}
+export class InvalidFeedResponse extends Error {}
 function invalid(): never { throw new InvalidFeedResponse('invalid-feed-response'); }
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid();
@@ -67,23 +67,25 @@ export function parseFeedCatalogue(value: unknown, expectedSource: string): Feed
 
 /** One catalogue request at a time. An issued native request cannot be aborted;
  * cancellation invalidates its reply and stops dispatching further sources. */
-export class SourceFeedController {
+export class FeedController<Item> {
   private sources = new Map<string, FeedSource>();
   private configuration = '';
   private active = false;
   private generation = 0;
   private queue: FeedRequest[] = [];
   private listeners = new Set<() => void>();
-  private state: SourceFeedSnapshot = { rows: [], busy: false, stopping: false, completed: 0, total: 0, phase: 'idle' };
-  constructor(private fetchCatalogue: (request: FeedRequest) => Promise<unknown>) {}
+  private state: SourceFeedSnapshot<Item> = { rows: [], busy: false, stopping: false, completed: 0, total: 0, phase: 'idle' };
+  constructor(private fetchCatalogue: (request: FeedRequest) => Promise<unknown>,
+    private parseCatalogue: (value: unknown, request: FeedRequest) => FeedCatalogue<Item>,
+    private parsePreferences: (value: unknown) => SourceFeedPreferences) {}
   getSnapshot = () => this.state;
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
-  private publish(patch: Partial<SourceFeedSnapshot>) {
+  private publish(patch: Partial<SourceFeedSnapshot<Item>>) {
     this.state = { ...this.state, ...patch };
     for (const listener of this.listeners) listener();
   }
   configure(preferences: SourceFeedPreferences, sources: FeedSource[]) {
-    const selection = parseSourceFeedPreferences(preferences);
+    const selection = this.parsePreferences(preferences);
     const configuration = JSON.stringify([selection.sources, sources]);
     if (configuration === this.configuration) return;
     this.cancel();
@@ -155,8 +157,8 @@ export class SourceFeedController {
     while (this.active && generation === this.generation && this.queue.length) {
       const request = this.queue.shift()!;
       this.publish({ rows: this.state.rows.map(row => row.sourceId === request.source ? { ...row, status: 'loading' } : row) });
-      let result: FeedCatalogue | undefined, error: FeedRow['error'];
-      try { result = parseFeedCatalogue(await this.fetchCatalogue(request), request.source); }
+      let result: FeedCatalogue<Item> | undefined, error: FeedRow['error'];
+      try { result = this.parseCatalogue(await this.fetchCatalogue(request), request); }
       catch (reason) { error = reason instanceof InvalidFeedResponse ? 'invalid' : 'request'; }
       if (!this.active || generation !== this.generation) break;
       this.publish({ completed: this.state.completed + 1, rows: this.state.rows.map(row => row.sourceId !== request.source ? row : result
@@ -164,5 +166,12 @@ export class SourceFeedController {
         : { ...row, status: 'error', error, requestedPage: request.page }) });
     }
     this.publish({ busy: false, stopping: false, phase: generation !== this.generation ? 'idle' : this.state.stopping ? 'stopped' : 'complete' });
+  }
+}
+
+/** Legacy numeric identity adapter; never activated by the Kotatsu Feed. */
+export class SourceFeedController extends FeedController<FeedManga> {
+  constructor(fetchCatalogue: (request: FeedRequest) => Promise<unknown>) {
+    super(fetchCatalogue, (value, request) => parseFeedCatalogue(value, request.source), parseSourceFeedPreferences);
   }
 }

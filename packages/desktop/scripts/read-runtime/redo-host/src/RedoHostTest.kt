@@ -229,7 +229,8 @@ internal class RedoHostTest {
     private fun weebFixture(author: String, fetchedPages: MutableList<String> = mutableListOf(),
                             imageFault: ImageFault? = null, catalogueStatus: Int? = null,
                             chapterLabel: String = "Chapter 1",
-                            middleImage: ByteArray = png, middleMime: String = "image/png"): RedoSourceSession {
+                            middleImage: ByteArray = png, middleMime: String = "image/png",
+                            chapterHtml: String? = null): RedoSourceSession {
         val domain = "weebcentral.com"
         val images = "original-images.example.org"
         val html = "text/html".toMediaType()
@@ -262,9 +263,9 @@ internal class RedoHostTest {
                     <section x-data><section><img src="https://$images/cover.png"><ul></ul></section><section><h1>Original Weeb title</h1></section></section>
                     <div x-data><a href="/chapters/original-chapter"><span class="flex"><span>$chapterLabel</span></span></a></div>
                     """.toResponseBody(html)
-                domain to "/chapters/original-chapter/images" -> """
+                domain to "/chapters/original-chapter/images" -> (chapterHtml ?: """
                     <section x-data="scroll"><img src="https://$images/first.png"><img src="https://$images/middle.png"><img src="https://$images/last.png"></section>
-                    """.toResponseBody(html)
+                    """).toResponseBody(html)
                 images to "/middle.png" -> middleImage.toResponseBody(middleMime.toMediaType())
                 images to "/cover.png", images to "/first.png", images to "/last.png" -> png.toResponseBody("image/png".toMediaType())
                 else -> throw IOException("Unexpected original Weeb fixture request; no live access")
@@ -403,6 +404,30 @@ internal class RedoHostTest {
         assertFalse(json.toString().contains("original-weeb"))
         assertFalse(json.toString().contains("weebcentral.com"))
         return json
+    }
+
+    @Test
+    fun pageManifestAndLocatorDiagnosticsAreDistinct(): Unit = runBlocking {
+        for ((html, reason) in listOf(
+            """<section x-data="changed"><img src="https://original-images.example.org/first.png"></section>""" to "empty-page-manifest",
+            """<section x-data="scroll"><img src="https://original-images.example.org/first.png"><img src="https://original-images.example.org/first.png"></section>""" to "invalid-page-manifest",
+        )) {
+            val fetched = mutableListOf<String>()
+            val session = weebFixture("Original creator", fetched, chapterHtml = html)
+            val title = session.first(CatalogueMode.POPULAR).items.single()
+            val chapter = session.details(title.id).chapters.single()
+            val result = wireError(session, JSONObject().put("kind", "chapter").put("mangaId", title.id).put("id", chapter.id))
+            assertEquals(reason, result.getString("error"))
+            assertTrue(fetched.isEmpty())
+        }
+        val invalid = weebFixture("Original creator", chapterHtml =
+            """<section x-data="scroll"><img src="http://original-images.example.org/first.png"></section>""")
+        val title = invalid.first(CatalogueMode.POPULAR).items.single()
+        val chapter = invalid.details(title.id).chapters.single()
+        assertEquals(1, invalid.openChapter(title.id, chapter.id).count)
+        val result = wireError(invalid, JSONObject().put("kind", "page").put("chapterId", chapter.id).put("index", 0))
+        assertEquals("unsupported-page-locator", result.getString("error"))
+        Unit
     }
 
     @Test

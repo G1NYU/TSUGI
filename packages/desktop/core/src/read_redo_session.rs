@@ -92,6 +92,7 @@ pub enum ReplyData {
 pub enum HostError {
     Rejected, Unsupported, SourceFailed, Timeout,
     HttpStatus, BrowserVerification, UnsupportedImageMime, InvalidImage,
+    EmptyPageManifest, InvalidPageManifest, UnsupportedPageLocator,
 }
 
 impl HostError {
@@ -105,11 +106,14 @@ impl HostError {
             Self::BrowserVerification => "browser-verification",
             Self::UnsupportedImageMime => "unsupported-image-mime",
             Self::InvalidImage => "invalid-image",
+            Self::EmptyPageManifest => "empty-page-manifest",
+            Self::InvalidPageManifest => "invalid-page-manifest",
+            Self::UnsupportedPageLocator => "unsupported-page-locator",
         }
     }
 }
 
-fn diagnostic_line(request: &SessionRequest, reason: &'static str, status: Option<u16>) -> String {
+fn diagnostic_line(source: &str, request: &SessionRequest, reason: &'static str, status: Option<u16>) -> String {
     let stage = match request {
         SessionRequest::Ready => "ready",
         SessionRequest::First { .. } | SessionRequest::Next => "catalogue",
@@ -122,16 +126,17 @@ fn diagnostic_line(request: &SessionRequest, reason: &'static str, status: Optio
         SessionRequest::CloseChapter { .. } => "close-chapter",
         SessionRequest::Shutdown => "shutdown",
     };
+    let source=if valid_source(source) {source} else {"unknown"};
     match status {
-        Some(status) => format!("Kotatsu Reader stage={stage} reason={reason} http={status}"),
-        None => format!("Kotatsu Reader stage={stage} reason={reason}"),
+        Some(status) => format!("Kotatsu Reader source={source} stage={stage} reason={reason} http={status}"),
+        None => format!("Kotatsu Reader source={source} stage={stage} reason={reason}"),
     }
 }
 
 #[derive(Debug)]
 pub enum SessionOutcome {
     Data { data: ReplyData, image: Vec<u8> },
-    Rejected(HostError),
+    Rejected(HostError, Option<u16>),
 }
 
 #[derive(Serialize)]
@@ -308,8 +313,12 @@ fn validate_reply(source: &str, seq: u32, request: &SessionRequest, reply: WireR
             && !matches!(request, SessionRequest::Cover { .. } | SessionRequest::Page { .. }) {
             return Err(INVALID);
         }
-        log::warn!("{}", diagnostic_line(request, error.reason(), envelope.http_status));
-        return Ok(SessionOutcome::Rejected(error));
+        if matches!(error, HostError::EmptyPageManifest | HostError::InvalidPageManifest)
+            && !matches!(request, SessionRequest::Chapter { .. }) { return Err(INVALID); }
+        if matches!(error, HostError::UnsupportedPageLocator)
+            && !matches!(request, SessionRequest::Page { .. }) { return Err(INVALID); }
+        log::warn!("{}", diagnostic_line(source, request, error.reason(), envelope.http_status));
+        return Ok(SessionOutcome::Rejected(error,envelope.http_status));
     }
     if envelope.http_status.is_some() { return Err(INVALID); }
     let data = envelope.data.ok_or(INVALID)?;
@@ -450,7 +459,7 @@ impl NativeSession {
                     IO_FAILED => Some("pipe"),
                     _ => Some("pipe-or-protocol"),
                 };
-                if let Some(reason) = reason { log::warn!("{}", diagnostic_line(&request, reason, None)); }
+                if let Some(reason) = reason { log::warn!("{}", diagnostic_line(&self.source, &request, reason, None)); }
                 self.terminate();
             }
             Ok(SessionOutcome::Data { data: ReplyData::Closed, .. })
@@ -576,17 +585,22 @@ mod tests {
             ("browser-verification", HostError::BrowserVerification, None),
             ("unsupported-image-mime", HostError::UnsupportedImageMime, None),
             ("invalid-image", HostError::InvalidImage, None),
+            ("unsupported-page-locator",HostError::UnsupportedPageLocator,None),
+            ("empty-page-manifest",HostError::EmptyPageManifest,None),
+            ("invalid-page-manifest",HostError::InvalidPageManifest,None),
         ] {
             let mut value = json!({"version":1,"seq":1,"data":null,"error":error,"bodyBytes":0});
             if let Some(status) = status { value["httpStatus"] = json!(status); }
             let reply = read_reply(&mut Cursor::new(frame(value, &[]))).unwrap();
             let page = SessionRequest::Page { chapter_id: "private-chapter-canary".into(), index: 42 };
-            let (request, stage) = if matches!(expected, HostError::UnsupportedImageMime | HostError::InvalidImage) {
+            let chapter = SessionRequest::Chapter { manga_id:"private-manga-canary".into(),id:"private-chapter-canary".into()};
+            let (request, stage) = if matches!(expected, HostError::UnsupportedImageMime | HostError::InvalidImage|HostError::UnsupportedPageLocator) {
                 (&page, "page")
-            } else { (&request, "catalogue") };
-            assert!(matches!(validate_reply(source,1,request,reply).unwrap(), SessionOutcome::Rejected(reason) if reason == expected));
-            let line = diagnostic_line(request, expected.reason(), status);
-            let mut expected = format!("Kotatsu Reader stage={stage} reason={error}");
+            } else if matches!(expected,HostError::EmptyPageManifest|HostError::InvalidPageManifest) {(&chapter,"chapter")}
+            else { (&request, "catalogue") };
+            assert!(matches!(validate_reply(source,1,request,reply).unwrap(), SessionOutcome::Rejected(reason, got_status) if reason == expected && got_status==status));
+            let line = diagnostic_line(source,request, expected.reason(), status);
+            let mut expected = format!("Kotatsu Reader source={source} stage={stage} reason={error}");
             if let Some(status) = status { expected.push_str(&format!(" http={status}")); }
             assert_eq!(line, expected);
         }
@@ -602,10 +616,14 @@ mod tests {
         assert!(read_reply(&mut Cursor::new(frame(value,&[]))).is_err());
         let value = json!({"version":1,"seq":1,"data":null,"error":"invalid-image","bodyBytes":0});
         assert_eq!(validate_reply(source,1,&request,read_reply(&mut Cursor::new(frame(value,&[]))).unwrap()).unwrap_err(),INVALID);
+        for error in ["unsupported-page-locator","empty-page-manifest","invalid-page-manifest"] {
+            let value=json!({"version":1,"seq":1,"data":null,"error":error,"bodyBytes":0});
+            assert_eq!(validate_reply(source,1,&request,read_reply(&mut Cursor::new(frame(value,&[]))).unwrap()).unwrap_err(),INVALID);
+        }
         let page = SessionRequest::Page { chapter_id: "private-chapter-canary".into(), index: 42 };
-        assert_eq!(diagnostic_line(&page,"invalid-image",None), "Kotatsu Reader stage=page reason=invalid-image");
+        assert_eq!(diagnostic_line(source,&page,"invalid-image",None), "Kotatsu Reader source=MANGADEX stage=page reason=invalid-image");
         let title = SessionRequest::Restore { saved: SavedTitle { id: "private-title-canary".into(), title: "private-name-canary".into(), locator: "https://private-url-canary.invalid".into(), cover_locator: Some("private-cover-canary".into()) } };
-        assert_eq!(diagnostic_line(&title,"pipe",None), "Kotatsu Reader stage=restore reason=pipe");
+        assert_eq!(diagnostic_line(source,&title,"pipe",None), "Kotatsu Reader source=MANGADEX stage=restore reason=pipe");
     }
 
     #[test]
@@ -708,7 +726,7 @@ mod tests {
     fn data(outcome: SessionOutcome) -> (ReplyData, Vec<u8>) {
         match outcome {
             SessionOutcome::Data { data, image } => (data, image),
-            SessionOutcome::Rejected(error) => panic!("unexpected host rejection: {error:?}"),
+            SessionOutcome::Rejected(error,_) => panic!("unexpected host rejection: {error:?}"),
         }
     }
 
@@ -751,7 +769,7 @@ mod tests {
         assert_eq!(items.len(), 2);
         assert_eq!(data(session.request(page(), &stopped).unwrap()).1, image);
         data(session.request(SessionRequest::CloseChapter { id: chapter.clone() }, &stopped).unwrap());
-        assert!(matches!(session.request(page(), &stopped).unwrap(), SessionOutcome::Rejected(HostError::Rejected)));
+        assert!(matches!(session.request(page(), &stopped).unwrap(), SessionOutcome::Rejected(HostError::Rejected,None)));
         data(session.request(SessionRequest::Shutdown, &stopped).unwrap());
         assert!(session.child.try_wait().unwrap().is_some());
         assert_eq!(session.request(SessionRequest::Next, &stopped).unwrap_err(), CLOSED);

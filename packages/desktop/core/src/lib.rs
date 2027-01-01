@@ -59,6 +59,8 @@ pub mod player;
 pub mod read_runtime;
 #[cfg(windows)]
 pub mod read_redo;
+#[cfg(any(windows,test))]
+mod read_redo_health_hash;
 #[cfg(windows)]
 pub mod read_redo_session;
 #[cfg(windows)]

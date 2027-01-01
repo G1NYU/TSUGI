@@ -33,6 +33,7 @@ export type EngineSourceInventory = {
   totalCount: number;
   complete: boolean;
   revision?: string; // Full native-owned compiled parser revision.
+  healthRuntime?: string; // Optional verified package/native executable fingerprint.
 };
 export type EngineReadRequest =
   | { kind: 'capabilities' }

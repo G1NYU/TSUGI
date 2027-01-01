@@ -213,6 +213,9 @@ import { verifySharedSidebarCorrectionsBrowser } from './shared-sidebar-correcti
 import { verifyWorkspaceAtmosphereBrowser } from './workspace-atmosphere-browser.mjs';
 import { verifyReaderExtensionRecoveryBrowser } from './reader-extension-recovery-browser.mjs';
 import { verifyRedoReaderBrowser } from './redo-reader-browser.mjs';
+import { verifyReaderProviderTransitionBrowser } from './reader-provider-transition-browser.mjs';
+import { verifyKotatsuFeedBrowser } from './reader-feed-kotatsu-browser.mjs';
+import { verifyKotatsuHealthBrowser, verifyKotatsuSourceAssessmentBrowser } from './reader-kotatsu-health-browser.mjs';
 import { pathToFileURL } from 'node:url';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -643,7 +646,8 @@ readerSmoke: try {
             } else if (q.kind === 'source-inventory' && q.engine === engine) {
               const nodes = [[sourceId,sourceName,'en'],['FRENCH','Fixture French','fr'],['PORTUGUESE','Fixture Portuguese','pt-BR'],['UNKNOWN','Fixture unknown',''],['MULTILINGUAL','Fixture multilingual','all']]
                 .map(([id,name,lang]) => ({ identity:identity('source',id), name,lang,displayName:null,supportsLatest:null,isConfigurable:null,contentWarning:null,contentType:'MANGA',sourceBinding:id===sourceId?(f.binding??'a'.repeat(64)):'b'.repeat(64),upstreamBroken:false, ...(f.sourceId ? {desktopReadable:id===sourceId,supportsSearch:id===sourceId,...(id===sourceId&&f.pageSupport ? {pageSupport:f.pageSupport}: {})} : {}) }));
-              data = { engine,nodes,totalCount:nodes.length,complete:true,revision:f.revision??'a'.repeat(40) };
+              if(Array.isArray(f.healthInventoryExtras)) for(const extra of f.healthInventoryExtras)nodes.push({identity:identity('source',extra.id),name:extra.id,lang:'en',displayName:null,supportsLatest:false,isConfigurable:null,contentWarning:null,contentType:'MANGA',sourceBinding:extra.binding,upstreamBroken:false,desktopReadable:true,supportsSearch:true,...(extra.pageSupport?{pageSupport:extra.pageSupport}:{})});
+              data = { engine,nodes,totalCount:nodes.length,complete:true,revision:f.revision??'a'.repeat(40),...(f.healthRuntime?{healthRuntime:f.healthRuntime}:{}) };
             } else if (q.kind === 'catalogue' && same(q.source,'source',sourceId) && [1,2].includes(q.page)) {
               if(f.failCatalogue)error='Fixture catalogue failure';else data = { engine,source:q.source,items:q.page===1?[title]:[],nextPage:q.page===1?2:null };
             } else if (q.kind === 'manga' && same(q.manga,'manga',mangaId)) {
@@ -666,13 +670,13 @@ readerSmoke: try {
               if(f.unsupportedChapter){error='This source requires a feature Kotatsu Reader does not support.';break;}
               if(f.failChapter){error='Fixture chapter unavailable';break;}
               f.active='redo-'+(++state.serial).toString(16).padStart(32,'0');
-              data={identity:q.chapter,session:f.active,pageCount:2,resume:f.progress??{index:0,pageCount:2,finished:false}};
-            } else if (q.kind === 'session-page' && session() && [0,1].includes(q.index)) {
+              data={identity:q.chapter,session:f.active,pageCount:f.pageCount??2,resume:f.progress??{index:0,pageCount:f.pageCount??2,finished:false}};
+            } else if (q.kind === 'session-page' && session() && Number.isInteger(q.index)&&q.index>=0&&q.index<(f.pageCount??2)) {
               const path=image();
               (state.redoPagePaths ??= {})[path]=q.index;
               data={path,index:q.index,session:q.session};
-            } else if (q.kind === 'progress' && session() && [0,1].includes(q.index)) {
-              f.progress={index:q.index,pageCount:2,finished:q.finished||!!f.progress?.finished};data=f.progress;
+            } else if (q.kind === 'progress' && session() && Number.isInteger(q.index)&&q.index>=0&&q.index<(f.pageCount??2)) {
+              f.progress={index:q.index,pageCount:f.pageCount??2,finished:q.finished||!!f.progress?.finished};data=f.progress;
             } else if (q.kind === 'close-chapter') {
               const closed=session(); if(closed)f.active=null;data={closed};
             } else { error='Unexpected engine fixture request: '+q.kind; }
@@ -805,9 +809,9 @@ readerSmoke: try {
             if (state.redoFixture?.testOrigins) {
               const entries=state.stores.map((store,index)=>({
                 pkgName:'org.tsugi.originfixture'+index,name:'Comic source '+(index+1),lang:'en',versionName:'1.6',
-                storeIndexUrl:store.indexUrl,isInstalled:false,isObsolete:false
+                storeIndexUrl:store.indexUrl,isInstalled:state.redoFixture.testOrigins==='installed-recovery',isObsolete:false
               }));
-              data=nodes(entries.filter(row=>!a.store || a.store===row.storeIndexUrl));
+              data=nodes(entries.filter(row=>(!a.store || a.store===row.storeIndexUrl)&&(!a.query||row.name.toLowerCase().includes(a.query.toLowerCase()))));
               break;
             }
             if (state.recoverExtensionFixture) {
@@ -922,6 +926,10 @@ readerSmoke: try {
   const independentFailures = [];
   const attemptedVerifiers = new Set();
   const independentVerifiers = [
+    ['verifyReaderProviderTransitionBrowser', browser => verifyReaderProviderTransitionBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyKotatsuFeedBrowser', browser => verifyKotatsuFeedBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyKotatsuHealthBrowser', browser => verifyKotatsuHealthBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyKotatsuSourceAssessmentBrowser', browser => verifyKotatsuSourceAssessmentBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyExpressiveSettingsSlidersBrowser', browser => verifyExpressiveSettingsSlidersBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyKaiEditorialCalendar', browser => verifyKaiEditorialCalendar({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyKaiEdition', browser => verifyKaiEdition({browser,origin,installDesktopFixture,screenshotDir})],

@@ -2,6 +2,7 @@ import type { MihonReconstruction } from '@/lib/backup/mihon';
 import { t } from '@lingui/core/macro';
 import { appBridge, ask } from './bridge';
 import type { EngineReadRequest, ReaderIdentity } from './reader-engines';
+import { invalidateScancoreCovers, isScancoreCoverMutation, matchesScancoreCoverResponse, scancoreCoverEpoch, type ScancoreCoverAction } from './scancore-cover-contract';
 
 export type MangaProgressPatch = {
   identity:string; expectedRead:boolean; expectedBookmarked:boolean;
@@ -9,7 +10,15 @@ export type MangaProgressPatch = {
   markRead:boolean; bookmark:boolean; page?:number;
 };
 
+export type AidokuRepository = 'community'|'amqx'|'popmango';
+export type AidokuSourceKey = {repository:AidokuRepository;id:string};
+export type AidokuDirectoryRequest = {kind:'directory'|'saved-sources'}|{kind:'save-source'|'remove-source';source:AidokuSourceKey;expectedBinding:string}|{kind:'refresh-repository';repository:AidokuRepository;expectedIndexSha256:string};
+
+export type RedoCommunityRegion = 'EU'|'NA'|'LATAM'|'APAC'|'SOUTH_ASIA'|'MENA'|'AFRICA'|'OTHER';
 export type ReadAction =
+  | ScancoreCoverAction
+  | {kind:'redo-community-scores';region:RedoCommunityRegion;refresh:boolean}
+  | {kind:'aidoku';request:AidokuDirectoryRequest}
   | { kind: 'engine-read'; request: EngineReadRequest }
   | { kind: 'prepare' | 'status' | 'sources' | 'source-inventory' | 'library' | 'updates' | 'categories' | 'library-update-status' | 'start-library-update' | 'stores' | 'refresh-extensions' | 'trackers' }
   | { kind: 'history'; home?: boolean }
@@ -88,6 +97,7 @@ let sequence = 0;
 const closingChapters = new Map<string, number>();
 export async function readRequest<T>(action: ReadAction): Promise<T> {
   if (action.kind === 'prepare' ? !supportsReadingSection() : !supportsReading()) throw new Error(t({ id: "Reading is not available in this app.", message: "Reading is not available in this app." }));
+  if(isScancoreCoverMutation(action.kind))invalidateScancoreCovers();
   if (action.kind === 'device-sync-now' || action.kind === 'device-sync-pair' || action.kind === 'download-cleanup-candidates' || action.kind === 'review-download-cleanup' || action.kind === 'apply-download-cleanup' || action.kind === 'review-image-cache-cleanup' || action.kind === 'apply-image-cache-cleanup' || action.kind === 'source-preferences' || action.kind === 'review-source-permissions' || action.kind === 'revoke-source-permissions' || action.kind === 'apply-source-preference' || action.kind === 'begin-local-import' || action.kind === 'begin-vault-comic-import' || action.kind === 'apply-local-import' || action.kind === 'review-mihon-import' || action.kind === 'apply-mihon-import') {
     for (const [session, chapterId] of [...closingChapters]) await closeReadingChapter(chapterId, session);
   }
@@ -129,8 +139,8 @@ export function isReaderPagePath(path: unknown): path is string {
 // Reading pages take priority over queued covers, while one in-flight native
 // transfer remains atomic. Covers and icons cache compressed bytes only, not object URLs.
 type EnginePageAction = { kind: 'engine-read'; request: Extract<EngineReadRequest, { kind: 'session-page' }> | { kind: 'cover'; manga: ReaderIdentity<'manga'> } };
-type ImageAction = Extract<ReadAction, { kind: 'page' | 'extension-icon' }> | { kind: 'cover'; id: number } | EnginePageAction;
-type ImageJob = { action: ImageAction; signal?: AbortSignal; cacheTag?: string; retried?: boolean; resolve(url: string): void; reject(error: unknown): void };
+type ImageAction = Extract<ReadAction, { kind: 'page' | 'extension-icon' | 'scancore-cover' }> | { kind: 'cover'; id: number } | EnginePageAction;
+type ImageJob = { action: ImageAction; signal?: AbortSignal; cacheTag?: string; coverEpoch?:object; retried?: boolean; resolve(url: string): void; reject(error: unknown): void };
 const imageQueue: ImageJob[] = [];
 const coverCache = new Map<number | string, Blob>();
 const iconCache = new Map<string, Blob>();
@@ -174,23 +184,27 @@ function rememberCover(id: number | string, blob: Blob) {
     coverCache.delete(oldest);
   }
 }
-async function transferImage(action: ImageAction, signal?: AbortSignal, cacheTag?: string, allowRetry = false): Promise<string | null> {
+async function transferImage(action: ImageAction, signal?: AbortSignal, cacheTag?: string, allowRetry = false, epoch?:object): Promise<string | null> {
   signal?.throwIfAborted();
+  const scancore=action.kind==='scancore-cover';
+  if(scancore&&epoch!==scancoreCoverEpoch())throw new Error('Reader cover changed.');
   const iconKey = action.kind === 'extension-icon' ? JSON.stringify([action.package, cacheTag || '']) : undefined;
   const coverKey = action.kind === 'cover' ? action.id
     : action.kind === 'engine-read' && action.request.kind === 'cover'
-      ? JSON.stringify([action.request.manga.engine, action.request.manga.id]) : undefined;
+      ? engineCoverKey(action.request.manga, cacheTag) : undefined;
   const cached = coverKey !== undefined ? cachedCover(coverKey) : iconKey ? cachedIcon(iconKey) : undefined;
   if (cached) return URL.createObjectURL(cached);
   let result: { path: string; index?: number; session?: string; mangaId?: string };
   try {
     result = await readRequest<typeof result>(action);
   } catch (reason) {
-    if (allowRetry && coverKey !== undefined && reason instanceof Error && reason.message === 'Reading is busy. Try again.') return null;
+    if (allowRetry && (coverKey !== undefined || scancore) && reason instanceof Error && reason.message === 'Reading is busy. Try again.') return null;
     throw reason;
   }
-  signal?.throwIfAborted();
-  if (!isReaderPagePath(result.path) || (action.kind === 'page' && result.index !== action.index)
+  // On the Scancore lane, drain the owned single-slot response before
+  // observing component cancellation or a newer consent epoch.
+  if(!scancore)signal?.throwIfAborted();
+  if (!isReaderPagePath(result.path) || (scancore&&!matchesScancoreCoverResponse(result,action)) || (action.kind === 'page' && result.index !== action.index)
       || (action.kind === 'engine-read' && (action.request.kind === 'cover'
         ? result.mangaId !== action.request.manga.id
         : result.index !== action.request.index || result.session !== action.request.session)))
@@ -201,14 +215,15 @@ async function transferImage(action: ImageAction, signal?: AbortSignal, cacheTag
   // image capability while the previous request is still in flight.
   const response = await fetch(result.path, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
   // The host returns 404 for an expired local capability, not a provider response.
-  if (allowRetry && coverKey !== undefined && response.status === 404) {
+  if (allowRetry && (coverKey !== undefined || scancore) && response.status === 404) {
     await response.body?.cancel();
     return null;
   }
   if (!response.ok) throw new Error(t({ id: "Could not load reading image.", message: "Could not load reading image." }));
   const blob = await response.blob();
+  if(scancore&&epoch!==scancoreCoverEpoch())throw new Error('Reader cover changed.');
   signal?.throwIfAborted();
-  const limit = action.kind === 'extension-icon' ? 512 * 1024 : coverKey !== undefined ? 4 * 1024 * 1024 : 24 * 1024 * 1024;
+  const limit = action.kind === 'extension-icon' ? 512 * 1024 : (coverKey !== undefined || scancore) ? 4 * 1024 * 1024 : 24 * 1024 * 1024;
   const avifArtwork = action.kind === 'page' || action.kind === 'cover'
     || (action.kind === 'engine-read' && (action.request.kind === 'cover'
       ? action.request.manga.engine === 'suwayomi' || action.request.manga.engine === 'kotatsu-redo'
@@ -228,7 +243,7 @@ function pumpImages() {
     const [job] = imageQueue.splice(priority < 0 ? 0 : priority, 1);
     if (job.signal?.aborted) { job.reject(job.signal.reason); continue; }
     imageRunning = true;
-    void transferImage(job.action, job.signal, job.cacheTag, !job.retried).then(url => {
+    void transferImage(job.action, job.signal, job.cacheTag, !job.retried,job.coverEpoch).then(url => {
       if (url !== null) { job.resolve(url); return; }
       job.retried = true;
       // Do not hold the image slot during backoff or jump ahead of reading pages.
@@ -239,7 +254,7 @@ function pumpImages() {
 }
 export function readImage(action: ImageAction, signal?: AbortSignal, cacheTag?: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    imageQueue.push({ action, signal, cacheTag, resolve, reject });
+    imageQueue.push({ action, signal, cacheTag, coverEpoch:action.kind==='scancore-cover'?scancoreCoverEpoch():undefined, resolve, reject });
     pumpImages();
   });
 }
@@ -250,6 +265,13 @@ export function readEnginePage(request: Extract<EngineReadRequest, { kind: 'sess
 }
 
 /** Cover bytes use the common bounded queue, keyed by exact engine/title identity. */
-export function readEngineCover(manga: ReaderIdentity<'manga'>, signal?: AbortSignal): Promise<string> {
-  return readImage({ kind: 'engine-read', request: { kind: 'cover', manga } }, signal);
+function engineCoverKey(manga:ReaderIdentity<'manga'>, scope?:string) {
+  return JSON.stringify(scope ? [manga.engine,manga.id,scope] : [manga.engine,manga.id]);
+}
+/** Cache-only access for inactive feed sources, scoped to the exact approved source binding. */
+export function peekEngineCover(manga:ReaderIdentity<'manga'>, scope:string):Blob|undefined {
+  return coverCache.get(engineCoverKey(manga,scope));
+}
+export function readEngineCover(manga: ReaderIdentity<'manga'>, signal?: AbortSignal, scope?:string): Promise<string> {
+  return readImage({ kind: 'engine-read', request: { kind: 'cover', manga } }, signal,scope);
 }

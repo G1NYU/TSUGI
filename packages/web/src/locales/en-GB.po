@@ -32830,3 +32830,11 @@ msgstr "RS click"
 #: src/components/shell/controller-ui.tsx
 msgid "Shoulders & triggers"
 msgstr "Shoulders & triggers"
+
+#: src/app/kai/editorial-actions.ts
+msgid "Direct catalogue details require an AIOStreams server. Check your server connection."
+msgstr "Direct catalogue details require an AIOStreams server. Check your server connection."
+
+#: src/app/kai/editorial-actions.ts
+msgid "Could not verify this title on your AIO server. Check its metadata sources and try again."
+msgstr "Could not verify this title on your AIO server. Check its metadata sources and try again."
