@@ -260,7 +260,25 @@ function Get-ControllerErrorClass([string]$Text) {
     $checkpoint='none'
     $cm=[regex]::Match($first,'^Error: probe contained deadline: (wait-timeout): (before-entry|entry|arguments|environment|protected-file|loopback|decoy|invalid): checkpoint=((?:before-entry|entry|arguments|environment|protected-file|loopback|decoy|invalid),(?:not-started|reading|eof|io-error|oversize|unknown),(?:empty|partial|received|oversize),(?:zero|lt10ms|lt100ms|lt1s|ge1s|unavailable),(?:zero|lt10ms|lt100ms|lt1s|ge1s|unavailable),(?:active|exited|unknown),(?:active|exited|unknown),(?:one-active|one-exited|other|unknown),(?:exited|still-running|wait-failed|unexpected|not-observed))$')
     if ($cm.Success) {$wait=$cm.Groups[1].Value;$phase=$cm.Groups[2].Value;$checkpoint=$cm.Groups[3].Value}
-    [pscustomobject]@{kind=$kind;os=$os;hr=$hr;probePhase=$phase;waitReason=$wait;checkpoint=$checkpoint}
+    # Exact trusted probe's process exit DWORD, after verified Job reaping.
+    # Fixed NTSTATUS categories from Microsoft MS-ERREF; a number is only
+    # a status hint, not proof of which loader DLL or policy caused failure.
+    $childExit='none';$childClass='none';$childState='none'
+    $ce=[regex]::Match($first,'^Error: probe did not complete successfully: (before-entry|entry|arguments|environment|protected-file|loopback|decoy|invalid): child=(0x[0-9a-f]{8}),((?:not-started|reading|eof|io-error|oversize|unknown),(?:empty|partial|received|oversize),(?:zero|lt10ms|lt100ms|lt1s|ge1s|unavailable),(?:zero|lt10ms|lt100ms|lt1s|ge1s|unavailable),(?:empty|small|large),(?:parsed|invalid),job-reaped-0-of-1)$')
+    if ($ce.Success){
+      $phase=$ce.Groups[1].Value;$childExit=$ce.Groups[2].Value;$childState=$ce.Groups[3].Value
+      $childClass=switch -CaseSensitive ($childExit) {
+        '0x00000000' {'zero-exit'} '0x00000001' {'generic-nonzero'}
+        '0xc0000005' {'STATUS_ACCESS_VIOLATION'} '0xc0000017' {'STATUS_NO_MEMORY'}
+        '0xc0000022' {'STATUS_ACCESS_DENIED'} '0xc000007a' {'STATUS_PROCEDURE_NOT_FOUND'}
+        '0xc000007b' {'STATUS_INVALID_IMAGE_FORMAT'} '0xc0000135' {'STATUS_DLL_NOT_FOUND'}
+        '0xc0000138' {'STATUS_ORDINAL_NOT_FOUND'} '0xc0000139' {'STATUS_ENTRYPOINT_NOT_FOUND'}
+        '0xc0000142' {'STATUS_DLL_INIT_FAILED'} '0xc000026b' {'STATUS_DLL_INIT_FAILED_LOGOFF'}
+        '0xc0000361' {'STATUS_ACCESS_DISABLED_BY_POLICY_DEFAULT'} '0xc0000409' {'STATUS_STACK_BUFFER_OVERRUN'}
+        '0xc0000428' {'STATUS_INVALID_IMAGE_HASH'} default {'unclassified'}
+      }
+    }
+    [pscustomobject]@{kind=$kind;os=$os;hr=$hr;probePhase=$phase;waitReason=$wait;checkpoint=$checkpoint;childExit=$childExit;childExitClass=$childClass;childState=$childState}
 }
 function Report-ControllerStageFailure([string]$Role,[bool]$Exited) {
     if (!$Exited) {Write-Host "Controller stage diagnostic: role=$Role; exited=False; reason=stage-timeout";return}
@@ -284,7 +302,7 @@ function Report-ControllerStageFailure([string]$Role,[bool]$Exited) {
             }
             if ($stream.ReadByte() -ne -1) {throw 'Diagnostic stream grew'}
             $class=Get-ControllerErrorClass ([Text.UTF8Encoding]::new($false,$true).GetString($bytes))
-            Write-Host "Controller stage diagnostic: role=$Role; exited=True; exitCode=$code; stderrBytes=$length; stdoutBytes=$stdoutLength; class=$($class.kind); os=$($class.os); hr=$($class.hr); probePhase=$($class.probePhase); waitReason=$($class.waitReason); checkpoint=$($class.checkpoint)"
+            Write-Host "Controller stage diagnostic: role=$Role; exited=True; exitCode=$code; stderrBytes=$length; stdoutBytes=$stdoutLength; class=$($class.kind); os=$($class.os); hr=$($class.hr); probePhase=$($class.probePhase); waitReason=$($class.waitReason); checkpoint=$($class.checkpoint); childExit=$($class.childExit); childExitClass=$($class.childExitClass); childState=$($class.childState)"
         } finally {$stream.Dispose()}
     } catch {Write-Host "Controller stage diagnostic: role=$Role; exited=True; reason=bounded-diagnostic-unavailable"}
 }

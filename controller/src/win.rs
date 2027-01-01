@@ -883,7 +883,17 @@ fn launch<T: Send + 'static>(
         } else {
             if exit!=0 || !err.is_empty() || reply.is_err(){
                 if let Some(progress)=probe_progress{
-                    bail!("probe did not complete successfully: {}",probe_phase(progress.phase.load(Ordering::Acquire)));
+                    // Exact trusted probe only, after verified process exit,
+                    // sole Job accounting and profile cleanup. The DWORD is
+                    // from GetExitCodeProcess on our own process handle, not
+                    // guest text or a reconstruction of stderr. No paths or
+                    // raw pipe bytes. Preserve the existing failure decision.
+                    let phase=probe_phase(progress.phase.load(Ordering::Acquire));
+                    let pipe=progress.pipe_state();let bytes=progress.byte_state();
+                    let proc_cpu=cpu_sample(proc.0,false);let thread_cpu=cpu_sample(th.0,true);
+                    let stderr=match err.len(){0=>"empty",1..=1024=>"small",_=>"large"};
+                    let response=if reply.is_ok(){"parsed"}else{"invalid"};
+                    bail!("probe did not complete successfully: {phase}: child=0x{exit:08x},{pipe},{bytes},{proc_cpu},{thread_cpu},{stderr},{response},job-reaped-0-of-1");
                 }
                 bail!("worker did not complete successfully");
             }
