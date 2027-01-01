@@ -42,20 +42,20 @@ fn main() -> anyhow::Result<()> {
         Err(_) => std::process::exit(42),
     }
     milestone(b"QA-PROBE file\n")?;
-    match TcpStream::connect_timeout(
+    let timed_out = match TcpStream::connect_timeout(
         &SocketAddr::from(([127, 0, 0, 1], port)),
         Duration::from_millis(3500),
     ) {
-        Err(e) if e.kind() == ErrorKind::PermissionDenied || e.raw_os_error() == Some(10013) => (),
+        Err(e) if e.kind() == ErrorKind::PermissionDenied || e.raw_os_error() == Some(10013) => false,
         Ok(_) => std::process::exit(51),
-        Err(e) if e.kind() == ErrorKind::TimedOut => std::process::exit(52),
+        Err(e) if e.kind() == ErrorKind::TimedOut => true,
         Err(e) if e.kind() == ErrorKind::ConnectionRefused => std::process::exit(53),
         Err(_) => std::process::exit(54),
-    }
+    };
     milestone(b"QA-PROBE net\n")?;
     println!(
         "{}",
-        serde_json::json!({"protected_file_denied":true,"loopback_denied":true,"redirected_local_appdata":same,"qa_error_mode_inherited":inherited})
+        serde_json::json!({"protected_file_denied":true,"connect_timeout":timed_out,"pid":std::process::id(),"redirected_local_appdata":same,"qa_error_mode_inherited":inherited})
     );
     Ok(())
 }

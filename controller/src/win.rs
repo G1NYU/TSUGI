@@ -1029,10 +1029,23 @@ fn run(error_mode:&QaErrorMode) -> Result<serde_json::Value> {
         error_mode,
     )?;
     let probe_json: serde_json::Value = serde_json::from_slice(&result.context("probe reply")?)?;
+    let timed_out = probe_json["connect_timeout"] == true;
+    let child_id = probe_json["pid"].as_u64().context("missing probe pid")?;
     ensure!(
-        probe_json == json!({"protected_file_denied":true,"loopback_denied":true,"redirected_local_appdata":true,"qa_error_mode_inherited":true}),
+        probe_json == json!({"protected_file_denied":true,"connect_timeout":timed_out,"pid":child_id,"redirected_local_appdata":true,"qa_error_mode_inherited":true}),
         "sandbox proof failed"
     );
+    // A silent drop requires independent Windows filtering evidence from the admin-only grant directory.
+    if timed_out {
+        let proof = grants.join("probe-wfp");
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while !proof.try_exists()? {
+            ensure!(std::time::Instant::now() < deadline, "missing WFP denial");
+            thread::sleep(Duration::from_millis(100));
+        }
+        ensure!(fs::read_to_string(proof)? == format!("{child_id} {}", addr.port()), "wrong WFP denial");
+    }
+    let probe_json = json!({"protected_file_denied":true,"loopback_denied":true,"wfp_denial_verified":timed_out,"redirected_local_appdata":true,"qa_error_mode_inherited":true});
     ensure!(
         listener
             .accept()

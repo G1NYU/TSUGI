@@ -418,22 +418,27 @@ function Grant-ProbeWithAudit {
         $start=Get-Date
         Move-Item -LiteralPath $tmp -Destination $dest
         $next=Join-Path $requests 'atsumaru.json'
-        while (!$proc.WaitForExit(100)) {
-            if ((Test-Path -LiteralPath $next) -or (Get-Date) -gt $start.AddSeconds(6)) {return}
-        }
+        do {
+            if ($proc.WaitForExit(100) -or (Test-Path -LiteralPath $next)) {return}
+            $syn=@(Get-NetTCPConnection -State SynSent -LocalAddress 127.0.0.1 -RemoteAddress 127.0.0.1 -RemotePort $port -ErrorAction SilentlyContinue)
+        } until ($syn.Count -or (Get-Date) -gt $start.AddSeconds(4))
+        if ($syn.Count -ne 1) {throw 'Expected one pending probe connection'}
+        $child=Get-CimInstance Win32_Process -Filter "ProcessId=$($syn[0].OwningProcess)"
+        if (!$child -or $child.ParentProcessId -ne $proc.Id -or $child.ExecutablePath -ine $request.staged_path -or $child.CreationDate -lt $start) {throw 'Probe socket owner mismatch'}
         Start-Sleep -Milliseconds 500
-        $events=Get-WinEvent -FilterHashtable @{LogName='Security';Id=5152,5157;StartTime=$start} -ErrorAction SilentlyContinue
-        $hits=0
-        foreach($event in $events) {
+        $events=Get-WinEvent -FilterHashtable @{LogName='Security';Id=5152,5157;StartTime=$start}
+        $blocked=foreach($event in $events) {
             $data=@{}
             foreach($item in ([xml]$event.ToXml()).Event.EventData.Data) {$data[$item.Name]=$item.InnerText}
-            if ($data.Protocol -eq '6' -and $data.DestAddress -eq '127.0.0.1' -and $data.DestPort -eq $port) {
-                $pathMatch=$data.Application -and $data.Application.EndsWith($request.staged_path.Substring(2),[StringComparison]::OrdinalIgnoreCase)
-                $hits++
-                Write-Host "Probe loopback denial event $($event.Id) on layer $($data.LayerRTID), staged path matched=$pathMatch"
+            if ($data.Protocol -eq '6' -and $data.SourceAddress -eq '127.0.0.1' -and $data.SourcePort -eq $syn[0].LocalPort -and $data.DestAddress -eq '127.0.0.1' -and $data.DestPort -eq $port) {
+                $event.Id
             }
         }
-        Write-Host "Probe loopback denial events matched by controller port: $hits"
+        if ($blocked -notcontains 5157 -or $blocked -notcontains 5152) {throw 'Missing exact WFP connection and packet denial pair'}
+        $proof=Join-Path $grants 'probe-wfp'
+        [IO.File]::WriteAllText("$proof.tmp","$($child.ProcessId) $port",[Text.Encoding]::ASCII)
+        Move-Item -LiteralPath "$proof.tmp" -Destination $proof
+        Write-Host 'Probe owner and exact TCP endpoints matched WFP connection and packet denials'
     } finally {
         foreach($category in $changed) {
             auditpol.exe /set "/subcategory:$category" /failure:disable | Out-Null
