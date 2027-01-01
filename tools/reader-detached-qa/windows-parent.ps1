@@ -29,6 +29,30 @@ function Assert-AnyFirewallField([string]$Field,$Value) {
   $values=@($Value)
   if($values.Count -ne 1 -or $values[0] -isnot [string] -or $values[0] -ine 'Any'){throw "Active firewall scope mismatch: $Field (expected single Any, count=$($values.Count))"}
 }
+# NetSecurity's InterfaceType parameter is an enum (Any/Wired/Wireless/
+# RemoteAccess). Its CIM adapter may return the actual generated enum rather
+# than a literal string. Compare the exact installed NetSecurity parameter
+# type, never coerce a numeric value, boolean, arbitrary enum or object.
+function Assert-AnyFirewallInterfaceType($Value) {
+  $values=@($Value)
+  if($values.Count -ne 1 -or $null -eq $values[0]){throw "Active firewall scope mismatch: InterfaceType.InterfaceType (expected single Any, count=$($values.Count))"}
+  $item=$values[0]
+  if($item -is [string] -and $item -ceq 'Any'){return}
+  $actual=$item.GetType()
+  if(!$actual.IsEnum){throw "Active firewall scope mismatch: InterfaceType.InterfaceType (type=$($actual.FullName), not literal Any)"}
+  $commands=@(Get-Command -Name Get-NetFirewallInterfaceTypeFilter -Module NetSecurity -ErrorAction Stop)
+  if($commands.Count -ne 1 -or !$commands[0].Parameters.ContainsKey('InterfaceType')){throw 'Could not verify actual NetSecurity InterfaceType enum'}
+  $expected=$commands[0].Parameters['InterfaceType'].ParameterType
+  if($expected.IsArray){$expected=$expected.GetElementType()}
+  if(!$expected.IsEnum -or $expected.Name -cne 'InterfaceType' -or @(Compare-Object @('Any','Wired','Wireless','RemoteAccess') @([Enum]::GetNames($expected)) -CaseSensitive).Count -ne 0){throw "Could not verify NetSecurity InterfaceType enum metadata (type=$($expected.FullName))"}
+  if($actual -ne $expected){throw "Active firewall scope mismatch: InterfaceType.InterfaceType (received enum=$($actual.FullName), expected=$($expected.FullName))"}
+  $name=$item.ToString()
+  if($name -cne 'Any'){
+    $safeName=if($name -cin @('Wired','Wireless','RemoteAccess')){$name}else{'unrecognized'}
+    throw "Active firewall scope mismatch: InterfaceType.InterfaceType (enum=$($actual.FullName), member=$safeName)"
+  }
+  Write-Host "Active firewall InterfaceType.InterfaceType: exact NetSecurity enum $($actual.FullName).Any"
+}
 function Assert-ActiveFirewall {
   if($rules.Count -ne 2){throw "Exact two active program blocks required"}
   $profiles=@(Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction Stop)
@@ -59,7 +83,7 @@ function Assert-ActiveFirewall {
     }
     Assert-AnyFirewallField 'Service.Service' $service[0].Service
     Assert-AnyFirewallField 'Interface.InterfaceAlias' $interface[0].InterfaceAlias
-    Assert-AnyFirewallField 'InterfaceType.InterfaceType' $ifaceType[0].InterfaceType
+    Assert-AnyFirewallInterfaceType $ifaceType[0].InterfaceType
   }
 }
 function Assert-OwnedTreePlain([string]$OwnedRoot) {
