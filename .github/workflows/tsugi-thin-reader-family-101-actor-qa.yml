@@ -1,0 +1,299 @@
+name: Exact signed 101-catalogue production Reader actor QA (authored no egress)
+on:
+  push:
+    branches: [research/tsugi-thin-reader-family-101-actor-qa]
+permissions:
+  contents: read
+  actions: read
+env:
+  TSUGI_NATIVE_READER_RUNTIME_MANIFEST_SHA256: fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345
+  TSUGI_NATIVE_READER_POLICY_CATALOG_SHA256: 6a2476af4a0446895fa8ed87d9c7f2ddba7eedbb9f7d6e9a6ee8234b70e62472
+  BROKER_TEST_COUNT: '30'
+  SOURCE_BASE: f7530985ebb7729301df40e62ff1f9b8b21ed872
+  SOURCE_TREE: 3edf019e874fc87d35e1678dba65c8a704bc2018
+  SOURCE_COMMIT: 86dfae67153261371c61223fb6ac69303dbbbf1d
+jobs:
+  native-authored:
+    name: Compile exact cohort native QA
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
+      receipt_sha: ${{ steps.receipt.outputs.sha }}
+    if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-thin-reader-family-101-actor-qa' && github.event.head_commit.message == 'Run exact 101-catalogue five production Reader actor QA [authored no egress]'
+    runs-on: windows-latest
+    timeout-minutes: 50
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require immutable independently reviewed source and absence of diagnostic production features
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:SOURCE_COMMIT -cnotmatch '^[a-f0-9]{40}$' -or $env:SOURCE_TREE -cnotmatch '^[a-f0-9]{40}$') {throw 'Exact reviewed pin required'}
+          if ((git rev-parse 'HEAD^').Trim() -cne $env:SOURCE_COMMIT -or (git rev-parse 'HEAD^^').Trim() -cne $env:SOURCE_BASE) {throw 'Wrong exact reviewed source ancestry'}
+          if ((git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) {throw 'Wrong checked out QA marker'}
+          if ((git rev-parse 'HEAD^1^{tree}').Trim() -cne $env:SOURCE_TREE) {throw 'Wrong independently reviewed source tree'}
+          $delta=@(git diff --name-only HEAD^ HEAD)
+          if ($delta.Count -ne 1 -or $delta[0] -cne '.github/workflows/tsugi-thin-reader-family-101-actor-qa.yml') {throw 'Unexpected QA marker changes'}
+          if ((Test-Path Env:TSUGI_VERSIONED_UPDATE_FIXTURE) -or (Test-Path Env:TSUGI_MACHINE_UPDATE_FIXTURE) -or (Test-Path Env:TSUGI_NATIVE_READER_AUTHORED_ADMISSION) -or (Test-Path Env:CARGO_PROFILE_RELEASE_LTO) -or (Test-Path Env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS)) {throw 'Diagnostic or noncanonical profile forbidden'}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Exact successful static runtime and compiled catalog inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
+          $run=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52797124786'
+          $a=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18260861785'
+          if ($run.head_sha -cne 'ad08f42d0d565124f0895217c0539350be352b0a' -or $run.conclusion -cne 'success' -or $a.name -cne 'thin-native-callback-runtime-static' -or $a.expired -or $a.size_in_bytes -ne 156131373 -or $a.digest -cne 'sha256:aedba0aea085f05ebf6f4e052a02ff45d87c7157517a1da6d171ba462c32a64a' -or $a.workflow_run.id -ne 52797124786) {throw 'Exact reviewed static runtime required'}
+          $archive=Join-Path $env:RUNNER_TEMP 'native-reader-runtime.zip'
+          Invoke-WebRequest -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18260861785/zip' -OutFile $archive
+          Remove-Item Env:GH_TOKEN
+          $stage=Join-Path $env:RUNNER_TEMP 'native-reader-production-app'
+          python tools/reader-source-compat/stage-production-runtime.py $archive $stage packages/desktop/reader-policies --family-candidate
+          if ($LASTEXITCODE -ne 0) {throw 'Exact runtime and policy staging'}
+          "TSUGI_NATIVE_READER_RUNTIME_QA_ROOT=$stage/reader-runtime" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "TSUGI_NATIVE_READER_POLICY_QA_ROOT=$stage/reader-policies" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Generate exact original local TLS test identity
+        run: |
+          $ErrorActionPreference='Stop'
+          $openssl=(Get-Command openssl.exe -ErrorAction SilentlyContinue).Source
+          if (!$openssl) { $openssl=Join-Path $env:ProgramFiles 'Git/usr/bin/openssl.exe' }
+          if (!(Test-Path -LiteralPath $openssl)) { throw 'Owned TLS fixture requires OpenSSL' }
+          function Run-Tls { & $openssl @args; if ($LASTEXITCODE -ne 0) {throw 'Owned TLS certificate command failed'} }
+          $d=Join-Path $env:RUNNER_TEMP 'web-reader-owned-tls'
+          New-Item -ItemType Directory -Path $d | Out-Null
+          Run-Tls req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=LabCA' -addext 'basicConstraints=critical,CA:TRUE' -keyout "$d/ca.key" -out "$d/ca.pem"
+          Run-Tls req -new -newkey rsa:2048 -nodes -subj '/CN=fixture.example.com' -keyout "$d/server.key" -out "$d/server.csr"
+          @('subjectAltName=DNS:fixture.example.com,DNS:webnex.cc,DNS:weebcentral.com,DNS:baetoon.com,DNS:www.mgeko.cc','extendedKeyUsage=serverAuth','basicConstraints=critical,CA:FALSE') | Set-Content -Encoding ascii "$d/extensions"
+          Run-Tls x509 -req -in "$d/server.csr" -CA "$d/ca.pem" -CAkey "$d/ca.key" -CAcreateserial -days 1 -extfile "$d/extensions" -out "$d/server.pem"
+          Run-Tls x509 -in "$d/ca.pem" -outform DER -out "$d/ca.der"
+          Run-Tls x509 -in "$d/server.pem" -outform DER -out "$d/server.der"
+          Run-Tls pkcs8 -topk8 -nocrypt -in "$d/server.key" -outform DER -out "$d/server-key.der"
+          "TSUGI_BROKER_FIXTURE_CERT_DIR=$d" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Independently pin actual Redo artifact and compile manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
+          $run=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/53033828476'
+          $a=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18358556026'
+          if ($run.head_sha -cne 'dde4d9b00875fb3a5b703ed9d3220377a3e82ee8' -or $run.conclusion -cne 'success' -or $a.name -cne 'reader-redo-diagnostics-shared-jre' -or $a.expired -or $a.size_in_bytes -ne 17987354 -or $a.digest -cne 'sha256:de6ceaebaa44686fc540d1283b4e34df9a17a07fea2dc4c50498709c9d49a240' -or $a.workflow_run.id -ne 53033828476 -or $a.workflow_run.head_sha -cne $run.head_sha) {throw 'Exact reviewed Redo artifact required'}
+          $archive=Join-Path $env:RUNNER_TEMP 'native-reader-redo.zip'
+          Invoke-WebRequest -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18358556026/zip' -OutFile $archive
+          Remove-Item Env:GH_TOKEN
+          $stage=Join-Path $env:RUNNER_TEMP 'native-reader-production-app'
+          python tools/reader-source-compat/stage-final-redo.py $archive $stage 17987354 'de6ceaebaa44686fc540d1283b4e34df9a17a07fea2dc4c50498709c9d49a240' '34d3eb1f4907556424351c291bab6b57a6a8276a4618549dad45b1307c54aa92' 'dde4d9b00875fb3a5b703ed9d3220377a3e82ee8' '53033828476'
+          if ($LASTEXITCODE -ne 0) {throw 'Exact accepted Redo staging failed'}
+          $manifest=(Get-Content -LiteralPath "$stage/reader-redo-source/PACKAGE-MANIFEST.json" -Raw).Trim()
+          if ($manifest.Contains("`n") -or $manifest.Contains("`r")) {throw 'Expected compact verified Redo compile-time manifest'}
+          $null=$manifest|ConvertFrom-Json
+          "TSUGI_REDO_PACKAGE_MANIFEST=$manifest" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          "TSUGI_REDO_SESSION_PACKAGE=1" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          "TSUGI_REDO_SESSION_QA_RUNTIME=$stage/reader-redo" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          "TSUGI_REDO_SESSION_QA_JAVA=$stage/reader-runtime/jre/bin/java.exe" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+      - name: Generate exact original local TLS test identity
+        run: |
+          $ErrorActionPreference='Stop'
+          $openssl=(Get-Command openssl.exe -ErrorAction SilentlyContinue).Source
+          if (!$openssl) { $openssl=Join-Path $env:ProgramFiles 'Git/usr/bin/openssl.exe' }
+          if (!(Test-Path -LiteralPath $openssl)) { throw 'Owned TLS fixture requires OpenSSL' }
+          function Run-Tls { & $openssl @args; if ($LASTEXITCODE -ne 0) {throw 'Owned TLS certificate command failed'} }
+          $d=Join-Path $env:RUNNER_TEMP 'web-reader-owned-tls'
+          New-Item -ItemType Directory -Path $d | Out-Null
+          Run-Tls req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=LabCA' -addext 'basicConstraints=critical,CA:TRUE' -keyout "$d/ca.key" -out "$d/ca.pem"
+          Run-Tls req -new -newkey rsa:2048 -nodes -subj '/CN=fixture.example.com' -keyout "$d/server.key" -out "$d/server.csr"
+          @('subjectAltName=DNS:fixture.example.com,DNS:webnex.cc,DNS:weebcentral.com,DNS:baetoon.com,DNS:www.mgeko.cc','extendedKeyUsage=serverAuth','basicConstraints=critical,CA:FALSE') | Set-Content -Encoding ascii "$d/extensions"
+          Run-Tls x509 -req -in "$d/server.csr" -CA "$d/ca.pem" -CAkey "$d/ca.key" -CAcreateserial -days 1 -extfile "$d/extensions" -out "$d/server.pem"
+          Run-Tls x509 -in "$d/ca.pem" -outform DER -out "$d/ca.der"
+          Run-Tls x509 -in "$d/server.pem" -outform DER -out "$d/server.der"
+          Run-Tls pkcs8 -topk8 -nocrypt -in "$d/server.key" -outform DER -out "$d/server-key.der"
+          "TSUGI_BROKER_FIXTURE_CERT_DIR=$d" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Compile exact native Reader tests and verify no-egress broker/catalogue regressions
+        working-directory: packages/desktop
+        run: |
+          $ErrorActionPreference='Stop'
+          $messages=cargo test --locked --release -p aiostreams-desktop-core --lib --features native-reader --no-run --message-format json-render-diagnostics
+          if ($LASTEXITCODE -ne 0) {$messages|ForEach-Object {try {$msg=$_|ConvertFrom-Json;if($msg.reason -eq 'compiler-message' -and $msg.message.level -eq 'error') {$msg.message.rendered|Write-Host}}catch{}};throw 'Native Reader core test compile failed'}
+          $binaries=@($messages|ForEach-Object {try {$_|ConvertFrom-Json} catch {}}|Where-Object {$_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'aiostreams_desktop_core' -and $_.profile.test -eq $true -and $_.executable})
+          if ($binaries.Count -ne 1) {throw 'Expected one native core test executable'}
+          $original=(Get-Item -LiteralPath ([string]$binaries[0].executable)).FullName
+          $exe=Join-Path $env:RUNNER_TEMP 'family_catalog_core_test.exe'
+          if (Test-Path -LiteralPath $exe) {throw 'Exclusive QA executable path required'}
+          Copy-Item -LiteralPath $original -Destination $exe
+          $hash=(Get-FileHash -LiteralPath $original).Hash.ToLowerInvariant()
+          if ($hash -cne (Get-FileHash -LiteralPath $exe).Hash.ToLowerInvariant()) {throw 'Exact test copy mismatch'}
+          $env:PATH="$(Split-Path -Parent $original);$env:PATH"
+          $profiles=@(Get-NetFirewallProfile -PolicyStore ActiveStore)
+          if ($profiles.Count -ne 3 -or @($profiles|Where-Object Enabled -ne 'True').Count -ne 0) {throw 'All firewall profiles must be enabled'}
+          $name='TSUGI-family-catalog-exact-test-'+$env:GITHUB_RUN_ID
+          $rule=New-NetFirewallRule -Name $name -DisplayName $name -Direction Outbound -Program $exe -Action Block -Profile Any
+          $active=@(Get-NetFirewallRule -PolicyStore ActiveStore -Name $name)
+          $program=@($active|Get-NetFirewallApplicationFilter)
+          if ($active.Count -ne 1 -or $active[0].Enabled -ne 'True' -or $active[0].Action -ne 'Block' -or $active[0].Direction -ne 'Outbound' -or $active[0].Profile -ne 'Any' -or $program.Count -ne 1 -or $program[0].Program -ine $exe) {throw 'Exact active test firewall rule required'}
+          try {
+            $cases=@(
+              @{filter='read_source_broker::';count=[int]$env:BROKER_TEST_COUNT;ignored=$false},
+              @{filter='exact_fixture_evidence_requires_unique_declared_source_and_complete_receipt';count=1;ignored=$false},
+              @{filter='reviewed_local_catalogue_scope_never_accepts_any_callback';count=1;ignored=$false},
+              @{filter='actual_reviewed_policy_catalog_pins';count=1;ignored=$true}
+            )
+            foreach ($case in $cases) {
+              $args=@($case.filter,'--nocapture','--test-threads=1')
+              if ($case.ignored) {$args+='--ignored'}
+              $lines=@(& $exe @args);$code=$LASTEXITCODE;$lines|Write-Host
+              if ($code -ne 0 -or !($lines -match "test result: ok\. $($case.count) passed; 0 failed;")) {throw "Required exact authored case failed: $($case.filter)"}
+            }
+            $bundle=Join-Path $env:RUNNER_TEMP 'native-cohort-compiled'
+            New-Item -ItemType Directory -Path $bundle|Out-Null
+            $copied=Join-Path $bundle 'tsugi_core_test.exe'
+            Copy-Item -LiteralPath $exe -Destination $copied
+            if ((Get-FileHash -LiteralPath $copied).Hash.ToLowerInvariant() -cne $hash) {throw 'Exact producer test copy mismatch'}
+            Write-Host "EXACT_FAMILY_CATALOGUE_COMPILED_TEST_SHA256=$hash"
+          } finally {
+            $same=@(Get-CimInstance Win32_Process -Filter "Name='family_catalog_core_test.exe'")
+            if (@($same|Where-Object {!$_.ExecutablePath -or $_.ExecutablePath -ieq $exe}).Count -ne 0) {throw 'Possible surviving exact test process; leave firewall in place'}
+            $rule|Remove-NetFirewallRule
+            Remove-Item -LiteralPath $exe
+          }
+      - name: Exact compiled fixture inventory after required tests
+        id: receipt
+        run: |
+          $ErrorActionPreference='Stop'
+          $bundle=Join-Path $env:RUNNER_TEMP 'native-cohort-compiled'
+          if (!(Test-Path -LiteralPath (Join-Path $bundle 'tsugi_core_test.exe') -PathType Leaf)) {throw 'Required authenticated compiler copy missing'}
+          $sha=python tools/reader-source-compat/cohort-compiled-receipt.py $bundle $env:SOURCE_COMMIT $env:SOURCE_TREE $env:GITHUB_SHA $env:GITHUB_RUN_ID $env:GITHUB_RUN_ATTEMPT
+          if ($LASTEXITCODE -ne 0 -or $sha -cnotmatch '^[a-f0-9]{64}$') {throw 'Compiled producer receipt failed'}
+          "sha=$sha"|Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v7
+        id: upload
+        with:
+          name: thin-native-cohort-compiled-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 7
+          path: ${{ runner.temp }}/native-cohort-compiled
+          if-no-files-found: error
+  named-case:
+    name: 101 production actor ${{ matrix.source }}
+    needs: native-authored
+    if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-thin-reader-family-101-actor-qa' && github.event.head_commit.message == 'Run exact 101-catalogue five production Reader actor QA [authored no egress]'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - source: '2508161185079893589'
+            jarSha: 'e4544a7bccd05dc903f6c3489887169dd3ef6fc73e6b049d33697d3c7627d0cf'
+          - source: '263040414613624318'
+            jarSha: '9a06190fa9396002e334d3a0cff655f463a96ba94ed8c49b1184957aa8a0253a'
+          - source: '2348696469980851942'
+            jarSha: 'ecfe01f34bcd274fa8ed9ace87fcf2895d797d5edbeff426e35818989a31c871'
+          - source: '1348821725771467890'
+            jarSha: '4092c71d06eea163414f0beb09d96f867790437bde5d559df699a40bc83eda99'
+          - source: '897097334505121559'
+            jarSha: '2c0e56bf97521500f3bb9605fdc51d65143010dcd0971d6b864aec11820cd2d2'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require exact immutable reviewed source and marker
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:SOURCE_COMMIT -cnotmatch '^[a-f0-9]{40}$' -or $env:SOURCE_TREE -cnotmatch '^[a-f0-9]{40}$' -or (git rev-parse 'HEAD^').Trim() -cne $env:SOURCE_COMMIT -or (git rev-parse 'HEAD^^').Trim() -cne $env:SOURCE_BASE -or (git rev-parse 'HEAD^1^{tree}').Trim() -cne $env:SOURCE_TREE -or (git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) {throw 'Exact reviewed source ancestry required'}
+          $delta=@(git diff --name-only HEAD^ HEAD)
+          if ($delta.Count -ne 1 -or $delta[0] -cne '.github/workflows/tsugi-thin-reader-family-101-actor-qa.yml') {throw 'Unexpected QA marker changes'}
+          if ((Test-Path Env:TSUGI_VERSIONED_UPDATE_FIXTURE) -or (Test-Path Env:TSUGI_MACHINE_UPDATE_FIXTURE) -or (Test-Path Env:TSUGI_NATIVE_READER_AUTHORED_ADMISSION) -or (Test-Path Env:CARGO_PROFILE_RELEASE_LTO) -or (Test-Path Env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS)) {throw 'Diagnostic or noncanonical profile forbidden'}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify exact successful same-run compiled producer and archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.native-authored.outputs.artifact_id }}
+          ARTIFACT_DIGEST: ${{ needs.native-authored.outputs.artifact_digest }}
+          RECEIPT_SHA: ${{ needs.native-authored.outputs.receipt_sha }}
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:ARTIFACT_ID -cnotmatch '^[0-9]+$' -or $env:RECEIPT_SHA -cnotmatch '^[a-f0-9]{64}$') {throw 'Immutable producer outputs required'}
+          $digest=$env:ARTIFACT_DIGEST -creplace '^sha256:',''
+          if ($digest -cnotmatch '^[a-f0-9]{64}$') {throw 'Exact producer archive digest required'}
+          $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
+          $api='https://api.github.com/repos/G1NYU/TSUGI/actions'
+          $dir=Join-Path $env:RUNNER_TEMP 'cohort-producer-inputs'
+          New-Item -ItemType Directory -Path $dir|Out-Null
+          Invoke-WebRequest -Headers $headers -Uri "$api/artifacts/$env:ARTIFACT_ID" -OutFile "$dir/artifact.json"
+          Invoke-WebRequest -Headers $headers -Uri "$api/runs/$env:GITHUB_RUN_ID" -OutFile "$dir/run.json"
+          Invoke-WebRequest -Headers $headers -Uri "$api/runs/$env:GITHUB_RUN_ID/attempts/$env:GITHUB_RUN_ATTEMPT/jobs?per_page=100" -OutFile "$dir/jobs.json"
+          Invoke-WebRequest -Headers $headers -Uri "$api/artifacts/$env:ARTIFACT_ID/zip" -OutFile "$dir/compiled.zip"
+          Remove-Item Env:GH_TOKEN
+          $out=Join-Path $env:RUNNER_TEMP 'cohort-compiled-verified'
+          python tools/reader-source-compat/verify-cohort-compiled-artifact.py "$dir/compiled.zip" "$dir/artifact.json" "$dir/run.json" "$dir/jobs.json" $out $env:ARTIFACT_ID $digest $env:RECEIPT_SHA $env:SOURCE_COMMIT $env:SOURCE_TREE $env:GITHUB_SHA $env:GITHUB_RUN_ID $env:GITHUB_RUN_ATTEMPT
+          if ($LASTEXITCODE -ne 0) {throw 'Exact same-run compiled artifact verification failed'}
+          "TSUGI_COHORT_COMPILED_ROOT=$out"|Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Exact successful static runtime and compiled catalog inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
+          $run=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52797124786'
+          $a=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18260861785'
+          if ($run.head_sha -cne 'ad08f42d0d565124f0895217c0539350be352b0a' -or $run.conclusion -cne 'success' -or $a.name -cne 'thin-native-callback-runtime-static' -or $a.expired -or $a.size_in_bytes -ne 156131373 -or $a.digest -cne 'sha256:aedba0aea085f05ebf6f4e052a02ff45d87c7157517a1da6d171ba462c32a64a' -or $a.workflow_run.id -ne 52797124786) {throw 'Exact reviewed static runtime required'}
+          $archive=Join-Path $env:RUNNER_TEMP 'native-reader-runtime.zip'
+          Invoke-WebRequest -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18260861785/zip' -OutFile $archive
+          Remove-Item Env:GH_TOKEN
+          $stage=Join-Path $env:RUNNER_TEMP 'native-reader-production-app'
+          python tools/reader-source-compat/stage-production-runtime.py $archive $stage packages/desktop/reader-policies --family-candidate
+          if ($LASTEXITCODE -ne 0) {throw 'Exact runtime and policy staging'}
+          "TSUGI_NATIVE_READER_RUNTIME_QA_ROOT=$stage/reader-runtime" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "TSUGI_NATIVE_READER_POLICY_QA_ROOT=$stage/reader-policies" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Prepare exact official signed CODE distribution before worker no-egress
+        env:
+          NAMED_SOURCE: ${{ matrix.source }}
+          NAMED_JAR_SHA: ${{ matrix.jarSha }}
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:NAMED_SOURCE -cnotmatch '^[1-9][0-9]{0,18}$' -or $env:NAMED_JAR_SHA -cnotmatch '^[a-f0-9]{64}$') {throw 'Exact named matrix pins required'}
+          $publisher=Join-Path $env:RUNNER_TEMP 'named-exact-publisher'
+          python tools/reader-source-compat/prepare-actor101-fixture.py $publisher $env:NAMED_SOURCE
+          if ($LASTEXITCODE -ne 0) {throw 'Exact named code distribution refused'}
+          if ((Get-FileHash -LiteralPath (Join-Path $publisher 'publisher.jar')).Hash.ToLowerInvariant() -cne $env:NAMED_JAR_SHA) {throw 'Exact named matrix JAR digest mismatch'}
+          "TSUGI_NAMED_PUBLISHER=$publisher"|Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Actual ordinary standard-account isolated named actor
+        env:
+          NAMED_SOURCE: ${{ matrix.source }}
+          NAMED_JAR_SHA: ${{ matrix.jarSha }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $evidence=Join-Path $env:RUNNER_TEMP 'named-native-evidence'
+          New-Item -ItemType Directory -Path $evidence|Out-Null
+          $app=Join-Path $env:RUNNER_TEMP 'native-reader-production-app'
+          $exe=Join-Path $env:TSUGI_COHORT_COMPILED_ROOT 'tsugi_core_test.exe'
+          ./tools/reader-source-compat/actor101-standard-parent.ps1 -Exe $exe -App $app -Publisher $env:TSUGI_NAMED_PUBLISHER -Evidence $evidence -Case $env:NAMED_SOURCE -JarSha $env:NAMED_JAR_SHA
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: exact-native-family101-actor-${{ matrix.source }}
+          retention-days: 7
+          path: ${{ runner.temp }}/named-native-evidence
+          if-no-files-found: warn
