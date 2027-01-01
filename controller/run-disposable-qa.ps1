@@ -226,7 +226,10 @@ function Get-ControllerErrorClass([string]$Text) {
       'prestage token profile handle','prestage token profile length','prestage token profile lookup','prestage token profile termination',
       'prestage token known local folder','prestage token known local folder pointer','prestage token known local folder length','prestage token known local folder mismatch',
       'prestage sentinel token SID changed','prestage sentinel owner query','prestage sentinel owner mismatch','prestage sentinel file identity',
-      'prestage sentinel link refusal'
+      'prestage sentinel link refusal',
+      'unexpected profile moniker','profile folder pointer','prestage profile returned canonicalize','prestage profile data canonicalize',
+      'prestage staged token SID changed','prestage staged owner query','prestage staged owner mismatch','prestage staged owner identity',
+      'prestage staged owner link refusal','profile root cleanup check','profile data cleanup check','owned profile root not deleted'
     )
     $first=($Text -split "`r?`n",2)[0]
     $kind=if ($Text.Length -eq 0) {'none'} else {'unclassified'}
@@ -339,6 +342,24 @@ function Assert-TokenProfileWitness($Request,[string]$ExpectedSid,[string]$Expec
     Assert-Digest $path 'f6d55e18e407050260fa512f0dc746423efa0699d799bf3829aaee915530e7e1'
     [pscustomobject]@{path=$path;inheritedLocalAppDataMatches=$Request.inherited_local_appdata_matches}
 }
+# The Windows AppContainer LocalAppData API may return the generated package
+# directory itself or its exact AC child. Bind both independently to the
+# already verified standard user's Packages directory and our controller PID.
+function Assert-AppContainerStageWitness($Request,[string]$ExpectedPackages,[string]$ExpectedSid,[int]$ControllerPid,[string]$ExpectedDigest) {
+    if ($Request.profile_name -isnot [string] -or $Request.profile_name -cnotmatch "^Tsugi\.AidokuQA\.$ControllerPid\.\d{1,40}$") {throw 'Unexpected exact profile moniker'}
+    $expectedRoot=Join-Path $ExpectedPackages $Request.profile_name
+    $expectedAc=Join-Path $expectedRoot 'AC'
+    if ($Request.profile_root -isnot [string] -or $Request.profile_root -ine $expectedRoot -or $Request.profile_data -isnot [string] -or ($Request.profile_data -ine $expectedRoot -and $Request.profile_data -ine $expectedAc) -or $Request.staged_path -isnot [string] -or $Request.staged_path -ine (Join-Path $Request.profile_data 'fixture-worker.exe') -or $Request.staged_owner_verified -isnot [bool] -or !$Request.staged_owner_verified) {throw 'Unexpected owned profile path'}
+    Assert-PlainPath $Request.profile_root
+    Assert-PlainPath $Request.profile_data
+    Assert-PlainPath $Request.staged_path
+    Assert-SingleLink $Request.staged_path
+    $owner=(Get-Acl -LiteralPath $Request.staged_path -ErrorAction Stop).GetOwner([Security.Principal.SecurityIdentifier]).Value
+    if ($owner -cne $ExpectedSid) {throw 'Exact staged owner not standard user'}
+    Assert-Digest $Request.staged_path $ExpectedDigest
+    # Return only the fixed layout label, no paths in the diagnostic output.
+    if ($Request.profile_data -ieq $expectedAc) {'AC'} else {'root'}
+}
 $sentinelWitness=$null
 foreach ($role in @('probe','atsumaru','baetoon','mangak','cancel-baetoon')) {
     $requestPath=Join-Path $requests "$role.json"
@@ -355,14 +376,13 @@ foreach ($role in @('probe','atsumaru','baetoon','mangak','cancel-baetoon')) {
     $expected= switch ($role) {'probe' {$ProbeSha}; default {$WorkerSha}}
     if ($request.format -ne 1 -or $request.fixture_only -ne $true -or $request.role -cne $role -or $request.profile_name -cnotmatch '^Tsugi\.AidokuQA\.\d+\.\d+$' -or $request.profile_sid -cnotmatch '^S-1-15-2-(\d+-){6}\d+$' -or $request.staged_sha256 -cne $expected) { throw 'Malformed request' }
     if ($request.profile_name -cnotmatch "^Tsugi\.AidokuQA\.$($proc.Id)\.") { throw 'Wrong process owner moniker' }
-    if ($request.profile_root -ine (Join-Path $packages $request.profile_name) -or $request.staged_path -ine (Join-Path $request.profile_root 'fixture-worker.exe')) { throw 'Unexpected owned profile path' }
     $witness=Assert-TokenProfileWitness $request $sid $profilePath $proc.Id
+    $layout=Assert-AppContainerStageWitness $request $packages $sid $proc.Id $expected
     if ($null -eq $sentinelWitness) {
         $sentinelWitness=$witness
         Write-Host "Token profile sentinel witness: exact standard SID/profile/LocalAppData/owner/hash; inherited LOCALAPPDATA matched=$($witness.inheritedLocalAppDataMatches)"
     } elseif ($witness.path -ine $sentinelWitness.path -or $witness.inheritedLocalAppDataMatches -ne $sentinelWitness.inheritedLocalAppDataMatches) {throw 'Sentinel witness changed between stages'}
-    Assert-Digest $request.staged_path $expected
-    Assert-SingleLink $request.staged_path
+    Write-Host "AppContainer stage witness: role=$role; exact generated root; data=$layout; standard owner/hash/single link verified"
     $ruleName=Add-Block $request.staged_path
     $stages.Add($request)
     $tmp=Join-Path $grants "$role.tmp"; $dest=Join-Path $grants "$role.json"
@@ -377,7 +397,7 @@ foreach ($role in @('probe','atsumaru','baetoon','mangak','cancel-baetoon')) {
 if (!$proc.WaitForExit(20000) -or $proc.ExitCode -ne 0) { throw 'Exact controller did not finish cleanly' }
 Assert-AllRules
 foreach($stage in $stages) {
-    if (Test-Path -LiteralPath $stage.profile_root) { throw 'AppContainer root survived' }
+    if ((Test-Path -LiteralPath $stage.profile_root) -or (Test-Path -LiteralPath $stage.profile_data)) { throw 'AppContainer root survived' }
 }
 $stagePaths=@($stages|ForEach-Object {$_.staged_path})
 function Assert-NoOwnedProcesses {
@@ -404,7 +424,7 @@ foreach($file in @($stderr,$stdout)) {Assert-PlainPath $file.FullName; Assert-Si
 if ($stderr.Length -ne 0 -or $stdout.Length -gt 262144) {throw 'Unexpected controller output'}
 $result=Get-Content -LiteralPath $stdout.FullName -Raw|ConvertFrom-Json
 foreach($key in @('exact_3_handles','zero_capability_token','job_single_process_reaped','profile_deleted')) { if ($result.$key -ne $true) {throw "Missing $key receipt"} }
-if ($null -eq $sentinelWitness -or $result.exact_token_profile -isnot [bool] -or !$result.exact_token_profile -or $result.sentinel_owner_verified -isnot [bool] -or !$result.sentinel_owner_verified -or $result.inherited_local_appdata_matches -isnot [bool] -or $result.inherited_local_appdata_matches -ne $sentinelWitness.inheritedLocalAppDataMatches -or $result.provider_requests -ne 0 -or @($result.real_sources).Count -ne 3 -or $result.cancelled_after_actual_callback -ne $true -or $result.probe.protected_file_denied -ne $true -or $result.probe.loopback_denied -ne $true) {throw 'Wrong fixture receipt'}
+if ($null -eq $sentinelWitness -or $result.exact_profile_layout -isnot [bool] -or !$result.exact_profile_layout -or $result.staged_owner_verified -isnot [bool] -or !$result.staged_owner_verified -or $result.exact_token_profile -isnot [bool] -or !$result.exact_token_profile -or $result.sentinel_owner_verified -isnot [bool] -or !$result.sentinel_owner_verified -or $result.inherited_local_appdata_matches -isnot [bool] -or $result.inherited_local_appdata_matches -ne $sentinelWitness.inheritedLocalAppDataMatches -or $result.provider_requests -ne 0 -or @($result.real_sources).Count -ne 3 -or $result.cancelled_after_actual_callback -ne $true -or $result.probe.protected_file_denied -ne $true -or $result.probe.loopback_denied -ne $true) {throw 'Wrong fixture receipt'}
 $expectedSources=@('en.atsumaru','en.baetoon','en.mangak')
 $expectedCounts=@(5,3,4)
 for($i=0;$i -lt 3;$i++) {

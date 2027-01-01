@@ -10,7 +10,7 @@ use std::{
     net::{TcpListener, TcpStream},
     os::windows::{
         ffi::{OsStrExt, OsStringExt},
-        fs::MetadataExt,
+        fs::{MetadataExt,OpenOptionsExt},
         io::{AsRawHandle, FromRawHandle},
     },
     path::{Path, PathBuf},
@@ -134,21 +134,26 @@ impl StandardUserPaths{
         Ok(Self{profile,local_appdata,sid,inherited_local_appdata_matches})
       }
     }
-    fn verify_sentinel_owner(&self,file:&File)->Result<()>{
+    fn verify_file_owner(&self,file:&File,staged:bool)->Result<()>{
+      let labels=if staged {
+          ("prestage staged token SID changed","prestage staged owner query","prestage staged owner mismatch","prestage staged owner identity","prestage staged owner link refusal")
+      }else{
+          ("prestage sentinel token SID changed","prestage sentinel owner query","prestage sentinel owner mismatch","prestage sentinel file identity","prestage sentinel link refusal")
+      };
       unsafe{
         let token=token(GetCurrentProcess())?;
-        ensure!(token_user_sid_text(&token)?==self.sid,"prestage sentinel token SID changed");
+        ensure!(token_user_sid_text(&token)?==self.sid,"{}",labels.0);
         let user=token_data(&token,TokenUser)?;
         let expected=(*(user.as_ptr().cast::<TOKEN_USER>())).User.Sid;
         let mut owner=null_mut();let mut desc=null_mut();
         let code=GetSecurityInfo(file.as_raw_handle(),SE_FILE_OBJECT,OWNER_SECURITY_INFORMATION,&mut owner,null_mut(),null_mut(),null_mut(),&mut desc);
         let same=code==0&&!owner.is_null()&&!expected.is_null()&&IsValidSid(owner)!=0&&EqualSid(owner,expected)!=0;
         if !desc.is_null(){LocalFree(desc.cast());}
-        if code!=0 {bail!("prestage sentinel owner query: {}",std::io::Error::from_raw_os_error(code as i32));}
-        ensure!(same,"prestage sentinel owner mismatch");
+        if code!=0 {bail!("{}: {}",labels.1,std::io::Error::from_raw_os_error(code as i32));}
+        ensure!(same,"{}",labels.2);
         let mut info:BY_HANDLE_FILE_INFORMATION=zeroed();
-        check(GetFileInformationByHandle(file.as_raw_handle(),&mut info),"prestage sentinel file identity")?;
-        ensure!(info.nNumberOfLinks==1&&info.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT==0,"prestage sentinel link refusal");
+        check(GetFileInformationByHandle(file.as_raw_handle(),&mut info),labels.3)?;
+        ensure!(info.nNumberOfLinks==1&&info.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT==0,"{}",labels.4);
         Ok(())
       }
     }
@@ -157,6 +162,8 @@ struct Profile {
     name: Vec<u16>,
     sid: PSID,
     root: PathBuf,
+    data: PathBuf,
+    local_appdata: PathBuf,
     sid_text: String,
     safe: bool,
     deleted: bool,
@@ -185,6 +192,8 @@ impl Profile {
                 name,
                 sid,
                 root: PathBuf::new(),
+                data: PathBuf::new(),
+                local_appdata:user.local_appdata.clone(),
                 sid_text: String::new(),
                 safe: false,
                 deleted: false,
@@ -196,21 +205,31 @@ impl Profile {
             let mut folder = null_mut();
             let hr = GetAppContainerFolderPath(ss, &mut folder);
             LocalFree(ss.cast());
-            hresult(hr, "profile folder")?;
-            let n = (0..32768)
-                .find(|i| *folder.add(*i) == 0)
-                .context("profile path length")?;
-            let root = PathBuf::from(OsString::from_wide(std::slice::from_raw_parts(folder, n)));
+            if hr!=0 {if !folder.is_null(){CoTaskMemFree(folder.cast());}hresult(hr,"profile folder")?;}
+            ensure!(!folder.is_null(),"profile folder pointer");
+            let found=(0..32768).find(|i| *folder.add(*i)==0).context("profile path length");
+            let returned=found.map(|n|PathBuf::from(OsString::from_wide(std::slice::from_raw_parts(folder,n))));
             CoTaskMemFree(folder.cast());
-            ensure!(root.is_absolute(), "profile path not absolute");
-            p.root = root;
-            check_root(&p.root,&user.local_appdata)?;
+            let returned=returned?;
+            ensure!(returned.is_absolute(),"profile path not absolute");
+            let moniker=String::from_utf16(&p.name[..p.name.len()-1])?;
+            let (root,data)=exact_profile_layout(&user.local_appdata,&moniker,std::process::id(),&returned)?;
+            check_profile_layout(&root,&data,&returned)?;
+            p.root=root;p.data=data;
             p.safe = true;
             Ok(p)
         }
     }
+    fn verify_layout(&self)->Result<()>{
+        let moniker=String::from_utf16(&self.name[..self.name.len()-1])?;
+        let (root,data)=exact_profile_layout(&self.local_appdata,&moniker,std::process::id(),&self.data)?;
+        ensure!(root==self.root&&data==self.data,"unexpected profile root");
+        check_profile_layout(&root,&data,&self.data)
+    }
     fn cleanup(&mut self) -> Result<()> {
-        ensure!(self.safe, "uncertain worker exit; preserve owned profile");
+        ensure!(self.safe,"uncertain worker exit; preserve owned profile");
+        self.safe=false;
+        self.verify_layout()?;
         unsafe {
             hresult(
                 DeleteAppContainerProfile(self.name.as_ptr()),
@@ -218,7 +237,7 @@ impl Profile {
             )?;
         }
         self.deleted = true;
-        ensure!(!self.root.try_exists()?, "owned profile root not deleted");
+        ensure!(!self.root.try_exists().context("profile root cleanup check")?&&!self.data.try_exists().context("profile data cleanup check")?,"owned profile root not deleted");
         Ok(())
     }
 }
@@ -226,10 +245,7 @@ impl Drop for Profile {
     fn drop(&mut self) {
         unsafe {
             if self.safe && !self.deleted {
-                let hr = DeleteAppContainerProfile(self.name.as_ptr());
-                if hr != 0 {
-                    eprintln!("QA profile cleanup failed: HRESULT {:08x}", hr as u32);
-                }
+                if self.cleanup().is_err(){eprintln!("QA profile cleanup refused");}
             }
             FreeSid(self.sid);
         }
@@ -439,34 +455,42 @@ fn quote(s: &OsStr) -> Result<String> {
     );
     Ok(format!("\"{s}\""))
 }
-fn check_root(root: &Path, local_appdata:&Path) -> Result<()> {
-    let packages=local_appdata.join("Packages");
-    ensure!(
-        root.parent() == Some(packages.as_path()),
-        "unexpected profile root"
-    );
-    for path in root.ancestors() {
-        let md = fs::symlink_metadata(path).context(if path == root { "prestage profile root metadata" } else { "prestage profile ancestor metadata" })?;
-        ensure!(
-            md.is_dir() && md.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0,
-            "profile root is not a plain directory"
-        );
+fn exact_profile_layout(local:&Path,moniker:&str,pid:u32,returned:&Path)->Result<(PathBuf,PathBuf)>{
+    let prefix=format!("Tsugi.AidokuQA.{pid}.");
+    let suffix=moniker.strip_prefix(&prefix).context("unexpected profile moniker")?;
+    ensure!(!suffix.is_empty()&&suffix.len()<=40&&suffix.bytes().all(|c|c.is_ascii_digit()),"unexpected profile moniker");
+    let root=local.join("Packages").join(moniker);
+    let ac=root.join("AC");
+    let data=if same_profile_path(returned,&root){root.clone()}else if same_profile_path(returned,&ac){ac}else{bail!("unexpected profile root")};
+    Ok((root,data))
+}
+fn check_profile_layout(root:&Path,data:&Path,returned:&Path)->Result<()>{
+    // Do not open arbitrary API output: exact own moniker root/AC layout selection ran first.
+    ensure!(same_profile_path(returned,data),"unexpected profile root");
+    for path in returned.ancestors().chain(data.ancestors()).chain(root.ancestors()){
+        let md=fs::symlink_metadata(path).context(if path==root{"prestage profile root metadata"}else{"prestage profile ancestor metadata"})?;
+        ensure!(md.is_dir()&&md.file_attributes()&FILE_ATTRIBUTE_REPARSE_POINT==0,"profile root is not a plain directory");
     }
+    // Case-insensitive Windows lexical compare alone is not a directory identity witness.
+    let actual=fs::canonicalize(returned).context("prestage profile returned canonicalize")?;
+    let expected=fs::canonicalize(data).context("prestage profile data canonicalize")?;
+    ensure!(actual==expected,"unexpected profile root");
     Ok(())
 }
-fn check_file(path: &Path, expected: &str) -> Result<()> {
+fn check_file(path: &Path, expected: &str,user:&StandardUserPaths) -> Result<File> {
     let md = fs::symlink_metadata(path).context("prestage staged file metadata")?;
     ensure!(
         md.is_file() && md.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0,
         "not a plain staged file"
     );
-    let mut f = File::open(path).context("prestage staged file open")?;
+    let mut f=fs::OpenOptions::new().read(true).share_mode(1).custom_flags(0x00200000).open(path).context("prestage staged file open")?;
     let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { zeroed() };
     check(
         unsafe { GetFileInformationByHandle(f.as_raw_handle(), &mut info) },
         "staged file identity",
     )?;
-    ensure!(info.nNumberOfLinks == 1, "unexpected staged hardlink");
+    ensure!(info.nNumberOfLinks==1&&info.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT==0,"unexpected staged hardlink");
+    user.verify_file_owner(&f,true)?;
     let mut bytes = Vec::new();
     Read::by_ref(&mut f)
         .take(64 * 1024 * 1024 + 1)
@@ -475,7 +499,7 @@ fn check_file(path: &Path, expected: &str) -> Result<()> {
         bytes.len() <= 64 * 1024 * 1024 && format!("{:x}", Sha256::digest(&bytes)) == expected,
         "staged binary identity"
     );
-    Ok(())
+    Ok(f)
 }
 fn stage_gate(
     profile: &Profile,
@@ -488,7 +512,7 @@ fn stage_gate(
     sentinel:&Path,
 ) -> Result<()> {
     let name = String::from_utf16(&profile.name[..profile.name.len() - 1])?;
-    let request = json!({"format":1,"fixture_only":true,"role":role,"profile_name":name,"profile_sid":profile.sid_text,"profile_root":profile.root,"staged_path":app,"staged_sha256":sha,"token_user_sid":user.sid,"token_profile_path":user.profile,"token_local_appdata":user.local_appdata,"inherited_local_appdata_matches":user.inherited_local_appdata_matches,"sentinel_path":sentinel,"sentinel_owner_verified":true});
+    let request = json!({"format":1,"fixture_only":true,"role":role,"profile_name":name,"profile_sid":profile.sid_text,"profile_root":profile.root,"profile_data":profile.data,"staged_owner_verified":true,"staged_path":app,"staged_sha256":sha,"token_user_sid":user.sid,"token_profile_path":user.profile,"token_local_appdata":user.local_appdata,"inherited_local_appdata_matches":user.inherited_local_appdata_matches,"sentinel_path":sentinel,"sentinel_owner_verified":true});
     let temp = requests.join(format!("{role}.tmp"));
     let dest = requests.join(format!("{role}.json"));
     ensure!(!dest.try_exists().context("prestage request path check")?, "request collision");
@@ -517,8 +541,8 @@ fn stage_gate(
                 .is_some_and(|x| x.starts_with("TsugiAidokuQA-") && x.len() <= 128),
         "firewall grant mismatch"
     );
-    check_root(&profile.root,&user.local_appdata)?;
-    check_file(app, sha)?;
+    profile.verify_layout()?;
+    check_file(app,sha,user)?;
     Ok(())
 }
 fn launch<T: Send + 'static>(
@@ -541,7 +565,7 @@ fn launch<T: Send + 'static>(
         "worker identity mismatch"
     );
     let mut profile = Profile::create(user)?;
-    let app = profile.root.join("fixture-worker.exe");
+    let app=profile.data.join("fixture-worker.exe");
     ensure!(!app.try_exists().context("prestage worker path check")?, "fresh owned scratch executable exists");
     let mut out = fs::OpenOptions::new()
         .create_new(true)
@@ -550,7 +574,7 @@ fn launch<T: Send + 'static>(
     std::io::copy(&mut File::open(exe).context("prestage worker input open")?, &mut out).context("prestage worker stage copy")?;
     out.sync_all().context("prestage worker stage sync")?;
     drop(out);
-    check_file(&app, expected_sha)?;
+    let staged_pin=check_file(&app,expected_sha,user)?;
     stage_gate(&profile, &app, expected_sha, role, requests, grants,user,sentinel)?;
     let (stdin, write) = pipe(true)?;
     let (stdout, read) = pipe(false)?;
@@ -574,12 +598,13 @@ fn launch<T: Send + 'static>(
         cmd.push_str(&quote(a)?);
     }
     let mut command = wide(cmd);
-    let cwd = wide(&profile.root);
+    let cwd=wide(&profile.data);
     let application = wide(&app);
     // Do not inherit sensitive parent environment variables. Only system root and owned scratch.
     let system_root = std::env::var("SystemRoot").context("SystemRoot")?;
-    let temp = profile.root.join("Temp");
+    let temp=profile.data.join("Temp");
     fs::create_dir_all(&temp)?;
+    plain_profile_dir(&temp)?;
     let mut env: Vec<u16> = Vec::new();
     for v in [
         format!("SystemRoot={system_root}"),
@@ -672,6 +697,7 @@ fn launch<T: Send + 'static>(
         let err = error_reader
             .join()
             .map_err(|_| anyhow::anyhow!("stderr reader panic"))??;
+        drop(staged_pin);
         profile.cleanup()?;
         ensure!(completed, "worker did not exit within contained deadline");
         if expected_cancel {
@@ -723,7 +749,7 @@ pub fn main() -> Result<()> {
         .read(true)
         .write(true)
         .open(&sentinel_path).context("prestage sentinel create")?;
-    user.verify_sentinel_owner(&f)?;
+    user.verify_file_owner(&f,false)?;
     let sentinel = OwnedSentinel(sentinel_path);
     let requests = PathBuf::from(&args[7]).canonicalize().context("prestage requests path canonicalize")?;
     let grants = PathBuf::from(&args[8]).canonicalize().context("prestage grants path canonicalize")?;
@@ -848,7 +874,24 @@ pub fn main() -> Result<()> {
     ensure!(!sentinel.0.try_exists()?, "original sentinel cleanup");
     println!(
         "{}",
-        json!({"probe":probe_json,"real_sources":real_receipts,"cancelled_after_actual_callback":true,"exact_3_handles":true,"zero_capability_token":true,"job_single_process_reaped":true,"profile_deleted":true,"exact_token_profile":true,"sentinel_owner_verified":true,"inherited_local_appdata_matches":user.inherited_local_appdata_matches,"provider_requests":0})
+        json!({"probe":probe_json,"real_sources":real_receipts,"cancelled_after_actual_callback":true,"exact_3_handles":true,"zero_capability_token":true,"job_single_process_reaped":true,"profile_deleted":true,"exact_profile_layout":true,"staged_owner_verified":true,"exact_token_profile":true,"sentinel_owner_verified":true,"inherited_local_appdata_matches":user.inherited_local_appdata_matches,"provider_requests":0})
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod profile_layout_tests{
+ use super::*;
+ #[test]
+ fn exact_generated_profile_root_or_ac_only(){
+   let local=Path::new(r"C:\Users\fixture\AppData\Local");
+   let moniker="Tsugi.AidokuQA.42.123456";
+   let root=local.join("Packages").join(moniker);
+   let ac=root.join("AC");
+   assert_eq!(exact_profile_layout(local,moniker,42,&root).unwrap(),(root.clone(),root.clone()));
+   assert_eq!(exact_profile_layout(local,moniker,42,&ac).unwrap(),(root.clone(),ac.clone()));
+   for invalid in [root.join("AC").join("Temp"),root.join("Other"),root.join("..").join(moniker).join("AC"),local.join("Packages").join("Tsugi.AidokuQA.43.123456").join("AC"),PathBuf::from(r"C:\Users\runneradmin\AppData\Local\Packages\Tsugi.AidokuQA.42.123456\AC")]{assert!(exact_profile_layout(local,moniker,42,&invalid).is_err());}
+   assert!(exact_profile_layout(local,moniker,43,&ac).is_err());
+   assert!(exact_profile_layout(local,"Tsugi.AidokuQA.42..",42,&ac).is_err());
+ }
 }
