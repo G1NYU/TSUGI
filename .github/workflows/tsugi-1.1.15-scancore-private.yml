@@ -8,9 +8,9 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: '1bec771f66066e890f045df97a02ba2840a5a4a7'
-  PRODUCT_TREE: 'f766a1776a2233b0f741c7c00fe4cbfc8fdc4989'
-  PRODUCT_PARENT: '0f0ddfe76e368e8a0e689410b4bce43e5032a8a1'
+  PRODUCT_SOURCE: 'd452509d49f0c0594d6169e0fffdfec3bc206dfe'
+  PRODUCT_TREE: '4994aa7baf1e94ab20103964947da9237566df31'
+  PRODUCT_PARENT: 'c27fb7b236df625990dbf6b54d09720e7fc98b58'
   PUBLIC_BASE: '9b6ba26e4d35b3d7ba850907efcc5a0d04dce29e'
   TSUGI_VERSION: '1.1.15'
   TSUGI_NATIVE_READER_RUNTIME_MANIFEST_SHA256: 'fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345'
@@ -43,7 +43,7 @@ jobs:
           test "$(git rev-parse HEAD^)" = "$PRODUCT_SOURCE"
           test "$(git rev-parse "$PRODUCT_SOURCE^{tree}")" = "$PRODUCT_TREE"
           test "$(git rev-parse "$PRODUCT_SOURCE^")" = "$PRODUCT_PARENT"
-          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/tsugi-1.1.15-scancore-private.yml')"
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'M\t.github/workflows/tsugi-1.1.15-scancore-private.yml')"
           test "$(sha256sum packages/desktop/reader-policies/catalog.json | cut -d' ' -f1)" = "$TSUGI_NATIVE_READER_POLICY_CATALOG_SHA256"
           git diff --exit-code "$PUBLIC_BASE" HEAD -- pnpm-lock.yaml packages/desktop/Cargo.lock
       - uses: pnpm/action-setup@v6
