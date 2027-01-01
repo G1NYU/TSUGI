@@ -14,12 +14,16 @@ pub(crate) struct CasePin {
 include!("cohort_fixture_pins.rs");
 include!("cohort_second_fixture_pins.rs");
 include!("cohort_third_fixture_pins.rs");
+include!("cohort_retry_fixture_pins.rs");
 pub(crate) fn digest(b:&[u8])->String{Sha256::digest(b).iter().map(|x|format!("{x:02x}")).collect()}
 pub(crate) fn hex32(s:&str)->[u8;32]{let mut b=[0;32];assert_eq!(s.len(),64);for (i,v) in b.iter_mut().enumerate(){*v=u8::from_str_radix(&s[i*2..i*2+2],16).unwrap();}b}
 fn unhex(s:&str)->Option<Vec<u8>>{if !s.is_ascii()||s.len()%2!=0||s.len()>128*1024{return None} (0..s.len()).step_by(2).map(|i|u8::from_str_radix(&s[i..i+2],16).ok()).collect()}
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Catalogue{pub query:String,pub expected_catalogue_title:String,pub exact_manga_locator:String,pub in_memory:bool,require_no_callback_if_in_memory:bool}
+pub(crate) struct Catalogue{pub query:String,pub expected_catalogue_title:String,pub exact_manga_locator:String,pub in_memory:bool,require_no_callback_if_in_memory:bool,#[serde(default)]pub queryless_distractor:Option<QuerylessDistractor>}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct QuerylessDistractor{pub title:String,pub locator:String}
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Assertions{pub selected_series:String,pub unlocked_chapter:String,pub unavailable_chapter:String,pub exact_page_count:usize,pub ordered_page_urls:Vec<String>,
@@ -29,7 +33,7 @@ pub(crate) struct Assertions{pub selected_series:String,pub unlocked_chapter:Str
 pub(crate) struct Route{operation:String,method:String,origin:String,path:String,decoded_query:BTreeMap<String,String>,status:u16,mime:String,body_hex:String,body_sha256:String,pub slot:Option<usize>,pub expected_rgb:Option<[u8;3]>}
 #[derive(Clone,Copy,Default,PartialEq,serde::Deserialize)]
 #[serde(rename_all="snake_case")]
-enum CataloguePlanMode{#[default] PopularAndSearch,SearchOnly}
+enum CataloguePlanMode{#[default] PopularAndSearch,SearchOnly,QuerylessSharedCatalogue}
 #[derive(Clone,Copy,Default,PartialEq,serde::Deserialize)]
 #[serde(rename_all="snake_case")]
 enum UnavailablePlanMode{#[default]Http403,LockedMetadataRefusal}
@@ -53,6 +57,10 @@ impl Fixture {
         let comici=v.family=="comiciviewer";
         if comici!=(v.catalogue_mode==CataloguePlanMode::SearchOnly)||comici!=(v.unavailable_mode==UnavailablePlanMode::LockedMetadataRefusal)||comici&&v.catalogue.in_memory{return Err("fixture family mode")}
         if !matches!(v.family.as_str(),"mangacatalog"|"pizzareader"|"solomanga"|"mangathemesia"|"keyoapp"|"comiciviewer"|"standalone"|"standalone_direct"){return Err("fixture family unknown")}
+        if v.queryless_shared(){
+            let other=v.catalogue.queryless_distractor.as_ref().ok_or("queryless distractor")?;
+            if v.family!="standalone"||!matches!(v.variant.as_str(),"queryless_shared_catalogue_html"|"queryless_shared_catalogue_json_suffix_decimal")||v.catalogue.in_memory||v.locked_metadata()||other.title==v.catalogue.expected_catalogue_title||other.locator==v.catalogue.exact_manga_locator||other.title.is_empty()||other.locator.is_empty(){return Err("queryless exact family mode")}
+        }else if v.catalogue.queryless_distractor.is_some(){return Err("unexpected queryless distractor")}
         let mut keys=BTreeSet::new();let mut images=BTreeSet::new();let mut counts=BTreeMap::new();let mut refused=0;
         for r in &v.routes{
             let url=url::Url::parse(&format!("{}{}",r.origin,r.path)).map_err(|_|"route URL")?;
@@ -68,7 +76,8 @@ impl Fixture {
                 if r.status==403&&r.operation=="Pages"{refused+=1}else if r.status!=200{return Err("route status")}
             }
         }
-        if images!=BTreeSet::from([0,1])||refused!=v.expected_access_refusals()||counts.get("Details")!=Some(&v.expected_details())||counts.get("Pages")!=Some(&2)||counts.get("Catalogue").copied().unwrap_or(0)!=v.expected_catalogue(){return Err("fixture route count")}
+        if images!=BTreeSet::from([0,1])||refused!=v.expected_access_refusals()||counts.get("Details")!=Some(&v.expected_details())||counts.get("Pages")!=Some(&2)||counts.get("Catalogue").copied().unwrap_or(0)!=v.expected_catalogue_routes(){return Err("fixture route count")}
+        if v.queryless_shared()&&v.routes.iter().filter(|r|r.operation=="Catalogue").any(|r|!r.decoded_query.is_empty()||r.status!=200){return Err("queryless exact unique callback route")}
         if comici{
             let free=v.routes.iter().find(|r|r.operation=="Pages"&&r.path==format!("/api/episodes/{}",a.unlocked_chapter)&&r.status==200&&r.decoded_query.is_empty()).ok_or("Comici free exact route")?;
             let locked=v.routes.iter().find(|r|r.operation=="Pages"&&r.path==format!("/api/episodes/{}",a.unavailable_chapter)&&r.status==200&&r.decoded_query.is_empty()).ok_or("Comici locked exact route")?;
@@ -81,9 +90,12 @@ impl Fixture {
         Ok(v)
     }
     pub(crate) fn search_only(&self)->bool{self.catalogue_mode==CataloguePlanMode::SearchOnly}
+    pub(crate) fn queryless_shared(&self)->bool{self.catalogue_mode==CataloguePlanMode::QuerylessSharedCatalogue}
     pub(crate) fn locked_metadata(&self)->bool{self.unavailable_mode==UnavailablePlanMode::LockedMetadataRefusal}
     pub(crate) fn expected_catalogue(&self)->usize{if self.catalogue.in_memory{0}else if self.search_only(){1}else{2}}
-    pub(crate) fn expected_details(&self)->usize{if self.family=="comiciviewer"||self.family=="keyoapp"&&self.variant=="v2_ajax_get"{2}else{1}}
+    pub(crate) fn expected_catalogue_routes(&self)->usize{if self.queryless_shared(){1}else{self.expected_catalogue()}}
+    pub(crate) fn expected_first_route_hits(&self,index:usize)->usize{if self.queryless_shared()&&self.routes[index].operation=="Catalogue"{2}else{1}}
+    pub(crate) fn expected_details(&self)->usize{if self.family=="comiciviewer"||self.family=="keyoapp"&&self.variant=="v2_ajax_get"||self.family=="standalone"&&self.variant=="numbered_chapter_first100"||self.family=="standalone_direct"&&self.variant=="html_json_chapters_exact_parent"{2}else{1}}
     pub(crate) fn expected_access_refusals(&self)->usize{if self.locked_metadata(){0}else{1}}
     pub(crate) fn image(&self,slot:usize)->&Route{self.routes.iter().find(|r|r.slot==Some(slot)).expect("validated image slot")}
 }
@@ -144,4 +156,107 @@ fn pinned_cohort_fixture_shapes_and_decoded_pixels(){
         for slot in [0,1]{let r=f.image(slot);assert!(images.insert(r.body_sha256.clone()));
             let im=image::load_from_memory_with_format(&r.bytes(),image::ImageFormat::Png).unwrap().to_rgb8();assert_eq!(im.dimensions(),(2,1));assert!(im.pixels().all(|p|p.0==r.expected_rgb.unwrap()));}
     }
+    assert_eq!(RETRY_CASES.len(),35);
+    let mut retries=BTreeSet::new();let mut reserve=0;
+    for pin in RETRY_CASES{
+        assert!(retries.insert(pin.source));let f=Fixture::load(pin).unwrap();
+        let older=SECOND_CASES.iter().chain(THIRD_CASES).find(|r|r.source==pin.source);
+        if let Some(old)=older{
+            let oldf=Fixture::load(old).unwrap();assert_eq!(pin.jar_sha,old.jar_sha);
+            for slot in [0,1]{assert_eq!(f.image(slot).body_sha256,oldf.image(slot).body_sha256);}
+        }else{
+            assert!(ids.insert(pin.source));reserve+=1;
+            for slot in [0,1]{assert!(images.insert(f.image(slot).body_sha256.clone()));}
+        }
+        let mut bad=*pin;bad.fixture_sha="00";assert!(Fixture::load(&bad).is_err());bad=*pin;bad.policy_sha="00";assert!(Fixture::load(&bad).is_err());
+        for slot in [0,1]{let r=f.image(slot);let im=image::load_from_memory_with_format(&r.bytes(),image::ImageFormat::Png).unwrap().to_rgb8();assert_eq!(im.dimensions(),(2,1));assert!(im.pixels().all(|p|p.0==r.expected_rgb.unwrap()));}
+    }
+    assert_eq!(reserve,9);
+}
+// Test-only: native exact reviewed policy must accept only the complete
+// authored query, including empty default keys. Missing, changed, duplicate,
+// extra, wrong source/path/origin all fail before the no-egress replay.
+#[test]
+fn retry_exact_default_query_policy_rejects_all_alternatives(){
+    use crate::read_source_broker::manifest::{load_reviewed_policy,ManifestSourceBroker,SourceApproval};
+    use crate::read_source_broker::profiles::{CatalogueMode,CatalogueTarget};
+    for pin in RETRY_CASES {
+        let f=Fixture::load(pin).unwrap();
+        if f.queryless_shared(){continue}
+        let routes=f.routes.iter().filter(|r|r.operation=="Catalogue"&&r.decoded_query.values().any(|v|v==&f.catalogue.query)).collect::<Vec<_>>();
+        assert_eq!(routes.len(),1);
+        let route=routes[0];
+        let descriptors=load_reviewed_policy(pin.policy,hex32(pin.policy_sha),pin.package,pin.code,hex32(pin.jar_sha),&f.source_ids).unwrap();
+        assert_eq!(descriptors.len(),1);
+        let d=&descriptors[0];
+        let b=ActorBinding{source:pin.source.parse().unwrap(),package_sha256:hex32(pin.jar_sha),generation:97};
+        let profile=ManifestSourceBroker::from_approved(d,SourceApproval{source:d.source(),package:d.package(),version_code:d.version_code(),package_sha256:d.package_sha256(),catalog_digest:d.catalog_digest(),metadata_origins:d.metadata_origins(),media_origins:d.media_origins(),capabilities:d.capabilities()}).unwrap();
+        let target=||CatalogueTarget{mode:CatalogueMode::Search(&f.catalogue.query),page:1};
+        let deadline=std::time::Instant::now()+Duration::from_secs(8);
+        let op=profile.begin_catalogue(b.clone(),1,target(),deadline).unwrap();
+        let make=|query:&BTreeMap<String,String>| {
+            let mut u=Url::parse(&format!("{}{}",route.origin,route.path)).unwrap();
+            u.query_pairs_mut().extend_pairs(query.iter());
+            u.to_string()
+        };
+        assert!(op.broker.policy.route(&make(&route.decoded_query),Method::Get).is_ok());
+        for key in route.decoded_query.keys(){
+            let mut missing=route.decoded_query.clone();missing.remove(key);
+            assert!(op.broker.policy.route(&make(&missing),Method::Get).is_err());
+            let mut changed=route.decoded_query.clone();changed.insert(key.clone(),"fixture-forbidden-alternative".into());
+            assert!(op.broker.policy.route(&make(&changed),Method::Get).is_err());
+            let mut duplicate=Url::parse(&make(&route.decoded_query)).unwrap();duplicate.query_pairs_mut().append_pair(key,&route.decoded_query[key]);
+            assert!(op.broker.policy.route(duplicate.as_str(),Method::Get).is_err());
+        }
+        let mut extra=route.decoded_query.clone();extra.insert("fixture-extra".into(),"1".into());
+        assert!(op.broker.policy.route(&make(&extra),Method::Get).is_err());
+        let mut foreign=Url::parse(&make(&route.decoded_query)).unwrap();foreign.set_host(Some("wrong.example.com")).unwrap();
+        assert!(op.broker.policy.route(foreign.as_str(),Method::Get).is_err());
+        let mut other_path=Url::parse(&make(&route.decoded_query)).unwrap();other_path.set_path("/unreviewed-fixture-path");
+        assert!(op.broker.policy.route(other_path.as_str(),Method::Get).is_err());
+        drop(op);
+        let mut wrong=b.clone();wrong.source=if b.source==1{2}else{1};
+        assert!(profile.begin_catalogue(wrong,2,target(),deadline).is_err());
+    }
+}
+
+#[test]
+fn exact_queryless_reserve_policies_reject_other_routes_and_tidal_wrong_parent_suffix(){
+    use crate::read_source_broker::manifest::{load_reviewed_policy,ManifestSourceBroker,SourceApproval};
+    use crate::read_source_broker::profiles::{CatalogueMode,CatalogueTarget,StoredMangaTarget,StoredChapterTarget};
+    let mut count=0;
+    for pin in RETRY_CASES {
+        let f=Fixture::load(pin).unwrap();
+        if !f.queryless_shared(){continue} count+=1;
+        let route=f.routes.iter().find(|r|r.operation=="Catalogue").unwrap();
+        let ds=load_reviewed_policy(pin.policy,hex32(pin.policy_sha),pin.package,pin.code,hex32(pin.jar_sha),&f.source_ids).unwrap();
+        assert_eq!(ds.len(),1);let d=&ds[0];
+        let b=ActorBinding{source:pin.source.parse().unwrap(),package_sha256:hex32(pin.jar_sha),generation:97};
+        let profile=ManifestSourceBroker::from_approved(d,SourceApproval{source:d.source(),package:d.package(),version_code:d.version_code(),package_sha256:d.package_sha256(),catalog_digest:d.catalog_digest(),metadata_origins:d.metadata_origins(),media_origins:d.media_origins(),capabilities:d.capabilities()}).unwrap();
+        let deadline=std::time::Instant::now()+Duration::from_secs(8);
+        let target=|page|CatalogueTarget{mode:CatalogueMode::Search(&f.catalogue.query),page};
+        let address=format!("{}{}",route.origin,route.path);
+        let op=profile.begin_catalogue(b.clone(),1,target(1),deadline).unwrap();
+        assert!(op.broker.policy.route(&address,Method::Get).is_ok());
+        assert!(op.broker.policy.route(&address,Method::Head).is_err());
+        assert!(op.broker.policy.route(&format!("{address}?q=extra"),Method::Get).is_err());
+        assert!(op.broker.policy.route(&format!("{}/unreviewed",route.origin),Method::Get).is_err());
+        assert!(op.broker.policy.route(&format!("https://wrong.example.com{}",route.path),Method::Get).is_err());
+        drop(op);
+        assert!(profile.begin_catalogue(b.clone(),2,target(2),deadline).is_err());
+        assert!(profile.begin_catalogue(b.clone(),3,CatalogueTarget{mode:CatalogueMode::Search(""),page:1},deadline).is_err());
+        if f.variant=="queryless_shared_catalogue_json_suffix_decimal"{
+            let manga=||StoredMangaTarget{source:b.source,package_sha256:b.package_sha256,generation:b.generation,manga_handle:11,manga_locator:&f.catalogue.exact_manga_locator};
+            let origin=&f.metadata_origin;let locator=&f.catalogue.exact_manga_locator;
+            let op=profile.begin_details(b.clone(),4,manga(),deadline).unwrap();
+            assert!(op.broker.policy.route(&format!("{origin}/api/v1/series/{locator}.json"),Method::Get).is_ok());
+            assert!(op.broker.policy.route(&format!("{origin}/api/v1/series/{locator}"),Method::Get).is_err());
+            assert!(op.broker.policy.route(&format!("{origin}/api/v1/series/wrong-series.json"),Method::Get).is_err());
+            drop(op);
+            let op=profile.begin_pages(b.clone(),5,StoredChapterTarget{manga:manga(),chapter_handle:22,chapter_locator:&f.assertions.unlocked_chapter},deadline).unwrap();
+            assert!(op.broker.policy.route(&format!("{origin}/api/v1/series/{locator}/chapters/12.5.json"),Method::Get).is_ok());
+            for path in [format!("{origin}/api/v1/series/{locator}/chapters/12.5"),format!("{origin}/api/v1/series/{locator}/chapters/12.5.xml"),format!("{origin}/api/v1/series/{locator}/chapters/12.5.json?extra=1"),format!("{origin}/api/v1/series/{locator}/chapters/12.6.json"),format!("{origin}/api/v1/series/wrong-series/chapters/12.5.json")]{assert!(op.broker.policy.route(&path,Method::Get).is_err());}
+        }
+    }
+    assert_eq!(count,2);
 }

@@ -1,0 +1,165 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "mangathemesia",
+  "variant": "html_base_seri",
+  "source": "876756264275379458",
+  "package": "eu.kanade.tachiyomi.extension.tr.shijiescans",
+  "version_code": 106004,
+  "version_name": "1.6.4",
+  "source_ids": [
+    "876756264275379458"
+  ],
+  "jar_sha256": "d53c9e15c83cecf12fbddb12015f1fe7be1c39e4fb54852d0bd143eb2190597e",
+  "jar_bytes": 170645,
+  "jar_asset_id": 957790944,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/19bb42f-2/tachiyomi-tr.shijiescans-v1.6.4.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "19bb42f91ac0fff4836cbc3b183a7eb8b944ec5c",
+    "source_and_theme_blobs": {
+      "lib-multisrc/mangathemesia/build.gradle.kts": "8940a98c38a226ab804043aa80abefd819f6207b",
+      "lib-multisrc/mangathemesia/src/eu/kanade/tachiyomi/multisrc/mangathemesia/MangaThemesia.kt": "a29d0d80873352be90c684ea49652a730bfb444e",
+      "lib-multisrc/mangathemesia/src/eu/kanade/tachiyomi/multisrc/mangathemesia/MangaThemesiaAlt.kt": "2d391383958c856f5723dfd072942684a7767fb0",
+      "lib-multisrc/mangathemesia/src/eu/kanade/tachiyomi/multisrc/mangathemesia/MangaThemesiaPaidChapterHelper.kt": "52d42803bbc63ae6da36347896d84b8199973f7f",
+      "src/tr/shijiescans/build.gradle.kts": "6b6f1b4e85ebfdc82727e245abbd8798f2807867",
+      "src/tr/shijiescans/src/eu/kanade/tachiyomi/extension/tr/shijiescans/ShijieScans.kt": "6dea3efdcec225af28de1fc6717eefde26e122aa"
+    }
+  },
+  "metadata_origin": "https://shijiescans.com",
+  "declared_media_origin": "https://shijiescans.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored callback only. Never production policy; no provider media bytes. Runtime execution pending. No source authorization inherited.",
+  "required_typed_capabilities": [
+    "catalogue.exact_page_and_popular_order",
+    "catalogue.exact_search_query_and_page",
+    "exact_stored_manga_segment",
+    "exact_stored_chapter_segment",
+    "no_view_count_post_or_script_execution"
+  ],
+  "catalogue": {
+    "query": "Owned fixture title 379458",
+    "expected_catalogue_title": "Owned fixture title 379458",
+    "exact_manga_locator": "/seri/fixture-series-876756264275379458/",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://shijiescans.com",
+      "path": "/seri/",
+      "decoded_query": {
+        "page": "1",
+        "order": "popular"
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c64697620636c6173733d226c697374757064223e3c64697620636c6173733d226273223e3c64697620636c6173733d22627378223e3c6120687265663d2268747470733a2f2f7368696a69657363616e732e636f6d2f736572692f666978747572652d7365726965732d3837363735363236343237353337393435382f22207469746c653d224f776e65642066697874757265207469746c6520333739343538223e3c696d67207372633d2268747470733a2f2f7368696a69657363616e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f3837363735363236343237353337393435382f636f7665722e706e67223e3c2f613e3c2f6469763e3c2f6469763e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "2d48ab5b50da36051c3bfbaf1ca4adddab6370b7ef9e4496d51e80595581aa70"
+    },
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://shijiescans.com",
+      "path": "/seri/",
+      "decoded_query": {
+        "title": "Owned fixture title 379458",
+        "page": "1",
+        "status": "",
+        "type": "",
+        "order": ""
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c64697620636c6173733d226c697374757064223e3c64697620636c6173733d226273223e3c64697620636c6173733d22627378223e3c6120687265663d2268747470733a2f2f7368696a69657363616e732e636f6d2f736572692f666978747572652d7365726965732d3837363735363236343237353337393435382f22207469746c653d224f776e65642066697874757265207469746c6520333739343538223e3c696d67207372633d2268747470733a2f2f7368696a69657363616e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f3837363735363236343237353337393435382f636f7665722e706e67223e3c2f613e3c2f6469763e3c2f6469763e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "2d48ab5b50da36051c3bfbaf1ca4adddab6370b7ef9e4496d51e80595581aa70"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://shijiescans.com",
+      "path": "/seri/fixture-series-876756264275379458/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c64697620636c6173733d22626967636f6e74656e74223e3c683120636c6173733d22656e7472792d7469746c65223e4f776e65642066697874757265207469746c65203337393435383c2f68313e3c64697620636c6173733d227468756d62223e3c696d67207372633d2268747470733a2f2f7368696a69657363616e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f3837363735363236343237353337393435382f636f7665722e706e67223e3c2f6469763e3c64697620636c6173733d2264657363223e4f726967696e616c20617574686f7265642066697874757265207265636f72642e3c2f6469763e3c64697620636c6173733d22696d70746474223e417574657572203c693e4669787475726520417574686f723c2f693e3c2f6469763e3c64697620636c6173733d22696d70746474223e41727469737465203c693e46697874757265204172746973743c2f693e3c2f6469763e3c2f6469763e3c6469762069643d22636861707465726c697374223e3c756c3e3c6c693e3c6120687265663d2268747470733a2f2f7368696a69657363616e732e636f6d2f666978747572652d6f70656e2d3837363735363236343237353337393435382f223e3c7370616e20636c6173733d22636861707465726e756d223e436861707465722039313030313c2f7370616e3e3c7370616e20636c6173733d226368617074657264617465223e4a616e7561727920312c20323032353c2f7370616e3e3c2f613e3c2f6c693e3c6c693e3c6120687265663d2268747470733a2f2f7368696a69657363616e732e636f6d2f666978747572652d756e617661696c61626c652d3837363735363236343237353337393435382f223e3c7370616e20636c6173733d22636861707465726e756d223e436861707465722039313030323c2f7370616e3e3c7370616e20636c6173733d226368617074657264617465223e4a616e7561727920312c20323032353c2f7370616e3e3c2f613e3c2f6c693e3c2f756c3e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "07cce706dd8c610d364dc367c6eaeb53292e2bf02f53740b4681215896ef5894"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://shijiescans.com",
+      "path": "/fixture-open-876756264275379458/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c6469762069643d2272656164657261726561223e3c696d67207372633d2268747470733a2f2f7368696a69657363616e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f3837363735363236343237353337393435382f312e706e67223e3c696d67207372633d2268747470733a2f2f7368696a69657363616e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f3837363735363236343237353337393435382f322e706e67223e3c696d67207372633d2268747470733a2f2f7368696a69657363616e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f3837363735363236343237353337393435382f332e706e67223e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "c2058228d91c94ec00b56b8869e9249b6333dd57075c6b2774c0ea70a15b0566"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://shijiescans.com",
+      "path": "/fixture-unavailable-876756264275379458/",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "417574686f72656420756e617661696c61626c65207369626c696e673b206e6f207061676520636f6e74656e742e",
+      "body_sha256": "393c6bb9ced2b02b4bcbb596c24c02a8a3106ba273375c1081771aeccea47b60"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://shijiescans.com",
+      "path": "/owned-tsugi-fixture-pages/876756264275379458/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63f0fb960344000b9b03617d1d32e50000000049454e44ae426082",
+      "body_sha256": "c498a9226715fd8abd5b457722f2e93e451c7deb1dd3bec624673ab8b5ed2024",
+      "slot": 0,
+      "expected_rgb": [
+        78,
+        246,
+        108
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://shijiescans.com",
+      "path": "/owned-tsugi-fixture-pages/876756264275379458/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63f87f5a0088000edb03b5e942de470000000049454e44ae426082",
+      "body_sha256": "b2aea9137c88423fb2254c09aaa9077d1e939027b48d3a8e1acbaa62bd7afcca",
+      "slot": 1,
+      "expected_rgb": [
+        255,
+        203,
+        16
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "/seri/fixture-series-876756264275379458/",
+    "unlocked_chapter": "/fixture-open-876756264275379458/",
+    "unavailable_chapter": "/fixture-unavailable-876756264275379458/",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://shijiescans.com/owned-tsugi-fixture-pages/876756264275379458/1.png",
+      "https://shijiescans.com/owned-tsugi-fixture-pages/876756264275379458/2.png",
+      "https://shijiescans.com/owned-tsugi-fixture-pages/876756264275379458/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

@@ -1,0 +1,163 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "mangathemesia",
+  "variant": "base_html_rate_limit_only",
+  "source": "1598762687295904337",
+  "package": "eu.kanade.tachiyomi.extension.es.bokugentranslation",
+  "version_code": 106022,
+  "version_name": "1.6.22",
+  "source_ids": [
+    "1598762687295904337"
+  ],
+  "jar_sha256": "e3e8bf1b0b62d60e87e2da0409f182a5bf7e112773fb71649a3a8c2649db165b",
+  "jar_bytes": 206396,
+  "jar_asset_id": 957662767,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/19bb42f-1/tachiyomi-es.bokugentranslation-v1.6.22.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "19bb42f91ac0fff4836cbc3b183a7eb8b944ec5c",
+    "source_and_theme_blobs": {
+      "lib-multisrc/mangathemesia/build.gradle.kts": "8940a98c38a226ab804043aa80abefd819f6207b",
+      "lib-multisrc/mangathemesia/src/eu/kanade/tachiyomi/multisrc/mangathemesia/MangaThemesia.kt": "a29d0d80873352be90c684ea49652a730bfb444e",
+      "lib-multisrc/mangathemesia/src/eu/kanade/tachiyomi/multisrc/mangathemesia/MangaThemesiaAlt.kt": "2d391383958c856f5723dfd072942684a7767fb0",
+      "lib-multisrc/mangathemesia/src/eu/kanade/tachiyomi/multisrc/mangathemesia/MangaThemesiaPaidChapterHelper.kt": "52d42803bbc63ae6da36347896d84b8199973f7f",
+      "src/es/bokugentranslation/build.gradle.kts": "49b588b533272e89a7f8396974e8394e91923c0f",
+      "src/es/bokugentranslation/src/eu/kanade/tachiyomi/extension/es/bokugentranslation/BokugenTranslation.kt": "b536fd3e09d3f89cbc0ac8398384077f7e9b77d2"
+    }
+  },
+  "metadata_origin": "https://bokugents.com",
+  "declared_media_origin": "https://bokugents.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored callback only. Never production policy; no provider media bytes. Runtime execution pending. No source authorization inherited.",
+  "required_typed_capabilities": [
+    "three_per_second_subclass_rate_limit_or_stricter",
+    "same GET route grammar already seen in second-family",
+    "no view-count POST"
+  ],
+  "catalogue": {
+    "query": "Owned fixture title 904337",
+    "expected_catalogue_title": "Owned fixture title 904337",
+    "exact_manga_locator": "/manga/fixture-series-1598762687295904337/",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://bokugents.com",
+      "path": "/manga/",
+      "decoded_query": {
+        "page": "1",
+        "order": "popular"
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c64697620636c6173733d226c697374757064223e3c64697620636c6173733d226273223e3c64697620636c6173733d22627378223e3c6120687265663d2268747470733a2f2f626f6b7567656e74732e636f6d2f6d616e67612f666978747572652d7365726965732d313539383736323638373239353930343333372f22207469746c653d224f776e65642066697874757265207469746c6520393034333337223e3c696d67207372633d2268747470733a2f2f626f6b7567656e74732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f313539383736323638373239353930343333372f636f7665722e706e67223e3c2f613e3c2f6469763e3c2f6469763e3c2f6469763e",
+      "body_sha256": "4167d92a77e16e184be34bb31738ff1dfd501ca0ef29ae4308ccd0270fe91a54"
+    },
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://bokugents.com",
+      "path": "/manga/",
+      "decoded_query": {
+        "title": "Owned fixture title 904337",
+        "page": "1",
+        "status": "",
+        "type": "",
+        "order": ""
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c64697620636c6173733d226c697374757064223e3c64697620636c6173733d226273223e3c64697620636c6173733d22627378223e3c6120687265663d2268747470733a2f2f626f6b7567656e74732e636f6d2f6d616e67612f666978747572652d7365726965732d313539383736323638373239353930343333372f22207469746c653d224f776e65642066697874757265207469746c6520393034333337223e3c696d67207372633d2268747470733a2f2f626f6b7567656e74732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f313539383736323638373239353930343333372f636f7665722e706e67223e3c2f613e3c2f6469763e3c2f6469763e3c2f6469763e",
+      "body_sha256": "4167d92a77e16e184be34bb31738ff1dfd501ca0ef29ae4308ccd0270fe91a54"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://bokugents.com",
+      "path": "/manga/fixture-series-1598762687295904337/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c64697620636c6173733d22626967636f6e74656e74223e3c683120636c6173733d22656e7472792d7469746c65223e4f776e65642066697874757265207469746c65203930343333373c2f68313e3c64697620636c6173733d227468756d62223e3c696d67207372633d2268747470733a2f2f626f6b7567656e74732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f313539383736323638373239353930343333372f636f7665722e706e67223e3c2f6469763e3c64697620636c6173733d2264657363223e4f726967696e616c20617574686f72656420666978747572652e3c2f6469763e3c2f6469763e3c6469762069643d22636861707465726c697374223e3c756c3e3c6c693e3c6120687265663d2268747470733a2f2f626f6b7567656e74732e636f6d2f666978747572652d6f70656e2d313539383736323638373239353930343333372f223e3c7370616e20636c6173733d22636861707465726e756d223e436861707465722039313030313c2f7370616e3e3c7370616e20636c6173733d226368617074657264617465223e4a616e7561727920312c20323032353c2f7370616e3e3c2f613e3c2f6c693e3c6c693e3c6120687265663d2268747470733a2f2f626f6b7567656e74732e636f6d2f666978747572652d756e617661696c61626c652d313539383736323638373239353930343333372f223e3c7370616e20636c6173733d22636861707465726e756d223e436861707465722039313030323c2f7370616e3e3c7370616e20636c6173733d226368617074657264617465223e4a616e7561727920312c20323032353c2f7370616e3e3c2f613e3c2f6c693e3c2f756c3e3c2f6469763e",
+      "body_sha256": "bba20d05945b1c2beb5ae2ad127ae887a56664d9041ef5fa2ce5c720a7810d40"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://bokugents.com",
+      "path": "/fixture-open-1598762687295904337/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c6469762069643d2272656164657261726561223e3c696d67207372633d2268747470733a2f2f626f6b7567656e74732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f313539383736323638373239353930343333372f312e706e67223e3c696d67207372633d2268747470733a2f2f626f6b7567656e74732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f313539383736323638373239353930343333372f322e706e67223e3c696d67207372633d2268747470733a2f2f626f6b7567656e74732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f313539383736323638373239353930343333372f332e706e67223e3c2f6469763e",
+      "body_sha256": "0f145ac027324954f1b713c3fe29298539e303240faee8592c6908038c7af690"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://bokugents.com",
+      "path": "/fixture-unavailable-1598762687295904337/",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "417574686f7265642064656e696564207369626c696e6720286e6f74207265616c2070726f74656374656420636f6e74656e74292e",
+      "body_sha256": "809da8f7587ce1d503527ee59d97ac66c0fc603f8ab310e093ea49ceb9491151"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://bokugents.com",
+      "path": "/owned-tsugi-fixture-pages/1598762687295904337/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63381bbc1b88000d2803b7fb2de7d70000000049454e44ae426082",
+      "body_sha256": "1c3cef294c37e86c43d8400110dcf9b6d668577b7e8814737801cf81b4be4a3b",
+      "slot": 0,
+      "expected_rgb": [
+        205,
+        83,
+        187
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://bokugents.com",
+      "path": "/owned-tsugi-fixture-pages/1598762687295904337/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c633066ee002200048f017dcbf3c0e50000000049454e44ae426082",
+      "body_sha256": "6c8f949f273836ede40db5bf7fd51f0b212fc54fc337f3b01a11471416268883",
+      "slot": 1,
+      "expected_rgb": [
+        51,
+        3,
+        136
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "/manga/fixture-series-1598762687295904337/",
+    "unlocked_chapter": "/fixture-open-1598762687295904337/",
+    "unavailable_chapter": "/fixture-unavailable-1598762687295904337/",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://bokugents.com/owned-tsugi-fixture-pages/1598762687295904337/1.png",
+      "https://bokugents.com/owned-tsugi-fixture-pages/1598762687295904337/2.png",
+      "https://bokugents.com/owned-tsugi-fixture-pages/1598762687295904337/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

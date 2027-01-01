@@ -1,0 +1,173 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "standalone",
+  "variant": "numbered_chapter_first100",
+  "source": "2047317004215433863",
+  "package": "eu.kanade.tachiyomi.extension.en.toongrab",
+  "version_code": 106002,
+  "version_name": "1.6.2",
+  "source_ids": [
+    "2047317004215433863"
+  ],
+  "jar_sha256": "7e3cf0427a67287feec505ce37a36304e768cc375a81f9bdad0099b24d81127a",
+  "jar_bytes": 169001,
+  "jar_asset_id": 920216567,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/0a06b5f-1/tachiyomi-en.toongrab-v1.6.2.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "0a06b5f3d105b4ccc0f78d8d2b15b42fc4290629",
+    "source_and_theme_blobs": {
+      "src/en/toongrab/build.gradle.kts": "c2382810297618086a843efc9cf6b2521b866147",
+      "src/en/toongrab/src/eu/kanade/tachiyomi/extension/en/toongrab/Dto.kt": "93f4ddbe6bbca1ab1aa4ac9135374f14038e5b38",
+      "src/en/toongrab/src/eu/kanade/tachiyomi/extension/en/toongrab/Toongrab.kt": "c3abd36081c16b61fb7d15c642fd905530faa2e9"
+    }
+  },
+  "metadata_origin": "https://toongrab.com",
+  "declared_media_origin": "https://toongrab.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored responses only. PARTIAL integer and first100 chapter scope. Never production policy, no live content, no durable grant. Requires contained Windows execution.",
+  "required_typed_capabilities": [
+    "PARTIAL: positive canonical integer chapter number only; decimal/zero/leading-zero unsupported",
+    "PARTIAL: single first100 chapter endpoint limit=100; totalPages1 authored, broader pagination denied",
+    "typed chapter locator /manga/{id}/chapter-{uint} bound to exact selected native manga parent",
+    "GET /api/manga/{m0}/chapter/{c1}, reject foreign chapter slug and invalid integer/encoded traversal",
+    "two exact Details callbacks selected slug, both direct GET",
+    "three ordered original images, only first/middle fetch, same selected media approval, unavailable sibling403 no image, fresh exact middle reopen"
+  ],
+  "catalogue": {
+    "query": "Owned original fixture 433863",
+    "expected_catalogue_title": "Owned original fixture 433863",
+    "exact_manga_locator": "fixture-toongrab-2047317004215433863",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://toongrab.com",
+      "path": "/api/manga/browse",
+      "decoded_query": {
+        "page": "1",
+        "sort": "Most Popular"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b2264617461223a5b7b22636f76657255726c223a2268747470733a2f2f746f6f6e677261622e636f6d2f6f776e65642d746f6f6e677261622d666978747572652d70616765732f323034373331373030343231353433333836332f636f7665722e706e67222c22736c7567223a22666978747572652d746f6f6e677261622d32303437333137303034323135343333383633222c227469746c65223a224f776e6564206f726967696e616c206669787475726520343333383633227d5d2c22746f74616c5061676573223a317d",
+      "body_sha256": "a1b2621f0aa9fa4ae6d4b486ebee04690947946dcd211f16ce74e902e6f7dbac"
+    },
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://toongrab.com",
+      "path": "/api/manga/browse",
+      "decoded_query": {
+        "page": "1",
+        "search": "Owned original fixture 433863"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b2264617461223a5b7b22636f76657255726c223a2268747470733a2f2f746f6f6e677261622e636f6d2f6f776e65642d746f6f6e677261622d666978747572652d70616765732f323034373331373030343231353433333836332f636f7665722e706e67222c22736c7567223a22666978747572652d746f6f6e677261622d32303437333137303034323135343333383633222c227469746c65223a224f776e6564206f726967696e616c206669787475726520343333383633227d5d2c22746f74616c5061676573223a317d",
+      "body_sha256": "a1b2621f0aa9fa4ae6d4b486ebee04690947946dcd211f16ce74e902e6f7dbac"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://toongrab.com",
+      "path": "/api/manga/fixture-toongrab-2047317004215433863",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22617274697374223a224669787475726520417274697374222c22617574686f72223a224669787475726520417574686f72222c22636f76657255726c223a2268747470733a2f2f746f6f6e677261622e636f6d2f6f776e65642d746f6f6e677261622d666978747572652d70616765732f323034373331373030343231353433333836332f636f7665722e706e67222c226465736372697074696f6e223a224f726967696e616c20617574686f7265642066697874757265206f6e6c792c206e6f207075626c697368657220636f6e74656e74222c2267656e726573223a5b22416476656e74757265225d2c22737461747573223a226f6e676f696e67222c227469746c65223a224f776e6564206f726967696e616c206669787475726520343333383633222c2274797065223a224d616e6761227d",
+      "body_sha256": "65b5f425ea31808c3f89a8602eed9d2706931949daf9f495a5d486f9dcdf9c27"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://toongrab.com",
+      "path": "/api/manga/fixture-toongrab-2047317004215433863/chapters",
+      "decoded_query": {
+        "limit": "100"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b226368617074657273223a5b7b22636861707465724e756d626572223a31372e302c22637265617465644174223a22323032352d30312d30315431323a30303a30305a222c227469746c65223a22417574686f7265642073656c65637465642063686170746572227d2c7b22636861707465724e756d626572223a31382e302c22637265617465644174223a22323032352d30312d30325431323a30303a30305a222c227469746c65223a22417574686f72656420756e617661696c61626c65207369626c696e67227d5d2c22746f74616c5061676573223a317d",
+      "body_sha256": "9c3367978cea79ed3ceefbd6fd05a0b2b25ec053f55c9c9eb9cbffca60a617c6"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://toongrab.com",
+      "path": "/api/manga/fixture-toongrab-2047317004215433863/chapter/17",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22696d61676573223a5b2268747470733a2f2f746f6f6e677261622e636f6d2f6f776e65642d746f6f6e677261622d666978747572652d70616765732f323034373331373030343231353433333836332f312e706e67222c2268747470733a2f2f746f6f6e677261622e636f6d2f6f776e65642d746f6f6e677261622d666978747572652d70616765732f323034373331373030343231353433333836332f322e706e67222c2268747470733a2f2f746f6f6e677261622e636f6d2f6f776e65642d746f6f6e677261622d666978747572652d70616765732f323034373331373030343231353433333836332f332e706e67225d7d",
+      "body_sha256": "235eca8bc9fae7ac6c06da7b0ebc7979fc7a7f7ae51c08ea17988abbe53859fa"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://toongrab.com",
+      "path": "/api/manga/fixture-toongrab-2047317004215433863/chapter/18",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "417574686f7265642064656e696564207369626c696e672e204e6f2070726f766964657220646174612e",
+      "body_sha256": "44d39a704c05b9acaf03746338fd595eef6e78e251c28a524f6032cdb7824fed"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://toongrab.com",
+      "path": "/owned-toongrab-fixture-pages/2047317004215433863/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6370e0dd02440006260203e246b6ec0000000049454e44ae426082",
+      "body_sha256": "38aabe936c206b0f5a6b62e27d153ec8bb1c7b384513535ffa384f2f505477ef",
+      "slot": 0,
+      "expected_rgb": [
+        64,
+        13,
+        180
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://toongrab.com",
+      "path": "/owned-toongrab-fixture-pages/2047317004215433863/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6350173c02440005b101f98c5a77ca0000000049454e44ae426082",
+      "body_sha256": "009b7164df1dc570aaacc0a18e8414fc28c246f8544738afe2261c5278d6f720",
+      "slot": 1,
+      "expected_rgb": [
+        39,
+        17,
+        196
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "fixture-toongrab-2047317004215433863",
+    "unlocked_chapter": "/manga/fixture-toongrab-2047317004215433863/chapter-17",
+    "unavailable_chapter": "/manga/fixture-toongrab-2047317004215433863/chapter-18",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://toongrab.com/owned-toongrab-fixture-pages/2047317004215433863/1.png",
+      "https://toongrab.com/owned-toongrab-fixture-pages/2047317004215433863/2.png",
+      "https://toongrab.com/owned-toongrab-fixture-pages/2047317004215433863/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

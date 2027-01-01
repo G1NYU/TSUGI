@@ -42,6 +42,7 @@ impl Mode{
 #[serde(deny_unknown_fields)]
 struct RouteSpec{
     mode:Mode,origin:String,path:String,#[serde(default)] head:bool,query:Vec<QuerySpec>,
+    #[serde(default)] queryless_search:bool,
 }
 #[derive(Clone,Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -129,6 +130,23 @@ fn manga_locator(pattern:&str,raw:&str)->Result<Vec<String>,Failure>{
     if pattern=="/"{if raw=="/"{return Ok(Vec::new())}return Err(Failure::Rejected)}
     locator(pattern,raw)
 }
+// Only a reviewed literal chapter-number leaf, not arbitrary substitution.
+// A chapter's selected native manga slug must also agree exactly.
+const NUMBERED_CHAPTER_LOCATOR:&str="/manga/{id}/chapter-{uint}";
+fn bound_chapter_locator(spec:&SourceSpec,manga:&[String],raw:&str)->Result<Vec<String>,Failure>{
+    let pattern=spec.chapter_locator.as_deref().ok_or(Failure::Rejected)?;
+    if pattern==NUMBERED_CHAPTER_LOCATOR{
+        if spec.manga_locator.as_deref()!=Some("{id}")||manga.len()!=1{return Err(Failure::Rejected)}
+        let ids=locator("/manga/{id}/{id}",raw)?;
+        let number=ids[1].strip_prefix("chapter-").filter(|n|{
+            !n.is_empty()&&n.len()<=10&&n.bytes().all(|b|b.is_ascii_digit())&&
+                n.parse::<u32>().ok().is_some_and(|v|v>0&&v.to_string()==*n)
+        }).ok_or(Failure::Rejected)?;
+        if ids[0]!=manga[0]{return Err(Failure::Rejected)}
+        return Ok(vec![ids[0].clone(),number.to_owned()])
+    }
+    locator(pattern,raw)
+}
 fn locator_count(pattern:&str)->Result<usize,Failure>{
     let parts=split_pattern(pattern,pattern.starts_with('/'))?;
     let count=parts.iter().filter(|p|**p=="{id}").count();
@@ -139,16 +157,25 @@ fn part_index(token:&str,prefix:char)->Option<usize>{
     let raw=token.strip_prefix('{')?.strip_suffix('}')?.strip_prefix(prefix)?;
     let n=raw.parse::<usize>().ok()?;(n<4&&n.to_string()==raw).then_some(n)
 }
+// Exact literal JSON suffix, not arbitrary template expansion.
+fn json_part_index(token:&str,prefix:char)->Option<usize>{
+    let raw=token.strip_prefix('{')?.strip_suffix(":json}")?.strip_prefix(prefix)?;
+    let n=raw.parse::<usize>().ok()?;(n<4&&n.to_string()==raw).then_some(n)
+}
 fn validate_route(r:&RouteSpec,manga:usize,chapter:usize,singleton_manga:bool)->Result<(),Failure>{
     origin(&r.origin)?;
     let path=split_pattern(&r.path,true)?;
+    // Source filters the exact already-reviewed popular catalogue on device.
+    // This is one fixed first-page GET, not a local no-callback mode or wildcard.
+    if r.queryless_search && (r.mode!=Mode::Search||r.head||!r.query.is_empty()||
+        r.path.contains('{')||r.path.contains('}')){return Err(Failure::Rejected)}
     let (mut uses_manga,mut uses_chapter,mut uses_search)=(false,false,false);
     for p in path{
         if !p.contains('{'){continue}
         if p=="{page}"&&matches!(r.mode,Mode::Popular|Mode::Search){continue}
         if p=="{search}"&&r.mode==Mode::Search&&!uses_search{uses_search=true;continue}
-        if let Some(i)=part_index(p,'m'){if i<manga&&matches!(r.mode,Mode::Details|Mode::Pages){uses_manga=true;continue}}
-        if let Some(i)=part_index(p,'c'){if i<chapter&&r.mode==Mode::Pages{uses_chapter=true;continue}}
+        if let Some(i)=part_index(p,'m').or_else(||json_part_index(p,'m')){if i<manga&&matches!(r.mode,Mode::Details|Mode::Pages){uses_manga=true;continue}}
+        if let Some(i)=part_index(p,'c').or_else(||json_part_index(p,'c')){if i<chapter&&r.mode==Mode::Pages{uses_chapter=true;continue}}
         return Err(Failure::Rejected)
     }
     if r.query.len()>16{return Err(Failure::Rejected)}
@@ -165,7 +192,7 @@ fn validate_route(r:&RouteSpec,manga:usize,chapter:usize,singleton_manga:bool)->
             _=>return Err(Failure::Rejected),
         }
     }
-    if r.mode==Mode::Details&&!uses_manga&&!(singleton_manga&&r.path=="/"&&r.query.is_empty())||r.mode==Mode::Pages&&!uses_chapter||r.mode==Mode::Search&&!uses_search{return Err(Failure::Rejected)}
+    if r.mode==Mode::Details&&!uses_manga&&!(singleton_manga&&r.path=="/"&&r.query.is_empty())||r.mode==Mode::Pages&&!uses_chapter||r.mode==Mode::Search&&!uses_search&&!r.queryless_search{return Err(Failure::Rejected)}
     Ok(())
 }
 fn validate_media(m:&MediaSpec)->Result<(),Failure>{
@@ -201,12 +228,23 @@ pub(crate) fn load_reviewed_policy(bytes:&[u8],expected_digest:[u8;32],package:&
         }else{
             let singleton_manga=spec.manga_locator.as_deref()==Some("/");
             let manga=if singleton_manga{0}else{spec.manga_locator.as_deref().map(locator_count).transpose()?.unwrap_or(0)};
-            let chapter=spec.chapter_locator.as_deref().map(locator_count).transpose()?.unwrap_or(0);
+            let numbered=spec.chapter_locator.as_deref()==Some(NUMBERED_CHAPTER_LOCATOR);
+            if numbered&&spec.manga_locator.as_deref()!=Some("{id}"){return Err(Failure::Rejected)}
+            let chapter=if numbered{2}else{spec.chapter_locator.as_deref().map(locator_count).transpose()?.unwrap_or(0)};
             let mut routes=BTreeSet::new();let mut media_routes=BTreeSet::new();
             for r in &spec.routes{
                 validate_route(r,manga,chapter,singleton_manga)?;
                 if !routes.insert((r.mode.bit(),r.origin.as_str(),r.path.as_str())){return Err(Failure::Rejected)}
                 metadata_origins.insert(r.origin.clone());capabilities|=r.mode.bit();
+            }
+            // Queryless search cannot add a route or origin that Popular has
+            // not already independently declared. No mixed search alternatives.
+            if let Some(search)=spec.routes.iter().find(|r|r.queryless_search){
+                if spec.routes.iter().filter(|r|r.mode==Mode::Search).count()!=1||
+                    !spec.routes.iter().any(|r|r.mode==Mode::Popular&&r.origin==search.origin&&
+                        r.path==search.path&&!r.head&&r.query.is_empty()){
+                    return Err(Failure::Rejected)
+                }
             }
             // Local catalogue is typed, never a placeholder network route.
             // Require other metadata routes; current durable source review
@@ -244,13 +282,23 @@ fn search_path_segment(term:&str)->Result<String,Failure>{
     if checked.path()!=url.path()||checked.query().is_some()||checked.fragment().is_some(){return Err(Failure::Rejected)}
     Ok(encoded.to_owned())
 }
+fn json_segment(ids:&[String],index:usize)->Result<String,Failure>{
+    let raw=segment(ids,index)?;
+    if !safe_segment(raw)||sensitive(raw){return Err(Failure::Rejected)}
+    let result=format!("{raw}.json");
+    if !safe_segment(&result){return Err(Failure::Rejected)}
+    Ok(result)
+}
 fn resolve_route(r:&RouteSpec,ctx:&Context<'_>)->Result<Route,Failure>{
+    if r.queryless_search&&(ctx.page!=1||ctx.search.is_none()){return Err(Failure::Rejected)}
     let mut parts=Vec::new();let mut paged=false;
     for p in r.path.split('/'){
         let v=if p=="{page}"{paged=true;ctx.page.to_string()}
             else if p=="{search}"{search_path_segment(ctx.search.ok_or(Failure::Rejected)?)?}
             else if let Some(i)=part_index(p,'m'){segment(ctx.manga,i)?.to_owned()}
             else if let Some(i)=part_index(p,'c'){segment(ctx.chapter,i)?.to_owned()}
+            else if let Some(i)=json_part_index(p,'m'){json_segment(ctx.manga,i)?}
+            else if let Some(i)=json_part_index(p,'c'){json_segment(ctx.chapter,i)?}
             else{p.to_owned()};
         parts.push(v);
     }
@@ -407,7 +455,7 @@ impl ManifestSourceBroker{
         if let Some(fixed)=&self.fixed{if self.capabilities&PAGES==0{return Err(Failure::Rejected)}return fixed.begin_pages(b,seq,target,deadline)}
         let manga=self.manga(&b,&target.manga)?;
         if target.chapter_handle<=0{return Err(Failure::Rejected)}
-        let chapter=locator(self.spec.chapter_locator.as_deref().ok_or(Failure::Rejected)?,target.chapter_locator)?;
+        let chapter=bound_chapter_locator(&self.spec,&manga,target.chapter_locator)?;
         self.begin(b,seq,Mode::Pages,Context{page:1,search:None,manga:&manga,chapter:&chapter},deadline)
     }
     /// Called only after actual reviewed native chapter manifest storage.
@@ -418,8 +466,8 @@ impl ManifestSourceBroker{
         if page.chapter_handle<=0||page.manifest_digest==[0;32]||page.pages.is_empty()||page.pages.len()>10000||page.slot>=page.pages.len(){return Err(Failure::Rejected)}
         if let Some(fixed)=&self.fixed{fixed.validate_dynamic_page_target(b,&page)?;}
         else{
-            manga_locator(self.spec.manga_locator.as_deref().ok_or(Failure::Rejected)?,page.manga_locator)?;
-            locator(self.spec.chapter_locator.as_deref().ok_or(Failure::Rejected)?,page.chapter_locator)?;
+            let manga=manga_locator(self.spec.manga_locator.as_deref().ok_or(Failure::Rejected)?,page.manga_locator)?;
+            bound_chapter_locator(&self.spec,&manga,page.chapter_locator)?;
         }
         let base=page.pages[0].get("index").and_then(|v|v.as_u64()).filter(|n|*n<=1).ok_or(Failure::Rejected)?;
         let selected=page.pages[page.slot].get("imageUrl").and_then(|v|v.as_str()).ok_or(Failure::Rejected)?;
@@ -462,8 +510,8 @@ impl ManifestSourceBroker{
         self.check(&b,page.source,page.package_sha256,page.generation,page.manga_handle)?;
         if self.capabilities&IMAGE==0||page.chapter_handle<=0||page.manifest_digest==[0;32]||
             page.pages.is_empty()||page.pages.len()>10000||page.slot>=page.pages.len(){return Err(Failure::Rejected)}
-        manga_locator(self.spec.manga_locator.as_deref().ok_or(Failure::Rejected)?,page.manga_locator)?;
-        locator(self.spec.chapter_locator.as_deref().ok_or(Failure::Rejected)?,page.chapter_locator)?;
+        let manga=manga_locator(self.spec.manga_locator.as_deref().ok_or(Failure::Rejected)?,page.manga_locator)?;
+        bound_chapter_locator(&self.spec,&manga,page.chapter_locator)?;
         let base=page.pages[0].get("index").and_then(|v|v.as_u64()).filter(|n|*n<=1).ok_or(Failure::Rejected)?;
         let row=&page.pages[page.slot];
         if row.get("index").and_then(|v|v.as_u64())!=Some(base+page.slot as u64){return Err(Failure::Rejected)}

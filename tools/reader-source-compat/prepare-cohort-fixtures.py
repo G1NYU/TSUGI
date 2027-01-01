@@ -3,13 +3,13 @@ Never contact the provider origins, download chapter content or run code here.
 """
 import hashlib,json,pathlib,sys,urllib.request,urllib.error,urllib.parse,re
 # Exact local authored plan; only immutable official GitHub CODE distribution.
-root=pathlib.Path(sys.argv[1]).resolve();shard=int(sys.argv[2]);assert 0<=shard<5
+root=pathlib.Path(sys.argv[1]).resolve();shard=int(sys.argv[2]);assert 0<=shard<7
 offline=pathlib.Path(sys.argv[3]).resolve() if len(sys.argv)==4 else None
 INDEX='https://raw.githubusercontent.com/keiyoushi/extensions/465892bb658c5a71df7fdef21832d8439ecf9e12/index.json'
 SIGNER='9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2'
 plan_bytes=(pathlib.Path(__file__).parent/'cohort-plan.json').read_bytes()
-assert hashlib.sha256(plan_bytes).hexdigest()=='1ae56d13c15a33d5710c64b4f47f6887e5faaf5895428bb8fc7bf79b231b880b'
-plan=json.loads(plan_bytes); assert plan['fixture_only'] and len(plan['cases'])==15
+assert hashlib.sha256(plan_bytes).hexdigest()=='216947426b52c94ae85bd51757eb47ebe6297ad876bd5cbefedc56871ce86ed8'
+plan=json.loads(plan_bytes); assert plan['fixture_only'] and len(plan['cases'])==35
 root.mkdir()
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*a,**kw): return None

@@ -113,11 +113,20 @@ fn first(state:&mut NativeReaderState,host:&mut NativeContainedHost,b:&Arc<Manif
     }else{
         let popular=parsed(request(host,b,r,Op::Catalogue,json!({"mode":"popular","page":1}),Target::Catalogue{page:1,search:None},stop)?)?;
         let _=choose(&popular["mangas"],&c.expected_catalogue_title,&c.exact_manga_locator)?;
+        if r.fixture.queryless_shared(){
+            let other=c.queryless_distractor.as_ref().ok_or("queryless distractor missing")?;
+            check(popular["mangas"].as_array().is_some_and(|rows|rows.len()==2),"queryless Popular exact two rows")?;
+            let _=choose(&popular["mangas"],&other.title,&other.locator)?;
+        }
         v["popular_executed"]=json!(true);
     }
     stage(v,"catalogue_scope_verified");
     let search=parsed(request(host,b,r,Op::Catalogue,json!({"mode":"search","page":1,"query":c.query}),Target::Catalogue{page:1,search:Some(c.query.clone())},stop)?)?;
     let manga=choose(&search["mangas"],&c.expected_catalogue_title,&c.exact_manga_locator)?;
+    if r.fixture.queryless_shared(){
+        let other=c.queryless_distractor.as_ref().ok_or("queryless distractor missing")?;
+        check(search["mangas"].as_array().is_some_and(|rows|rows.len()==1)&&choose(&search["mangas"],&other.title,&other.locator).is_err(),"queryless real source returned distractor")?;
+    }
     check(r.stats().attempts==r.fixture.expected_catalogue()&&r.hits("Catalogue",200)==r.fixture.expected_catalogue(),"catalogue callback cardinality")?;
     stage(v,"search_exact_unique_title_locator");
     let locator=&c.exact_manga_locator;
@@ -153,7 +162,7 @@ fn first(state:&mut NativeReaderState,host:&mut NativeContainedHost,b:&Arc<Manif
     }else{
         check(r.hits("Pages",403)==1&&r.hits("Pages",200)==1&&r.stats().expected_access_refusals==1,"explicit unavailable 403 refusal")?;
     }
-    check(r.hits("Image",200)==before&&r.stats().denied==0&&r.stats().admitted.iter().all(|n|*n==1),"unavailable or exact per-route callback cardinality")?;
+    check(r.hits("Image",200)==before&&r.stats().denied==0&&r.stats().admitted.iter().enumerate().all(|(i,n)|*n==r.fixture.expected_first_route_hits(i)),"unavailable or exact per-route callback cardinality")?;
     stage(v,"unavailable_exact_no_media");
     Ok(Saved{mid,cid,token,digest:m.digest,generation:host.actor_binding().generation})
 }
@@ -175,11 +184,11 @@ fn reopen(state:&mut NativeReaderState,host:&mut NativeContainedHost,b:&Arc<Mani
 #[ignore="requires exact immutable signed distribution, ordinary hosted Windows and independently verified no-egress firewall"]
 fn actual_generic_cohort_selected_source(){
     let key=std::env::var("TSUGI_COHORT_SOURCE").expect("exact source ID");
-    let pin=f::THIRD_CASES.iter().find(|p|p.source==key).expect("exact admitted authored case");
+    let pin=f::RETRY_CASES.iter().find(|p|p.source==key).expect("exact admitted authored case");
     let mut receipt=json!({"source":pin.source,"family":pin.family,"package":pin.package,"version":pin.version,"asset_id":pin.asset_id,"jar_size":pin.size,"jar_sha256":pin.jar_sha,"fixture_sha256":pin.fixture_sha,"policy_sha256":pin.policy_sha,"live_provider":false,"rendered_ui":false,"activated":false,"popular_executed":false,"catalogue_mode":"unassigned","unavailable_mode":"unassigned","stages":{"signed_artifact":false,"closed_full_factory":false,"selected_source":false,"test_metadata_approval":false,"catalogue_scope_verified":false,"search_exact_unique_title_locator":false,"details_and_chapter_list":false,"exact_manifest":false,"first_native_decode":false,"middle_native_decode":false,"saved_partial_not_finished":false,"unavailable_exact_no_media":false,"first_host_reaped":false,"reopened_host_reaped":false,"fresh_reopen_exact_middle":false,"no_activation_or_durable_grant":false},"cleanup":false});
     let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(||->R<()>{
         let data=Arc::new(Fixture::load(pin)?);
-        receipt["catalogue_mode"]=json!(if data.search_only(){"search_only"}else{"popular_and_search"});
+        receipt["catalogue_mode"]=json!(if data.search_only(){"search_only"}else if data.queryless_shared(){"queryless_shared_catalogue"}else{"popular_and_search"});
         receipt["unavailable_mode"]=json!(if data.locked_metadata(){"locked_metadata_refusal"}else{"http403"});
         let fixture=PathBuf::from(std::env::var_os("TSUGI_GENERIC_FACTORY_FIXTURE_ROOT").ok_or("fixture root")?);
         let runtime_root=PathBuf::from(std::env::var_os("TSUGI_NATIVE_READER_RUNTIME_QA_ROOT").ok_or("runtime root")?);

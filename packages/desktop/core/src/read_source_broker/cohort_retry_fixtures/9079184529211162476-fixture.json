@@ -1,0 +1,178 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "mangathemesia",
+  "variant": "html_selector_comics",
+  "source": "9079184529211162476",
+  "package": "eu.kanade.tachiyomi.extension.en.shojoscans",
+  "version_code": 106009,
+  "version_name": "1.6.9",
+  "source_ids": [
+    "9079184529211162476"
+  ],
+  "jar_sha256": "2904b20508071c232a4a3b48b8d5fa81204dc0330f5fea5414983244f8b01cc1",
+  "jar_bytes": 179561,
+  "jar_asset_id": 957655805,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/19bb42f-1/tachiyomi-en.shojoscans-v1.6.9.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "19bb42f91ac0fff4836cbc3b183a7eb8b944ec5c",
+    "source_and_theme_blobs": {
+      "lib-multisrc/mangathemesia/assets/i18n/messages_en.properties": "0f9be2c539595f1347be0454727cac86f9f5dc85",
+      "lib-multisrc/mangathemesia/assets/i18n/messages_es.properties": "f20046d6e9d976cce086f59696ad7628e1c49aa8",
+      "lib-multisrc/mangathemesia/build.gradle.kts": "8940a98c38a226ab804043aa80abefd819f6207b",
+      "lib-multisrc/mangathemesia/res/mipmap-hdpi/ic_launcher.png": "d0879b1adb845441611baccfb4e1eda4cb0fdd12",
+      "lib-multisrc/mangathemesia/res/mipmap-mdpi/ic_launcher.png": "f9bd918bf97e639bac074b87a70f7a29d57b26bd",
+      "lib-multisrc/mangathemesia/res/mipmap-xhdpi/ic_launcher.png": "c8c399499676af8fadeb766bc60c6604aebd036b",
+      "lib-multisrc/mangathemesia/res/mipmap-xxhdpi/ic_launcher.png": "840a80d4c7c86e3344dbe8f2d0c033c857218d48",
+      "lib-multisrc/mangathemesia/res/mipmap-xxxhdpi/ic_launcher.png": "9a24b3940e1c7bdae19b574e69227e7a37730159",
+      "lib-multisrc/mangathemesia/src/eu/kanade/tachiyomi/multisrc/mangathemesia/MangaThemesia.kt": "a29d0d80873352be90c684ea49652a730bfb444e",
+      "lib-multisrc/mangathemesia/src/eu/kanade/tachiyomi/multisrc/mangathemesia/MangaThemesiaAlt.kt": "2d391383958c856f5723dfd072942684a7767fb0",
+      "lib-multisrc/mangathemesia/src/eu/kanade/tachiyomi/multisrc/mangathemesia/MangaThemesiaPaidChapterHelper.kt": "52d42803bbc63ae6da36347896d84b8199973f7f",
+      "src/en/violetscans/build.gradle.kts": "2153fc73cd3305107d028557cdf06c8a7f19cf4e",
+      "src/en/violetscans/res/mipmap-hdpi/ic_launcher.png": "5f68ff186fc889d61ca946cf8db9979e7f135fb4",
+      "src/en/violetscans/res/mipmap-mdpi/ic_launcher.png": "45612bb95c309641c39cb25534ef21122c1b39ae",
+      "src/en/violetscans/res/mipmap-xhdpi/ic_launcher.png": "74036a44b01e36d48dc5ce3178975b48d0c05144",
+      "src/en/violetscans/res/mipmap-xxhdpi/ic_launcher.png": "babe58fc766b9ac29f52cc22db5f9c3b48530122",
+      "src/en/violetscans/res/mipmap-xxxhdpi/ic_launcher.png": "6d513aabad09e31af9eb5274d8ba1c9875fe2853",
+      "src/en/violetscans/src/eu/kanade/tachiyomi/extension/en/violetscans/VioletScans.kt": "7f0cfdf4d224f5476d1c0c85b5b45be5a6ecb4da"
+    }
+  },
+  "metadata_origin": "https://violetmanga.com",
+  "declared_media_origin": "https://violetmanga.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored selected source only. Never production policy; no provider media bytes. Runtime acceptance pending; no source authorization inherited. Official content warning: CONTENT_WARNING_SAFE. Ordinary direct available HTML images only. No postId or view-count POST required by owned fixture, no POST permitted; actual sources requiring view-count unknown. No protected content or login. SVG-marked authored excluded row has no route; exact two ordinary chapters only.",
+  "required_typed_capabilities": [
+    "catalogue.exact_page_and_popular_order",
+    "catalogue.exact_nonblank_search_and_empty_default_filter_keys",
+    "exact_stored_manga_segment",
+    "exact_stored_chapter_segment",
+    "no_view_count_post_or_script_execution",
+    "media.exact_selected_slot_independent_origin_consent"
+  ],
+  "catalogue": {
+    "query": "Owned fixture 162476",
+    "expected_catalogue_title": "Owned fixture title 162476",
+    "exact_manga_locator": "/comics/fixture-series-9079184529211162476/",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://violetmanga.com",
+      "path": "/comics/",
+      "decoded_query": {
+        "page": "1",
+        "order": "popular"
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c64697620636c6173733d226c697374757064223e3c64697620636c6173733d226273223e3c64697620636c6173733d22627378223e3c6120687265663d2268747470733a2f2f76696f6c65746d616e67612e636f6d2f636f6d6963732f666978747572652d7365726965732d393037393138343532393231313136323437362f22207469746c653d224f776e65642066697874757265207469746c6520313632343736223e3c696d6720636c6173733d2274732d706f73742d696d61676522207372633d2268747470733a2f2f76696f6c65746d616e67612e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f393037393138343532393231313136323437362f636f7665722e706e67223e3c2f613e3c2f6469763e3c2f6469763e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "f7f6134e18427d99611af113c6b293ae24ae06d798ede5ad526210938aeabed4"
+    },
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://violetmanga.com",
+      "path": "/comics/",
+      "decoded_query": {
+        "title": "Owned fixture 162476",
+        "page": "1",
+        "status": "",
+        "type": "",
+        "order": ""
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c64697620636c6173733d226c697374757064223e3c64697620636c6173733d226273223e3c64697620636c6173733d22627378223e3c6120687265663d2268747470733a2f2f76696f6c65746d616e67612e636f6d2f636f6d6963732f666978747572652d7365726965732d393037393138343532393231313136323437362f22207469746c653d224f776e65642066697874757265207469746c6520313632343736223e3c696d6720636c6173733d2274732d706f73742d696d61676522207372633d2268747470733a2f2f76696f6c65746d616e67612e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f393037393138343532393231313136323437362f636f7665722e706e67223e3c2f613e3c2f6469763e3c2f6469763e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "f7f6134e18427d99611af113c6b293ae24ae06d798ede5ad526210938aeabed4"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://violetmanga.com",
+      "path": "/comics/fixture-series-9079184529211162476/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c64697620636c6173733d22626967636f6e74656e74223e3c683120636c6173733d22656e7472792d7469746c65223e4f776e65642066697874757265207469746c65203136323437363c2f68313e3c64697620636c6173733d227468756d62223e3c696d67207372633d2268747470733a2f2f76696f6c65746d616e67612e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f393037393138343532393231313136323437362f636f7665722e706e67223e3c2f6469763e3c64697620636c6173733d2264657363223e4f726967696e616c207361666520617574686f7265642066697874757265207265636f72642e3c2f6469763e3c64697620636c6173733d22696d70746474223e417574657572203c693e4f776e656420617574686f723c2f693e3c2f6469763e3c2f6469763e3c6469762069643d22636861707465726c697374223e3c756c3e3c6c693e3c64697620636c6173733d226368626f78223e3c64697620636c6173733d226570682d6e756d223e3c6120687265663d2268747470733a2f2f76696f6c65746d616e67612e636f6d2f666978747572652d6f70656e2d393037393138343532393231313136323437362f223e3c7370616e20636c6173733d22636861707465726e756d223e436861707465722039313030313c2f7370616e3e3c7370616e20636c6173733d226368617074657264617465223e4a616e7561727920312c20323032353c2f7370616e3e3c2f613e3c2f6469763e3c2f6469763e3c2f6c693e3c6c693e3c64697620636c6173733d226368626f78223e3c64697620636c6173733d226570682d6e756d223e3c6120687265663d2268747470733a2f2f76696f6c65746d616e67612e636f6d2f666978747572652d756e617661696c61626c652d393037393138343532393231313136323437362f223e3c7370616e20636c6173733d22636861707465726e756d223e436861707465722039313030323c2f7370616e3e3c7370616e20636c6173733d226368617074657264617465223e4a616e7561727920312c20323032353c2f7370616e3e3c2f613e3c2f6469763e3c2f6469763e3c2f6c693e3c6c693e3c6120687265663d222f666978747572652d6578636c756465642d393037393138343532393231313136323437362f223e3c7376673e3c2f7376673e3c7370616e20636c6173733d22636861707465726e756d223e4578636c7564656420666978747572653c2f7370616e3e3c2f613e3c2f6c693e3c2f756c3e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "925e960a8d6c2d0d2ff03117f6b8bf4e8cb7847c3483827c979a03a16efdef49"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://violetmanga.com",
+      "path": "/fixture-open-9079184529211162476/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c6469762069643d2272656164657261726561223e3c696d67207372633d2268747470733a2f2f76696f6c65746d616e67612e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f393037393138343532393231313136323437362f312e706e67223e3c696d67207372633d2268747470733a2f2f76696f6c65746d616e67612e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f393037393138343532393231313136323437362f322e706e67223e3c696d67207372633d2268747470733a2f2f76696f6c65746d616e67612e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f393037393138343532393231313136323437362f332e706e67223e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "775f281fb551679a99262953edd68be30f24649e3ee9267e81126478f43e81d0"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://violetmanga.com",
+      "path": "/fixture-unavailable-9079184529211162476/",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "4f776e656420756e617661696c61626c65207369626c696e673b206e6f20696d61676520636f6e74656e742e",
+      "body_sha256": "5c57f86227aaa5ee9990d954aa54a34112284fa3f842542500b08ff1ad643ad0"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://violetmanga.com",
+      "path": "/owned-tsugi-fixture-pages/9079184529211162476/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6310ee2f07220006ee023373dd4e8d0000000049454e44ae426082",
+      "body_sha256": "5ef4b2b18ece71582720bd6b2dbbf579af887b954baa514b9807adc2acb0ae78",
+      "slot": 0,
+      "expected_rgb": [
+        19,
+        143,
+        119
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://violetmanga.com",
+      "path": "/owned-tsugi-fixture-pages/9079184529211162476/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63680c4807220008c30271103509120000000049454e44ae426082",
+      "body_sha256": "70b6f2368345e3edabfe435f21ce45f85d11420dc6274ee22655138a8e083898",
+      "slot": 1,
+      "expected_rgb": [
+        129,
+        80,
+        103
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "/comics/fixture-series-9079184529211162476/",
+    "unlocked_chapter": "/fixture-open-9079184529211162476/",
+    "unavailable_chapter": "/fixture-unavailable-9079184529211162476/",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://violetmanga.com/owned-tsugi-fixture-pages/9079184529211162476/1.png",
+      "https://violetmanga.com/owned-tsugi-fixture-pages/9079184529211162476/2.png",
+      "https://violetmanga.com/owned-tsugi-fixture-pages/9079184529211162476/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

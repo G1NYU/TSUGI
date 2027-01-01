@@ -1,0 +1,178 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "mangathemesia",
+  "variant": "html_selector_manga",
+  "source": "8692263513374836785",
+  "package": "eu.kanade.tachiyomi.extension.en.ragescans",
+  "version_code": 106006,
+  "version_name": "1.6.6",
+  "source_ids": [
+    "8692263513374836785"
+  ],
+  "jar_sha256": "b35f4659c930b5d16941062cbb118fc74b255bf87cb8bf529a3c8f6d73591392",
+  "jar_bytes": 199578,
+  "jar_asset_id": 957655288,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/19bb42f-1/tachiyomi-en.ragescans-v1.6.6.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "19bb42f91ac0fff4836cbc3b183a7eb8b944ec5c",
+    "source_and_theme_blobs": {
+      "lib-multisrc/mangathemesia/assets/i18n/messages_en.properties": "0f9be2c539595f1347be0454727cac86f9f5dc85",
+      "lib-multisrc/mangathemesia/assets/i18n/messages_es.properties": "f20046d6e9d976cce086f59696ad7628e1c49aa8",
+      "lib-multisrc/mangathemesia/build.gradle.kts": "8940a98c38a226ab804043aa80abefd819f6207b",
+      "lib-multisrc/mangathemesia/res/mipmap-hdpi/ic_launcher.png": "d0879b1adb845441611baccfb4e1eda4cb0fdd12",
+      "lib-multisrc/mangathemesia/res/mipmap-mdpi/ic_launcher.png": "f9bd918bf97e639bac074b87a70f7a29d57b26bd",
+      "lib-multisrc/mangathemesia/res/mipmap-xhdpi/ic_launcher.png": "c8c399499676af8fadeb766bc60c6604aebd036b",
+      "lib-multisrc/mangathemesia/res/mipmap-xxhdpi/ic_launcher.png": "840a80d4c7c86e3344dbe8f2d0c033c857218d48",
+      "lib-multisrc/mangathemesia/res/mipmap-xxxhdpi/ic_launcher.png": "9a24b3940e1c7bdae19b574e69227e7a37730159",
+      "lib-multisrc/mangathemesia/src/eu/kanade/tachiyomi/multisrc/mangathemesia/MangaThemesia.kt": "a29d0d80873352be90c684ea49652a730bfb444e",
+      "lib-multisrc/mangathemesia/src/eu/kanade/tachiyomi/multisrc/mangathemesia/MangaThemesiaAlt.kt": "2d391383958c856f5723dfd072942684a7767fb0",
+      "lib-multisrc/mangathemesia/src/eu/kanade/tachiyomi/multisrc/mangathemesia/MangaThemesiaPaidChapterHelper.kt": "52d42803bbc63ae6da36347896d84b8199973f7f",
+      "src/en/ragescans/build.gradle.kts": "aeebaf8880677e2c82e1e4e9ae3449e4cd211d49",
+      "src/en/ragescans/res/mipmap-hdpi/ic_launcher.png": "44cc2af1dfaf157bb1e4e832c9690b53c32bc803",
+      "src/en/ragescans/res/mipmap-mdpi/ic_launcher.png": "03c6e8fc649841c0142f2d09e3cece776b28e669",
+      "src/en/ragescans/res/mipmap-xhdpi/ic_launcher.png": "0080fd09013dd5a6494ede180d47171be31ccc88",
+      "src/en/ragescans/res/mipmap-xxhdpi/ic_launcher.png": "7c622ca4533650af627a45899e79cff7649df94a",
+      "src/en/ragescans/res/mipmap-xxxhdpi/ic_launcher.png": "15255f662804773ff007b64c22faa3058e3726bf",
+      "src/en/ragescans/src/eu/kanade/tachiyomi/extension/en/ragescans/RageScans.kt": "36c393176f33fa14eb5a42762d259e24ffd6ab8f"
+    }
+  },
+  "metadata_origin": "https://ragescans.com",
+  "declared_media_origin": "https://ragescans.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored selected source only. Never production policy; no provider media bytes. Runtime acceptance pending; no source authorization inherited. Official content warning: CONTENT_WARNING_SAFE. Ordinary direct available HTML images only. No postId or view-count POST required by owned fixture, no POST permitted; actual sources requiring view-count unknown. No protected content or login. Upstream selector excludes paid modal rows; inert authored excluded row has no route, must not appear in exact two parsed ordinary chapters.",
+  "required_typed_capabilities": [
+    "catalogue.exact_page_and_popular_order",
+    "catalogue.exact_nonblank_search_and_empty_default_filter_keys",
+    "exact_stored_manga_segment",
+    "exact_stored_chapter_segment",
+    "no_view_count_post_or_script_execution",
+    "media.exact_selected_slot_independent_origin_consent"
+  ],
+  "catalogue": {
+    "query": "Owned fixture 836785",
+    "expected_catalogue_title": "Owned fixture title 836785",
+    "exact_manga_locator": "/manga/fixture-series-8692263513374836785/",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://ragescans.com",
+      "path": "/manga/",
+      "decoded_query": {
+        "page": "1",
+        "order": "popular"
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c64697620636c6173733d226c697374757064223e3c64697620636c6173733d226273223e3c64697620636c6173733d22627378223e3c6120687265663d2268747470733a2f2f726167657363616e732e636f6d2f6d616e67612f666978747572652d7365726965732d383639323236333531333337343833363738352f22207469746c653d224f776e65642066697874757265207469746c6520383336373835223e3c696d6720636c6173733d2274732d706f73742d696d61676522207372633d2268747470733a2f2f726167657363616e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f383639323236333531333337343833363738352f636f7665722e706e67223e3c2f613e3c2f6469763e3c2f6469763e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "2218c67444e2a15ae0ac1849a940eb14760bae59670a34f9c231a19e69012bc5"
+    },
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://ragescans.com",
+      "path": "/manga/",
+      "decoded_query": {
+        "title": "Owned fixture 836785",
+        "page": "1",
+        "status": "",
+        "type": "",
+        "order": ""
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c64697620636c6173733d226c697374757064223e3c64697620636c6173733d226273223e3c64697620636c6173733d22627378223e3c6120687265663d2268747470733a2f2f726167657363616e732e636f6d2f6d616e67612f666978747572652d7365726965732d383639323236333531333337343833363738352f22207469746c653d224f776e65642066697874757265207469746c6520383336373835223e3c696d6720636c6173733d2274732d706f73742d696d61676522207372633d2268747470733a2f2f726167657363616e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f383639323236333531333337343833363738352f636f7665722e706e67223e3c2f613e3c2f6469763e3c2f6469763e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "2218c67444e2a15ae0ac1849a940eb14760bae59670a34f9c231a19e69012bc5"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://ragescans.com",
+      "path": "/manga/fixture-series-8692263513374836785/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c64697620636c6173733d22626967636f6e74656e74223e3c683120636c6173733d22656e7472792d7469746c65223e4f776e65642066697874757265207469746c65203833363738353c2f68313e3c64697620636c6173733d227468756d62223e3c696d67207372633d2268747470733a2f2f726167657363616e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f383639323236333531333337343833363738352f636f7665722e706e67223e3c2f6469763e3c64697620636c6173733d2264657363223e4f726967696e616c207361666520617574686f7265642066697874757265207265636f72642e3c2f6469763e3c64697620636c6173733d22696d70746474223e417574657572203c693e4f776e656420617574686f723c2f693e3c2f6469763e3c2f6469763e3c6469762069643d22636861707465726c697374223e3c756c3e3c6c693e3c64697620636c6173733d226368626f78223e3c64697620636c6173733d226570682d6e756d223e3c6120687265663d2268747470733a2f2f726167657363616e732e636f6d2f666978747572652d6f70656e2d383639323236333531333337343833363738352f223e3c7370616e20636c6173733d22636861707465726e756d223e436861707465722039313030313c2f7370616e3e3c7370616e20636c6173733d226368617074657264617465223e4a616e7561727920312c20323032353c2f7370616e3e3c2f613e3c2f6469763e3c2f6469763e3c2f6c693e3c6c693e3c64697620636c6173733d226368626f78223e3c64697620636c6173733d226570682d6e756d223e3c6120687265663d2268747470733a2f2f726167657363616e732e636f6d2f666978747572652d756e617661696c61626c652d383639323236333531333337343833363738352f223e3c7370616e20636c6173733d22636861707465726e756d223e436861707465722039313030323c2f7370616e3e3c7370616e20636c6173733d226368617074657264617465223e4a616e7561727920312c20323032353c2f7370616e3e3c2f613e3c2f6469763e3c2f6469763e3c2f6c693e3c6c693e3c64697620636c6173733d226368626f78223e3c64697620636c6173733d226570682d6e756d223e3c6120687265663d222f666978747572652d6578636c756465642d383639323236333531333337343833363738352f2220646174612d62732d7461726765743d22236c6f636b6564436861707465724d6f64616c223e3c7370616e20636c6173733d22636861707465726e756d223e4578636c7564656420666978747572653c2f7370616e3e3c2f613e3c2f6469763e3c2f6469763e3c2f6c693e3c2f756c3e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "1d2c497896c269ca2669b77b18e60f284bd4641f50b45a9108a3ae7f1a4d8824"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://ragescans.com",
+      "path": "/fixture-open-8692263513374836785/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c6469762069643d2272656164657261726561223e3c696d67207372633d2268747470733a2f2f726167657363616e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f383639323236333531333337343833363738352f312e706e67223e3c696d67207372633d2268747470733a2f2f726167657363616e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f383639323236333531333337343833363738352f322e706e67223e3c696d67207372633d2268747470733a2f2f726167657363616e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f383639323236333531333337343833363738352f332e706e67223e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "ab7697e6c0dcf2b933fd78f38fbb2b309cf80e36d9214e63478e8b7d1ea6cfc7"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://ragescans.com",
+      "path": "/fixture-unavailable-8692263513374836785/",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "4f776e656420756e617661696c61626c65207369626c696e673b206e6f20696d61676520636f6e74656e742e",
+      "body_sha256": "5c57f86227aaa5ee9990d954aa54a34112284fa3f842542500b08ff1ad643ad0"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://ragescans.com",
+      "path": "/owned-tsugi-fixture-pages/8692263513374836785/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6398dbc90844000950024f41e3ccf60000000049454e44ae426082",
+      "body_sha256": "5d59c7c732f2ec2fd852715aebd67b6f6863fa81649d73b90cf727c52d27cdfe",
+      "slot": 0,
+      "expected_rgb": [
+        157,
+        137,
+        1
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://ragescans.com",
+      "path": "/owned-tsugi-fixture-pages/8692263513374836785/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63b8d6c60144000b5f02c916c7d6ad0000000049454e44ae426082",
+      "body_sha256": "4f86a515b127424748376eeeac814844c8467c0ee5e87cad8a2fe0369625e90a",
+      "slot": 1,
+      "expected_rgb": [
+        214,
+        134,
+        8
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "/manga/fixture-series-8692263513374836785/",
+    "unlocked_chapter": "/fixture-open-8692263513374836785/",
+    "unavailable_chapter": "/fixture-unavailable-8692263513374836785/",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://ragescans.com/owned-tsugi-fixture-pages/8692263513374836785/1.png",
+      "https://ragescans.com/owned-tsugi-fixture-pages/8692263513374836785/2.png",
+      "https://ragescans.com/owned-tsugi-fixture-pages/8692263513374836785/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

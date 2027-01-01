@@ -1,0 +1,178 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "mangathemesia",
+  "variant": "html_selector_manga",
+  "source": "6148605743576635261",
+  "package": "eu.kanade.tachiyomi.extension.id.komikstation",
+  "version_code": 106011,
+  "version_name": "1.6.11",
+  "source_ids": [
+    "6148605743576635261"
+  ],
+  "jar_sha256": "7245b10962b1c533507ff47848e35f0cdde8e14c71b89e48a3470284ec7633d7",
+  "jar_bytes": 186794,
+  "jar_asset_id": 957679400,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/19bb42f-1/tachiyomi-id.komikstation-v1.6.11.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "19bb42f91ac0fff4836cbc3b183a7eb8b944ec5c",
+    "source_and_theme_blobs": {
+      "lib-multisrc/mangathemesia/assets/i18n/messages_en.properties": "0f9be2c539595f1347be0454727cac86f9f5dc85",
+      "lib-multisrc/mangathemesia/assets/i18n/messages_es.properties": "f20046d6e9d976cce086f59696ad7628e1c49aa8",
+      "lib-multisrc/mangathemesia/build.gradle.kts": "8940a98c38a226ab804043aa80abefd819f6207b",
+      "lib-multisrc/mangathemesia/res/mipmap-hdpi/ic_launcher.png": "d0879b1adb845441611baccfb4e1eda4cb0fdd12",
+      "lib-multisrc/mangathemesia/res/mipmap-mdpi/ic_launcher.png": "f9bd918bf97e639bac074b87a70f7a29d57b26bd",
+      "lib-multisrc/mangathemesia/res/mipmap-xhdpi/ic_launcher.png": "c8c399499676af8fadeb766bc60c6604aebd036b",
+      "lib-multisrc/mangathemesia/res/mipmap-xxhdpi/ic_launcher.png": "840a80d4c7c86e3344dbe8f2d0c033c857218d48",
+      "lib-multisrc/mangathemesia/res/mipmap-xxxhdpi/ic_launcher.png": "9a24b3940e1c7bdae19b574e69227e7a37730159",
+      "lib-multisrc/mangathemesia/src/eu/kanade/tachiyomi/multisrc/mangathemesia/MangaThemesia.kt": "a29d0d80873352be90c684ea49652a730bfb444e",
+      "lib-multisrc/mangathemesia/src/eu/kanade/tachiyomi/multisrc/mangathemesia/MangaThemesiaAlt.kt": "2d391383958c856f5723dfd072942684a7767fb0",
+      "lib-multisrc/mangathemesia/src/eu/kanade/tachiyomi/multisrc/mangathemesia/MangaThemesiaPaidChapterHelper.kt": "52d42803bbc63ae6da36347896d84b8199973f7f",
+      "src/id/komikstation/build.gradle.kts": "ddd80aec7a169727e8dbc57614fc955e63ee5320",
+      "src/id/komikstation/res/mipmap-hdpi/ic_launcher.png": "ea8649a080a066d2976f19c80cb6cbf46eaf08ed",
+      "src/id/komikstation/res/mipmap-mdpi/ic_launcher.png": "f9ce52a6f6a810bc820aaf850b6c3efd319f9d4c",
+      "src/id/komikstation/res/mipmap-xhdpi/ic_launcher.png": "1b31a7614f2bd8cfdb97cca84d1eb69a0d23225a",
+      "src/id/komikstation/res/mipmap-xxhdpi/ic_launcher.png": "b63a96a61f532fe1458d06fcc7560e99a0c7243b",
+      "src/id/komikstation/res/mipmap-xxxhdpi/ic_launcher.png": "acf9910f8bb5dc3382cf5b01a4f8566c3e1eacb8",
+      "src/id/komikstation/src/eu/kanade/tachiyomi/extension/id/komikstation/KomikStation.kt": "5b12e6cb352da7f51dafaf844850d5ba83c747f5"
+    }
+  },
+  "metadata_origin": "https://komikstation.org",
+  "declared_media_origin": "https://komikstation.org",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored selected source only. Never production policy; no provider media bytes. Runtime acceptance pending; no source authorization inherited. Official content warning: CONTENT_WARNING_SAFE. Ordinary direct available HTML images only. No postId or view-count POST required by owned fixture, no POST permitted; actual sources requiring view-count unknown. No protected content or login. Ordinary data only, project filter default off; no custom transport.",
+  "required_typed_capabilities": [
+    "catalogue.exact_page_and_popular_order",
+    "catalogue.exact_nonblank_search_and_empty_default_filter_keys",
+    "exact_stored_manga_segment",
+    "exact_stored_chapter_segment",
+    "no_view_count_post_or_script_execution",
+    "media.exact_selected_slot_independent_origin_consent"
+  ],
+  "catalogue": {
+    "query": "Owned fixture 635261",
+    "expected_catalogue_title": "Owned fixture title 635261",
+    "exact_manga_locator": "/manga/fixture-series-6148605743576635261/",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://komikstation.org",
+      "path": "/manga/",
+      "decoded_query": {
+        "page": "1",
+        "order": "popular"
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c64697620636c6173733d226c697374757064223e3c64697620636c6173733d226273223e3c64697620636c6173733d22627378223e3c6120687265663d2268747470733a2f2f6b6f6d696b73746174696f6e2e6f72672f6d616e67612f666978747572652d7365726965732d363134383630353734333537363633353236312f22207469746c653d224f776e65642066697874757265207469746c6520363335323631223e3c696d6720636c6173733d2274732d706f73742d696d61676522207372633d2268747470733a2f2f6b6f6d696b73746174696f6e2e6f72672f6f776e65642d74737567692d666978747572652d70616765732f363134383630353734333537363633353236312f636f7665722e706e67223e3c2f613e3c2f6469763e3c2f6469763e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "b33a36c1508b13762b1bab243409522552ccd5d06a80ee3c4248332002fbb65e"
+    },
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://komikstation.org",
+      "path": "/manga/",
+      "decoded_query": {
+        "title": "Owned fixture 635261",
+        "page": "1",
+        "status": "",
+        "type": "",
+        "order": ""
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c64697620636c6173733d226c697374757064223e3c64697620636c6173733d226273223e3c64697620636c6173733d22627378223e3c6120687265663d2268747470733a2f2f6b6f6d696b73746174696f6e2e6f72672f6d616e67612f666978747572652d7365726965732d363134383630353734333537363633353236312f22207469746c653d224f776e65642066697874757265207469746c6520363335323631223e3c696d6720636c6173733d2274732d706f73742d696d61676522207372633d2268747470733a2f2f6b6f6d696b73746174696f6e2e6f72672f6f776e65642d74737567692d666978747572652d70616765732f363134383630353734333537363633353236312f636f7665722e706e67223e3c2f613e3c2f6469763e3c2f6469763e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "b33a36c1508b13762b1bab243409522552ccd5d06a80ee3c4248332002fbb65e"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://komikstation.org",
+      "path": "/manga/fixture-series-6148605743576635261/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c64697620636c6173733d22626967636f6e74656e74223e3c683120636c6173733d22656e7472792d7469746c65223e4f776e65642066697874757265207469746c65203633353236313c2f68313e3c64697620636c6173733d227468756d62223e3c696d67207372633d2268747470733a2f2f6b6f6d696b73746174696f6e2e6f72672f6f776e65642d74737567692d666978747572652d70616765732f363134383630353734333537363633353236312f636f7665722e706e67223e3c2f6469763e3c64697620636c6173733d2264657363223e4f726967696e616c207361666520617574686f7265642066697874757265207265636f72642e3c2f6469763e3c64697620636c6173733d22696d70746474223e417574657572203c693e4f776e656420617574686f723c2f693e3c2f6469763e3c2f6469763e3c6469762069643d22636861707465726c697374223e3c756c3e3c6c693e3c64697620636c6173733d226368626f78223e3c64697620636c6173733d226570682d6e756d223e3c6120687265663d2268747470733a2f2f6b6f6d696b73746174696f6e2e6f72672f666978747572652d6f70656e2d363134383630353734333537363633353236312f223e3c7370616e20636c6173733d22636861707465726e756d223e436861707465722039313030313c2f7370616e3e3c7370616e20636c6173733d226368617074657264617465223e4a616e7561727920312c20323032353c2f7370616e3e3c2f613e3c2f6469763e3c2f6469763e3c2f6c693e3c6c693e3c64697620636c6173733d226368626f78223e3c64697620636c6173733d226570682d6e756d223e3c6120687265663d2268747470733a2f2f6b6f6d696b73746174696f6e2e6f72672f666978747572652d756e617661696c61626c652d363134383630353734333537363633353236312f223e3c7370616e20636c6173733d22636861707465726e756d223e436861707465722039313030323c2f7370616e3e3c7370616e20636c6173733d226368617074657264617465223e4a616e7561727920312c20323032353c2f7370616e3e3c2f613e3c2f6469763e3c2f6469763e3c2f6c693e3c2f756c3e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "0b870f0071cef274a22ab4fd5209334b362d04bfaa6549c9a26b395bba7fa011"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://komikstation.org",
+      "path": "/fixture-open-6148605743576635261/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c6469762069643d2272656164657261726561223e3c696d67207372633d2268747470733a2f2f6b6f6d696b73746174696f6e2e6f72672f6f776e65642d74737567692d666978747572652d70616765732f363134383630353734333537363633353236312f312e706e67223e3c696d67207372633d2268747470733a2f2f6b6f6d696b73746174696f6e2e6f72672f6f776e65642d74737567692d666978747572652d70616765732f363134383630353734333537363633353236312f322e706e67223e3c696d67207372633d2268747470733a2f2f6b6f6d696b73746174696f6e2e6f72672f6f776e65642d74737567692d666978747572652d70616765732f363134383630353734333537363633353236312f332e706e67223e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "23dfc44cc8b095cb5fb234f9083f2353f56cde9f5af584d3e3fc628ca5e03ee1"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://komikstation.org",
+      "path": "/fixture-unavailable-6148605743576635261/",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "4f776e656420756e617661696c61626c65207369626c696e673b206e6f20696d61676520636f6e74656e742e",
+      "body_sha256": "5c57f86227aaa5ee9990d954aa54a34112284fa3f842542500b08ff1ad643ad0"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://komikstation.org",
+      "path": "/owned-tsugi-fixture-pages/6148605743576635261/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000e49444154789c63b8b4771f100100104a049b562e8c480000000049454e44ae426082",
+      "body_sha256": "c0f49314fe1fa38d93df2244379dadef0166db7c87bcd5d71c8477bdc787e0c5",
+      "slot": 0,
+      "expected_rgb": [
+        210,
+        189,
+        190
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://komikstation.org",
+      "path": "/owned-tsugi-fixture-pages/6148605743576635261/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c637852e30a44000cc8034b9976f4060000000049454e44ae426082",
+      "body_sha256": "bf5c30dad1cd96577ded223ac67ddf890abe8aebf7aa6d75bb694f7e5626fa6e",
+      "slot": 1,
+      "expected_rgb": [
+        228,
+        124,
+        69
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "/manga/fixture-series-6148605743576635261/",
+    "unlocked_chapter": "/fixture-open-6148605743576635261/",
+    "unavailable_chapter": "/fixture-unavailable-6148605743576635261/",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://komikstation.org/owned-tsugi-fixture-pages/6148605743576635261/1.png",
+      "https://komikstation.org/owned-tsugi-fixture-pages/6148605743576635261/2.png",
+      "https://komikstation.org/owned-tsugi-fixture-pages/6148605743576635261/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

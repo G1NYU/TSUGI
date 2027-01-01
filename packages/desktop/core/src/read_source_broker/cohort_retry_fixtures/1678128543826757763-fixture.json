@@ -1,0 +1,176 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "standalone_direct",
+  "variant": "html_json_chapters_exact_parent",
+  "source": "1678128543826757763",
+  "package": "eu.kanade.tachiyomi.extension.en.bbato",
+  "version_code": 106006,
+  "version_name": "1.6.6",
+  "source_ids": [
+    "1678128543826757763"
+  ],
+  "jar_sha256": "d6943f89cfb2252e8127e32ae59c7746cb58b469d593e1139151df61f6ab1af5",
+  "jar_bytes": 217358,
+  "jar_asset_id": 957632583,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/19bb42f-0/tachiyomi-en.bbato-v1.6.6.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "19bb42f91ac0fff4836cbc3b183a7eb8b944ec5c",
+    "source_and_theme_blobs": {
+      "src/en/bbato/build.gradle.kts": "ea7a26b9b8df3df54f210a62660fa5a9b0019615",
+      "src/en/bbato/res/mipmap-hdpi/ic_launcher.png": "403d952c238884087bf1c7d0f534c161ce15c314",
+      "src/en/bbato/res/mipmap-mdpi/ic_launcher.png": "2e71582efc954ae318a0fad44b0958a72a87e38d",
+      "src/en/bbato/res/mipmap-xhdpi/ic_launcher.png": "27ba25a19318595f120ff6c2f87edd323ffa40f8",
+      "src/en/bbato/res/mipmap-xxhdpi/ic_launcher.png": "a72a3097c7eb9a6900b81407d1eb9ba6e92658e0",
+      "src/en/bbato/res/mipmap-xxxhdpi/ic_launcher.png": "c15a328f8e503d7baf2b5a69545a17f16e06ce8d",
+      "src/en/bbato/src/eu/kanade/tachiyomi/extension/en/bbato/Bbato.kt": "d6fc7dc37b74472c5826b01243cd015234ee6aec",
+      "src/en/bbato/src/eu/kanade/tachiyomi/extension/en/bbato/Dto.kt": "a2cffe42d2f6ce9e031b991ee8e8ae2e809a76c8",
+      "src/en/bbato/src/eu/kanade/tachiyomi/extension/en/bbato/Filters.kt": "db666dba5f854f5418ef04856eb86a1b06e3dc70"
+    }
+  },
+  "metadata_origin": "https://bato1.co.uk",
+  "declared_media_origin": "https://bato1.co.uk",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored selected source only. Never production policy; no provider media bytes. Runtime acceptance pending; no source authorization inherited. Exact bato1.co.uk approved origin ONLY; no mirror or alternate host. Official content warning CONTENT_WARNING_MIXED; original safe authored records only.",
+  "required_typed_capabilities": [
+    "catalogue.exact_page_one_default_sort_recently_updated",
+    "catalogue.exact_nonblank_search",
+    "details.exact_stored_manga_segment",
+    "details.exact_parent_bound_chapter_list_query",
+    "pages.exact_stored_manga_and_chapter_leaf",
+    "media.exact_selected_slot_independent_origin_consent"
+  ],
+  "catalogue": {
+    "query": "Owned fixture 757763",
+    "expected_catalogue_title": "Owned fixture title 757763",
+    "exact_manga_locator": "/manga/fixture-series-1678128543826757763",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://bato1.co.uk",
+      "path": "/home",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c6469762069643d226d6f73742d766965776564223e3c6120636c6173733d226d742d72616e6b2d6974656d2220687265663d2268747470733a2f2f6261746f312e636f2e756b2f6d616e67612f666978747572652d7365726965732d31363738313238353433383236373537373633223e3c7370616e20636c6173733d226d742d72616e6b2d7469746c65223e4f776e65642066697874757265207469746c65203735373736333c2f7370616e3e3c696d67207372633d2268747470733a2f2f6261746f312e636f2e756b2f6f776e65642d74737567692d666978747572652d70616765732f313637383132383534333832363735373736332f636f7665722e706e67223e3c2f613e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "683238646a2edfb1ccfad39535ff7eb794502fe6fe7da926bdc62f19dc1c1c26"
+    },
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://bato1.co.uk",
+      "path": "/filter",
+      "decoded_query": {
+        "keyword": "Owned fixture 757763",
+        "sort": "recently_updated"
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c64697620636c6173733d226d742d757064617465732d67726964223e3c61727469636c6520636c6173733d226d742d63617264223e3c6120636c6173733d226d742d636172642d636f7665722220687265663d2268747470733a2f2f6261746f312e636f2e756b2f6d616e67612f666978747572652d7365726965732d31363738313238353433383236373537373633223e3c696d67207372633d2268747470733a2f2f6261746f312e636f2e756b2f6f776e65642d74737567692d666978747572652d70616765732f313637383132383534333832363735373736332f636f7665722e706e67223e3c2f613e3c7370616e20636c6173733d226d742d636172642d7469746c65223e4f776e65642066697874757265207469746c65203735373736333c2f7370616e3e3c2f61727469636c653e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "6a68bb66626e9533ed971860c378083f9fc4a231d345fc8d7c470041966973ec"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://bato1.co.uk",
+      "path": "/manga/fixture-series-1678128543826757763",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c6831206974656d70726f703d226e616d65223e4f776e65642066697874757265207469746c65203735373736333c2f68313e3c64697620636c6173733d226d742d617574686f722d6c696e65223e3c613e4f776e656420617574686f723c2f613e3c2f6469763e3c64697620636c6173733d226d742d636f6d69632d73796e6f70736973223e3c703e4f776e6564206f726967696e616c2066697874757265207265636f72642e3c2f703e3c2f6469763e3c64697620636c6173733d226d742d636f6d69632d706f73746572223e3c696d67207372633d2268747470733a2f2f6261746f312e636f2e756b2f6f776e65642d74737567692d666978747572652d70616765732f313637383132383534333832363735373736332f636f7665722e706e67223e3c2f6469763e3c7370616e20636c6173733d226d742d7374617475732d746167223e4f6e676f696e673c2f7370616e3e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "de8e6a233f05d49b4d31cd157a1662932fbca93970113d947c5da9b761c6f947"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://bato1.co.uk",
+      "path": "/get-chapter-list",
+      "decoded_query": {
+        "slug": "fixture-series-1678128543826757763"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b2264617461223a5b7b22636861707465725f6e616d65223a22436861707465722032222c22636861707465725f736c7567223a22666978747572652d756e617661696c61626c652d31363738313238353433383236373537373633222c22757064617465645f6174223a22323032352d30312d30315430303a30303a30305a227d2c7b22636861707465725f6e616d65223a22436861707465722031222c22636861707465725f736c7567223a22666978747572652d6f70656e2d31363738313238353433383236373537373633222c22757064617465645f6174223a22323032352d30312d30315430303a30303a30305a227d5d7d",
+      "body_sha256": "3078728f1497d79a134b5b12f00f8516734b2b7349b17b018954f41c058a7433"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://bato1.co.uk",
+      "path": "/read/fixture-series-1678128543826757763/fixture-open-1678128543826757763",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c64697620636c6173733d227061676573223e3c64697620636c6173733d2270616765223e3c696d6720646174612d7372633d2268747470733a2f2f6261746f312e636f2e756b2f6f776e65642d74737567692d666978747572652d70616765732f313637383132383534333832363735373736332f312e706e67223e3c2f6469763e3c64697620636c6173733d2270616765223e3c696d6720646174612d7372633d2268747470733a2f2f6261746f312e636f2e756b2f6f776e65642d74737567692d666978747572652d70616765732f313637383132383534333832363735373736332f322e706e67223e3c2f6469763e3c64697620636c6173733d2270616765223e3c696d6720646174612d7372633d2268747470733a2f2f6261746f312e636f2e756b2f6f776e65642d74737567692d666978747572652d70616765732f313637383132383534333832363735373736332f332e706e67223e3c2f6469763e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "a95b70e924fcf0e32cd8772517b90b1008987e160a423fb427e9a27705fb6994"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://bato1.co.uk",
+      "path": "/read/fixture-series-1678128543826757763/fixture-unavailable-1678128543826757763",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "4f776e656420756e617661696c61626c65207369626c696e673b206e6f20696d61676520636f6e74656e742e",
+      "body_sha256": "5c57f86227aaa5ee9990d954aa54a34112284fa3f842542500b08ff1ad643ad0"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://bato1.co.uk",
+      "path": "/owned-tsugi-fixture-pages/1678128543826757763/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000e49444154789c6338bd6d251001000f710455aca1b7480000000049454e44ae426082",
+      "body_sha256": "6cbf162839beb75ac1d74b9c01a2a642d391881345a93b1335259c33c9fc1685",
+      "slot": 0,
+      "expected_rgb": [
+        203,
+        182,
+        169
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://bato1.co.uk",
+      "path": "/owned-tsugi-fixture-pages/1678128543826757763/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6398be851f88000a8d02b527fab1bf0000000049454e44ae426082",
+      "body_sha256": "2019f25c24faec9ec1549f14b194b1adf400ced1b5af0b2fa1750ea3b641f2be",
+      "slot": 1,
+      "expected_rgb": [
+        151,
+        180,
+        15
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "/manga/fixture-series-1678128543826757763",
+    "unlocked_chapter": "/read/fixture-series-1678128543826757763/fixture-open-1678128543826757763",
+    "unavailable_chapter": "/read/fixture-series-1678128543826757763/fixture-unavailable-1678128543826757763",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://bato1.co.uk/owned-tsugi-fixture-pages/1678128543826757763/1.png",
+      "https://bato1.co.uk/owned-tsugi-fixture-pages/1678128543826757763/2.png",
+      "https://bato1.co.uk/owned-tsugi-fixture-pages/1678128543826757763/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}
