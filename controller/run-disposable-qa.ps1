@@ -412,23 +412,28 @@ function Grant-ProbeWithAudit {
                 $changed+=$category
             }
         }
+        $listeners=@(Get-NetTCPConnection -OwningProcess $proc.Id -LocalAddress 127.0.0.1 -State Listen)
+        if ($listeners.Count -ne 1) {throw 'Expected one controller loopback listener'}
+        $port=$listeners[0].LocalPort
         $start=Get-Date
         Move-Item -LiteralPath $tmp -Destination $dest
         $next=Join-Path $requests 'atsumaru.json'
         while (!$proc.WaitForExit(100)) {
             if ((Test-Path -LiteralPath $next) -or (Get-Date) -gt $start.AddSeconds(6)) {return}
         }
+        Start-Sleep -Milliseconds 500
         $events=Get-WinEvent -FilterHashtable @{LogName='Security';Id=5152,5157;StartTime=$start} -ErrorAction SilentlyContinue
         $hits=0
         foreach($event in $events) {
             $data=@{}
             foreach($item in ([xml]$event.ToXml()).Event.EventData.Data) {$data[$item.Name]=$item.InnerText}
-            if ($data.Protocol -eq '6' -and $data.DestAddress -eq '127.0.0.1' -and $data.Application -and $data.Application.EndsWith($request.staged_path.Substring(2),[StringComparison]::OrdinalIgnoreCase)) {
+            if ($data.Protocol -eq '6' -and $data.DestAddress -eq '127.0.0.1' -and $data.DestPort -eq $port) {
+                $pathMatch=$data.Application -and $data.Application.EndsWith($request.staged_path.Substring(2),[StringComparison]::OrdinalIgnoreCase)
                 $hits++
-                Write-Host "Probe loopback denial event $($event.Id) on layer $($data.LayerRTID)"
+                Write-Host "Probe loopback denial event $($event.Id) on layer $($data.LayerRTID), staged path matched=$pathMatch"
             }
         }
-        Write-Host "Probe loopback denial events matched by staged path: $hits"
+        Write-Host "Probe loopback denial events matched by controller port: $hits"
     } finally {
         foreach($category in $changed) {
             auditpol.exe /set "/subcategory:$category" /failure:disable | Out-Null
