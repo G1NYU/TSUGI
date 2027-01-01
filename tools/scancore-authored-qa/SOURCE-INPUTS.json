@@ -1,0 +1,185 @@
+{
+  "files": [
+    {
+      "bytes": 73663,
+      "git_blob": "cd27bf8ca6dd4c9c98c02dbcf2c1d64c5ca6ca51",
+      "path": "WINDOWS-INPUTS.json",
+      "sha256": "a392b52cf22958fd65e4c3734fbd72efae2b6f931ff57dfd249333f584dcfe5b"
+    },
+    {
+      "bytes": 25125,
+      "git_blob": "6d49535a3128ad7b43914c9fbde8947a10cd4e21",
+      "path": "contained-manifest.tsv",
+      "sha256": "c3e2cf8f14a6dd3551258ecbbfddde5e6a47d6c92b5654f0802a2fd6fb829991"
+    },
+    {
+      "bytes": 4127,
+      "git_blob": "d9ee37920c0944c4825c032a9631d954a3b59b43",
+      "path": "launcher-qa.patch",
+      "sha256": "c4a92f3e9cb439c32cf4c8026c287fe93d48595cbcacc5deb6276356fed4a099"
+    },
+    {
+      "bytes": 35419,
+      "git_blob": "4566b911621a8dc245fdb6e501bdeb768857417f",
+      "path": "ordinary_controller.scancore-qa.hpp",
+      "sha256": "781afdb180a9749e9e97020f29aa15e97dd9c84e7ec7d37c81735779fb40185a"
+    },
+    {
+      "bytes": 4815,
+      "git_blob": "85d0c46bd4e681260b1b5ff9af99dfe2aa836d0f",
+      "path": "ContainedScancoreProbe.java",
+      "sha256": "3ce7a60b730c92512922240b49539faf653a4280dff7561d7b6f0cad50bf1633"
+    },
+    {
+      "bytes": 5404,
+      "git_blob": "6f54ea26716db71db5734d1c24a549b568283f0f",
+      "path": "qa-classes/ContainedScancoreProbe.class",
+      "sha256": "683c0b66a4368fd1b4a7dcf48555602ceea8203ecce8a558a2779f0db3db4391"
+    },
+    {
+      "bytes": 713,
+      "git_blob": "36404f0f9a3b0b1af0fc25972d533a01434ee9d7",
+      "path": "authored-classes/com/tsugi/fixture/broker/BrokerPass.class",
+      "sha256": "342bb149395eb3cc4b34d67a5c82dbb7767c1a4deae46367e5f0d85f48015b56"
+    },
+    {
+      "bytes": 6312,
+      "git_blob": "51af3662b2109a26b2bfc6433959bcd0a566be13",
+      "path": "authored-classes/com/tsugi/fixture/broker/BrokerTerminal.class",
+      "sha256": "c3445c72ad0e7ff4999fdb0cda7dd448d172d1ac04425f8b49c7d20731d86cb1"
+    },
+    {
+      "bytes": 2916,
+      "git_blob": "d77c84a0d1d4c10c458b99d52e1f497bcf3c79db",
+      "path": "rebuild-override.py",
+      "sha256": "61b8a1ece74886f34a3f4c3a9c050b253bed19c87c1856c62c5cfb476ed183ea"
+    },
+    {
+      "bytes": 3936,
+      "git_blob": "1770b66875ab9706caf16e00e47a8ff4398d59f7",
+      "path": "stage-windows-inputs.py",
+      "sha256": "9afdfb42c358bb11a20c3ebc05a15959a5966e0cadd9c3a18c163b300bb5668f"
+    },
+    {
+      "bytes": 4551,
+      "git_blob": "2792175c12f29a1ba7b5e6b9f2ffb8cb9902a60e",
+      "path": "prepare-windows.py",
+      "sha256": "0c9470d37b5af33b9f4573cb7d4a9aed971430da86028e9102fd87d3fc91e2ea"
+    },
+    {
+      "bytes": 8017,
+      "git_blob": "aa7427ed39bdcf7b274e33c4faf451bc7688c5c0",
+      "path": "testext.jar",
+      "sha256": "6f4a54bf2780f47a5212cace5e6b0e5d2b0ca4499b550e9e6a14809851094000"
+    },
+    {
+      "bytes": 23220,
+      "git_blob": "1b36e58406346b39bb37955755239a0c46e96e48",
+      "path": "scancore-contained-proxy.cpp",
+      "sha256": "6277a657ab0d15e889b2d4b9e337244f8dd7dbd7d3a657111d5476e67f8e4fb0"
+    },
+    {
+      "bytes": 4604,
+      "git_blob": "0ca20f79a17db010baef8c27a328ea355896db2b",
+      "path": "compile-contained-proxy.ps1",
+      "sha256": "80c53c687a3ba556b3102e4a0e0cddefd8c2f474dda728cc4b7330a500e7b10a"
+    },
+    {
+      "bytes": 23948,
+      "git_blob": "17ec0fcf01318905d70cf39a138c103e4269599b",
+      "path": "windows-parent.ps1",
+      "sha256": "7112902d73a26e1a84ddde3c437e09ed6ecc7b88db9eb807050824535448a56f"
+    },
+    {
+      "bytes": 3407,
+      "git_blob": "9f5d8b628926303482c5c34143234c02d08f55bb",
+      "path": "worker.ps1",
+      "sha256": "50812627ecad0f46477c47a5ffd203df007d15027776902e77f183958d82fe19"
+    },
+    {
+      "bytes": 9072,
+      "git_blob": "c6f46c49b5914fbff4c7e2dcfd1ac7bad2d7c16d",
+      "path": "workflow.template.yml",
+      "sha256": "31529acfdd942aebadfac0a8a236e1b6e2cfe9ed25dfef618fbe8b5afd0080b0"
+    },
+    {
+      "bytes": 3549,
+      "git_blob": "e880bd7b13c37918fffe9da313b5b3def2468a20",
+      "path": "QA-README.md",
+      "sha256": "2f12f6dfed33581ee517ba3764dcccc6fa603e0585c20298527bc2b91c9106cb"
+    },
+    {
+      "bytes": 448,
+      "git_blob": "3be4c9b111dbe4d241e40fe349619a786d3c9020",
+      "path": "comparator/BrokerPass.java",
+      "sha256": "c11ca26ffbef135d4e12a19f09e91d4c12c034539799c3f0d387cd290e63f0b8"
+    },
+    {
+      "bytes": 3643,
+      "git_blob": "d6e2f402bdb5ac774ac9ecc4de88c2858ffbea25",
+      "path": "comparator/BrokerTerminal.java",
+      "sha256": "40e7c857d776389e0c065568659f5e8d30401d35bb03b1e31b39499c0069f7b5"
+    },
+    {
+      "bytes": 5181,
+      "git_blob": "392e2270eab751112a4848d3bd01046eec30d37c",
+      "path": "comparator/PatchRuntime.java",
+      "sha256": "91b3e3031012995b1f3bbd6dfd6e70fa7fb4874157e638b30d92e2d875fecbfd"
+    },
+    {
+      "bytes": 6834,
+      "git_blob": "4ff1abf0028a6ac557b08c2ffa5c57ff0028aa03",
+      "path": "comparator/TestSource.java",
+      "sha256": "8207eb1d98126c3b92db87232f367afde44243d8ddc93f4c05effa2a1c229884"
+    },
+    {
+      "bytes": 533,
+      "git_blob": "4388aa7e82754c023cf8984422de7024c7dd2d96",
+      "path": "comparator/AndroidManifest.xml",
+      "sha256": "42535036bdf2095e13188035f9dda4c8027ab94c1bf9e2015ca114f773d724c1"
+    },
+    {
+      "bytes": 65,
+      "git_blob": "647b16cc6c8c7c428de19f1b58f3adb8a3ba7723",
+      "path": "comparator/authored-signed/signer.txt",
+      "sha256": "8e4d7c1127f2d2201b4c61acc00dd232950241adafb5c418f62cd90aff467164"
+    },
+    {
+      "bytes": 22771,
+      "git_blob": "67c245d907e2081696eaf3cd4149abea90e65e03",
+      "path": "comparator/windows_host_adapter.py",
+      "sha256": "d2e84bcb23b2c5a9d7746839f53f23b3a84d9d0e45e0924bb72e0adc2fbbdc35"
+    },
+    {
+      "bytes": 9649,
+      "git_blob": "f06d664cf44907d899822755438b74bfd241f430",
+      "path": "comparator/renderer-proof-windows.mjs",
+      "sha256": "b0ff5d7646f449bd78a8c185edf417df42ef79b935e3b35e6c6127e338391f1e"
+    },
+    {
+      "bytes": 79,
+      "git_blob": "fe3fdc7c49cf391dff8a6911b52ee6e08f79e9a7",
+      "path": "comparator/cover.png",
+      "sha256": "a0a9c8b42a88d30d3f8a0721d7851ac4cefae8b24249ee6c1adafd21d8861076"
+    },
+    {
+      "bytes": 107,
+      "git_blob": "abe5434ac0b0af38d0c490dc135f9fed4786340d",
+      "path": "comparator/original-slot-0.png",
+      "sha256": "2b878251c2f1d673ea7c213791372c95a5725b5c37035464576ffa1d506240d2"
+    },
+    {
+      "bytes": 110,
+      "git_blob": "589c4fe48e99a0db5d65ff3f4626aeebe3f2837a",
+      "path": "comparator/original-slot-1.png",
+      "sha256": "a8c2edb0a07c10c6466ef3b7990ff15aaff8eb613d8d5c1e91422da54ed765ae"
+    },
+    {
+      "bytes": 110,
+      "git_blob": "68e3dfaa0ad20a828df8b2fbacec4b57e04c7d4d",
+      "path": "comparator/original-slot-2.png",
+      "sha256": "5726d7ed9a2c5a92c4dbf028cd583f5f16ad4c228438e8d16f6b538075add2b9"
+    }
+  ],
+  "scope": "QA authored nonproduction draft, no remote activation"
+}

@@ -1,0 +1,82 @@
+--- a/tools/reader-detached-qa/contained/ordinary_controller.detached-qa.hpp
++++ b/tools/reader-detached-qa/contained/ordinary_controller.detached-qa.hpp
+@@ -216,6 +216,9 @@
+ #ifdef TSUGI_REDO_DETACHED_QA
+ , DetachedRedo
+ #endif
++#ifdef TSUGI_SCANCORE_AUTHORED_QA
++, ScancoreAuthored
++#endif
+ };
+ // Private native wrapper owns this value from sealed native approval; it
+ // receives no renderer paths and never includes arbitrary command arguments.
+@@ -241,6 +244,16 @@
+     uint16_t port;
+ };
+ #endif
++#ifdef TSUGI_SCANCORE_AUTHORED_QA
++// Controlled fixture-only launcher; no renderer or arbitrary command entry.
++enum class ScancoreAuthoredMode { Control, Reading };
++struct ScancoreAuthoredInputs {
++    const std::vector<std::wstring>& classpath;
++    ScancoreAuthoredMode mode;
++    fs::path sentinel;
++    uint16_t port;
++};
++#endif
+ class OrdinaryChild {
+   // Caller retains the verified immutable bundle and owning AppContainer
+   // profile until this object, and all its IO transport handles, are closed.
+@@ -271,6 +284,9 @@
+ #ifdef TSUGI_REDO_DETACHED_QA
+     ,const DetachedRedoInputs* redo=nullptr
+ #endif
++#ifdef TSUGI_SCANCORE_AUTHORED_QA
++    ,const ScancoreAuthoredInputs* scancore=nullptr
++#endif
+     ):bundle_(bundle){
+     require(exactProfile&&IsValidSid(exactProfile)&&privateData.is_absolute(),"exact owned profile");
+     Handle token;require(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token.h)!=0,"parent token");
+@@ -287,6 +303,12 @@
+ #ifdef TSUGI_REDO_DETACHED_QA
+     require((fixture==AuthoredFixture::DetachedRedo)==(redo!=nullptr)&&!(redo&&shared),"exact detached Redo QA mode");
+ #endif
++#ifdef TSUGI_SCANCORE_AUTHORED_QA
++    require((fixture==AuthoredFixture::ScancoreAuthored)==(scancore!=nullptr)&&!(scancore&&shared),"exact Scancore authored QA mode");
++#ifdef TSUGI_REDO_DETACHED_QA
++    require(!(scancore&&redo),"exclusive fixture mode");
++#endif
++#endif
+     PSID runtimeSid=nullptr;
+     struct SidFree{PSID p;~SidFree(){if(p)LocalFree(p);}}sidGuard{nullptr};
+     if(shared){
+@@ -361,6 +383,29 @@
+       mainAndArgs=L"ContainedRedoProbe "+std::wstring(mode)+L" "+std::to_wstring(redo->port);
+     }else
+ #endif
++#ifdef TSUGI_SCANCORE_AUTHORED_QA
++    if(scancore){
++      // Exact staged public runtime21 jars + separately pinned terminal
++      // override and authored probe; explicitly no wildcard/classpath input.
++      require(!scancore->classpath.empty()&&scancore->classpath.size()<=128&&scancore->port>0,"exact authored Scancore inputs");
++      require(scancore->sentinel.is_absolute()&&scancore->sentinel==scancore->sentinel.lexically_normal()&&
++              scancore->sentinel.filename()==L"fixture-sentinel.txt","exact parent-only authored sentinel");
++      classpath=bundle_.directory(L"qa-classes").wstring()+L";"+bundle_.file(L"terminal-override.jar").wstring();
++      std::set<std::wstring> unique;
++      for(const auto& path:scancore->classpath){
++        require(relative(path)&&path.rfind(L"host/",0)==0&&path.size()>4&&path.substr(path.size()-4)==L".jar"&&unique.insert(folded(path)).second,"exact authored Scancore classpath");
++        classpath+=L";"+bundle_.file(path).wstring();
++      }
++      // Fixture JAR is loaded via the exact verified native fixture owner
++      // command, never added to classpath or selected by the renderer.
++      bundle_.file(L"fixture/testext.jar");
++      const wchar_t* mode=nullptr;
++      switch(scancore->mode){case ScancoreAuthoredMode::Control:mode=L"control";break;case ScancoreAuthoredMode::Reading:mode=L"reading";break;}
++      require(mode!=nullptr,"fixed Scancore authored mode");
++      mainAndArgs=L"ContainedScancoreProbe "+std::wstring(mode)+L" "+quote(privateData.wstring())+L" "+
++          quote(scancore->sentinel.wstring())+L" "+std::to_wstring(scancore->port);
++    }else
++#endif
+     if(fixture!=AuthoredFixture::MangoV2&&fixture!=AuthoredFixture::MangoCallbackV2){
+       classpath=bundle_.directory(L"classes").wstring();mainAndArgs=L"TsugiPipeFixture "+std::wstring(fixture==AuthoredFixture::PipeNoRead?L"no-read":fixture==AuthoredFixture::PipeStall?L"stall":L"normal");
+     }else{

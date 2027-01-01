@@ -1,0 +1,1752 @@
+{
+  "classpath": [
+    "host/android.jar",
+    "host/annotations-23.0.0.jar",
+    "host/antlr-runtime-3.5.3.jar",
+    "host/antlr4-runtime-4.13.2.jar",
+    "host/api.jar",
+    "host/apk-parser-2.6.10.jar",
+    "host/apksig-9.4.1.jar",
+    "host/asm-analysis-9.10.1.jar",
+    "host/asm-commons-9.10.1.jar",
+    "host/asm-tree-9.10.1.jar",
+    "host/asm-util-9.10.1.jar",
+    "host/common-image-3.15.3.jar",
+    "host/common-io-3.15.3.jar",
+    "host/common-lang-3.15.3.jar",
+    "host/compat.jar",
+    "host/core.jar",
+    "host/d2j-base-cmd-2.4.38.jar",
+    "host/d2j-external-2.4.38.jar",
+    "host/d2j-jasmin-2.4.38.jar",
+    "host/d2j-smali-2.4.38.jar",
+    "host/dec-0.1.2.jar",
+    "host/desktop.jar",
+    "host/dex-ir-2.4.38.jar",
+    "host/dex-reader-2.4.38.jar",
+    "host/dex-reader-api-2.4.38.jar",
+    "host/dex-tools-2.4.38.jar",
+    "host/dex-translator-2.4.38.jar",
+    "host/dex-writer-2.4.38.jar",
+    "host/icu4j-78.3.jar",
+    "host/imageio-core-3.15.3.jar",
+    "host/imageio-jpeg-3.15.3.jar",
+    "host/imageio-metadata-3.15.3.jar",
+    "host/imageio-webp-3.15.3.jar",
+    "host/injekt-api-1.16.1.jar",
+    "host/injekt-core-1.16.1.jar",
+    "host/jcef-144.0.15-g72717cf-chromium-144.0.7559.172-api-1.21-262-b37.jar",
+    "host/jsoup-1.23.2.jar",
+    "host/kotlin-reflect-2.4.21.jar",
+    "host/kotlin-stdlib-2.4.21.jar",
+    "host/kotlinx-coroutines-core-jvm-1.11.0.jar",
+    "host/kotlinx-serialization-core-jvm-1.11.0.jar",
+    "host/kotlinx-serialization-json-jvm-1.11.0.jar",
+    "host/kotlinx-serialization-json-okio-jvm-1.11.0.jar",
+    "host/kotlinx-serialization-protobuf-jvm-1.11.0.jar",
+    "host/multiplatform-settings-jvm-1.3.0.jar",
+    "host/multiplatform-settings-serialization-jvm-1.3.0.jar",
+    "host/nanohttpd-2.3.1.jar",
+    "host/okhttp-brotli-5.5.0.jar",
+    "host/okhttp-dnsoverhttps-5.5.0.jar",
+    "host/okhttp-jvm-5.5.0.jar",
+    "host/okhttp-zstd-5.5.0.jar",
+    "host/okio-jvm-3.18.2.jar",
+    "host/quickjs-jvm.jar",
+    "host/rhino-1.9.1.jar",
+    "host/rxjava-1.3.8.jar",
+    "host/slf4j-api-2.0.20.jar",
+    "host/slf4j-nop-2.0.20.jar",
+    "host/sqlite-jdbc-3.53.4.0.jar",
+    "host/webp-imageio-0.11.0.jar",
+    "host/xmlpull-1.1.3.4a.jar",
+    "host/zstd-kmp-jvm-0.4.0.jar",
+    "host/zstd-kmp-okio-jvm-0.4.0.jar"
+  ],
+  "excludedNonMangaFiles": [
+    {
+      "bytes": 46780,
+      "path": "scancore-extensions-runtime/lib/cloudstream/NiceHttp-0.4.18.jar",
+      "sha256": "bd34e3598f3e8bb2fce8cb4c72f6407740b164a0e4a31c0b0268034847b7d816"
+    },
+    {
+      "bytes": 62221,
+      "path": "scancore-extensions-runtime/lib/cloudstream/annotation-jvm-1.11.0.jar",
+      "sha256": "a83b827cc17fd6b41c7bf5e7a2a2b40a0895b00b3e30fdfdb820b49dc7b667f3"
+    },
+    {
+      "bytes": 61996,
+      "path": "scancore-extensions-runtime/lib/cloudstream/atomicfu-jvm-0.33.0.jar",
+      "sha256": "cdc94bfe4f739a0121860e61977d5c1e6a3d53c21f2471493393ba9e900d394e"
+    },
+    {
+      "bytes": 36108,
+      "path": "scancore-extensions-runtime/lib/cloudstream/charset-jvm-0.0.8.jar",
+      "sha256": "0e316c317627280c253372e1c2bc5f0370992f3cfaa26b766eed7572439d9e3b"
+    },
+    {
+      "bytes": 3088332,
+      "path": "scancore-extensions-runtime/lib/cloudstream/cloudstream-jvm.jar",
+      "sha256": "af30ca6d46e28c390296f1127c8ae783165a6534d9ed1a60d0dace10b72b12a5"
+    },
+    {
+      "bytes": 13936,
+      "path": "scancore-extensions-runtime/lib/cloudstream/cryptography-bigint-jvm-0.6.0.jar",
+      "sha256": "a261719def5aff7e04b1b6d3970511bd21b2bccb8f3ee9c427e4f302cf46d625"
+    },
+    {
+      "bytes": 301640,
+      "path": "scancore-extensions-runtime/lib/cloudstream/cryptography-core-jvm-0.6.0.jar",
+      "sha256": "d548cfcef63d76043cf98e33f0804cc9120fe48f31e3f83289ed5b32c165f52c"
+    },
+    {
+      "bytes": 100341,
+      "path": "scancore-extensions-runtime/lib/cloudstream/cryptography-provider-base-jvm-0.6.0.jar",
+      "sha256": "67b2e74b2d96079887e0af15c50d54ccfd8dd2c1c37d3eb44c0a0628bd57f3ce"
+    },
+    {
+      "bytes": 337469,
+      "path": "scancore-extensions-runtime/lib/cloudstream/cryptography-provider-jdk-jvm-0.6.0.jar",
+      "sha256": "c843acb190edac1e2c0ea24f1b0c6d9899cf52f1fada8c07be91c9d48e014f51"
+    },
+    {
+      "bytes": 1656,
+      "path": "scancore-extensions-runtime/lib/cloudstream/cryptography-provider-optimal-jvm-0.6.0.jar",
+      "sha256": "c056e7770c0ce5bd53c43d1a988f04593e00acd4842ea72b46f79cf6f2458745"
+    },
+    {
+      "bytes": 9237,
+      "path": "scancore-extensions-runtime/lib/cloudstream/cryptography-random-jvm-0.6.0.jar",
+      "sha256": "b8a5b8ba483d6ac9a179397e3b97ea8d9d5074abac00093d0c2246ee18731401"
+    },
+    {
+      "bytes": 51733,
+      "path": "scancore-extensions-runtime/lib/cloudstream/cryptography-serialization-asn1-jvm-0.6.0.jar",
+      "sha256": "350127c2da523cfcec95d468252e9c5ab59aacd6513b436288509395d61f6be0"
+    },
+    {
+      "bytes": 93631,
+      "path": "scancore-extensions-runtime/lib/cloudstream/cryptography-serialization-asn1-modules-jvm-0.6.0.jar",
+      "sha256": "28097cd87c8aba067d7ed1913704515b03a6d7b82ea653092a0c4fee46f4da9d"
+    },
+    {
+      "bytes": 28885,
+      "path": "scancore-extensions-runtime/lib/cloudstream/cryptography-serialization-pem-jvm-0.6.0.jar",
+      "sha256": "96b3215a19bbfe069296a06d0f1650f06468b2bf1bbe2793fe4be6e8120eba12"
+    },
+    {
+      "bytes": 19370,
+      "path": "scancore-extensions-runtime/lib/cloudstream/error_prone_annotations-2.27.0.jar",
+      "sha256": "24c923372c58e35d0b9f16a028929bb9aedc77521867c274f2bd0735df5ba1f5"
+    },
+    {
+      "bytes": 298435,
+      "path": "scancore-extensions-runtime/lib/cloudstream/gson-2.11.0.jar",
+      "sha256": "57928d6e5a6edeb2abd3770a8f95ba44dce45f3b23b7a9dc2b309c581552a78b"
+    },
+    {
+      "bytes": 26660,
+      "path": "scancore-extensions-runtime/lib/cloudstream/io-core-jvm-0.0.8.jar",
+      "sha256": "c3091155ee3acd8ff3a8274e52baf0f8e200cbad2fd440a121943bfceb7dc1f0"
+    },
+    {
+      "bytes": 75717,
+      "path": "scancore-extensions-runtime/lib/cloudstream/jackson-annotations-2.13.1.jar",
+      "sha256": "ab607939d288e22bff4cb97acc6b25e841d82681f2bc40ce67bb35cb0ffdb06d"
+    },
+    {
+      "bytes": 374588,
+      "path": "scancore-extensions-runtime/lib/cloudstream/jackson-core-2.13.1.jar",
+      "sha256": "8be6935cd8f9673ac684a589aaa1caecd57dee7c37ed1443d17924325799003d"
+    },
+    {
+      "bytes": 1534017,
+      "path": "scancore-extensions-runtime/lib/cloudstream/jackson-databind-2.13.1.jar",
+      "sha256": "56cfbdc9e1736b5c56b43757f6cf546ee6d49393c79383c4e495c4f7047cb506"
+    },
+    {
+      "bytes": 125852,
+      "path": "scancore-extensions-runtime/lib/cloudstream/jackson-module-kotlin-2.13.1.jar",
+      "sha256": "816d7e1341353c2cebc2bc4b7d02f6db677cb12f60d6e61328bab67f314463fd"
+    },
+    {
+      "bytes": 87620,
+      "path": "scancore-extensions-runtime/lib/cloudstream/json-20251224.jar",
+      "sha256": "2a3438fbf9293174ea82bdfa35e83d8b965cfe6bddc034a1ac5d60107174c209"
+    },
+    {
+      "bytes": 724820,
+      "path": "scancore-extensions-runtime/lib/cloudstream/kotlinx-datetime-jvm-0.8.0.jar",
+      "sha256": "ee44b51f8977c2f51d575299a4fc6782ab3700eba4cfc7fad548cced1543936a"
+    },
+    {
+      "bytes": 22776,
+      "path": "scancore-extensions-runtime/lib/cloudstream/kotlinx-io-bytestring-jvm-0.9.1.jar",
+      "sha256": "8589de0b7c476bfdd02a24641685f609ade72f5e595cf2909c168acdba7e6ba4"
+    },
+    {
+      "bytes": 153576,
+      "path": "scancore-extensions-runtime/lib/cloudstream/kotlinx-io-core-jvm-0.9.1.jar",
+      "sha256": "765d8851d8ca694706931331b92386844800867e041b720f1f193dbda874d370"
+    },
+    {
+      "bytes": 697621,
+      "path": "scancore-extensions-runtime/lib/cloudstream/ksoup-jvm-0.2.6.jar",
+      "sha256": "ec9c20bc08d0cb28293a38580c6fb107521b4fdb781c1251a3fdd0a7e8ff1f92"
+    },
+    {
+      "bytes": 439804,
+      "path": "scancore-extensions-runtime/lib/cloudstream/ktor-http-jvm-3.5.0.jar",
+      "sha256": "2babac355de364c473b27b060d1c810fc2f83ed6e44822eabc6c3f46adf155a3"
+    },
+    {
+      "bytes": 301732,
+      "path": "scancore-extensions-runtime/lib/cloudstream/ktor-io-jvm-3.5.0.jar",
+      "sha256": "ca9f9443479204fe97a00bd53bc3dee5b0514c1a088e9df1e0e4d4ccfc605e51"
+    },
+    {
+      "bytes": 370078,
+      "path": "scancore-extensions-runtime/lib/cloudstream/ktor-utils-jvm-3.5.0.jar",
+      "sha256": "214200f074afe9d4b915d347397b5c1f768fbdd10ead7192e8adfd662dd4a72f"
+    },
+    {
+      "bytes": 11382,
+      "path": "scancore-extensions-runtime/lib/cloudstream/stately-concurrency-jvm-2.1.0.jar",
+      "sha256": "86739675892fb1c17d6bd36d05347e89ff313957421bb01a45a743ce774e8e29"
+    },
+    {
+      "bytes": 1607,
+      "path": "scancore-extensions-runtime/lib/cloudstream/stately-strict-jvm-2.1.0.jar",
+      "sha256": "581070db2802cbad81f6e6e2d9d2494835443153b314458d53aa43c68260c9fa"
+    },
+    {
+      "bytes": 543217,
+      "path": "scancore-extensions-runtime/lib/echo/common-jvm.jar",
+      "sha256": "b1d591ac908d20389f01e8cd8c967b3b6fee9680a408b8fe970f336736278f89"
+    },
+    {
+      "bytes": 48121,
+      "path": "scancore-extensions-runtime/lib/echo/echo.jar",
+      "sha256": "52f5ec2214f7453e2c979cc9064d43ead14fe0135b6d8736ca5a75c7be6ed7e1"
+    },
+    {
+      "bytes": 1877730,
+      "path": "scancore-extensions-runtime/lib/echo/protobuf-java-4.32.0.jar",
+      "sha256": "e902c91b454812b7d056b8d303a572733bf0587576ff157c1049116c9626241d"
+    }
+  ],
+  "fixtureSource": {
+    "path": "ContainedScancoreProbe.java",
+    "sha256": "3ce7a60b730c92512922240b49539faf653a4280dff7561d7b6f0cad50bf1633"
+  },
+  "launcherPatch": {
+    "baseBlob": "506674e04ac9d0c4d252ad7cd704bcbd25dc6427",
+    "patchSha256": "c4a92f3e9cb439c32cf4c8026c287fe93d48595cbcacc5deb6276356fed4a099"
+  },
+  "probeClass": {
+    "bytes": 5404,
+    "compiler": "OpenJDK 21.0.13.1 -source 21 -target 21 -g:none",
+    "sha256": "683c0b66a4368fd1b4a7dcf48555602ceea8203ecce8a558a2779f0db3db4391",
+    "stagePath": "qa-classes/ContainedScancoreProbe.class"
+  },
+  "runtime": {
+    "assetId": 956777679,
+    "bytes": 119765557,
+    "java": 21,
+    "platform": "windows-x64",
+    "producerCommit": "8557a66627c2c1045282888c83f15a9548f042c4",
+    "repository": "medium-gh/scancore",
+    "sha256": "674bd17fe9ec0b47826bb7a947b47d17e344bf382998770dd18a19160afed45f",
+    "tag": "extensions-runtime-21",
+    "zipEntries": 303
+  },
+  "scope": "hosted-authored-only; no provider content, no production activation",
+  "signedFixture": {
+    "bytes": 8017,
+    "sha256": "6f4a54bf2780f47a5212cace5e6b0e5d2b0ca4499b550e9e6a14809851094000",
+    "signerSha256": "ba348ce8738689bfda8a56a5f8ab8669d916614425338081f405ac11b8b3f03c",
+    "stagePath": "fixture/testext.jar"
+  },
+  "stageFiles": [
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/android.jar",
+      "bytes": 20340190,
+      "sha256": "8990847e31fcaac7702b5a8c335ddf69315008e2e1a1d2fcd0895b393ad976eb",
+      "stagePath": "host/android.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/annotations-23.0.0.jar",
+      "bytes": 29371,
+      "sha256": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+      "stagePath": "host/annotations-23.0.0.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/antlr-runtime-3.5.3.jar",
+      "bytes": 173220,
+      "sha256": "68bf9f5a33dfcb34033495c587e6236bef4e37aa6612919f5b1e843b90669fb9",
+      "stagePath": "host/antlr-runtime-3.5.3.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/antlr4-runtime-4.13.2.jar",
+      "bytes": 326307,
+      "sha256": "dd3e8a13a2d669bf84fb8d834de35ce4875f27157698d206241ec8488aadcaf7",
+      "stagePath": "host/antlr4-runtime-4.13.2.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/api.jar",
+      "bytes": 400812,
+      "sha256": "ab10748c55224e7377c298b8115d9e7d3d304f27cfab16c7b0573b9dddf3ca31",
+      "stagePath": "host/api.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/apk-parser-2.6.10.jar",
+      "bytes": 213647,
+      "sha256": "4e07ef65005c0d7e7149f6e903828fdaa031f542ad3956f0d827197a5ccac640",
+      "stagePath": "host/apk-parser-2.6.10.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/apksig-9.4.1.jar",
+      "bytes": 506609,
+      "sha256": "7ae2e5980c77d853e3513074ee7c822bbdcdcde1668889d17faa7fe8bc8aa821",
+      "stagePath": "host/apksig-9.4.1.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/asm-analysis-9.10.1.jar",
+      "bytes": 35140,
+      "sha256": "dede75a21306b65974ecd8f87114ff6970f09fb794157a4ca09ab25c888c2bfc",
+      "stagePath": "host/asm-analysis-9.10.1.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/asm-commons-9.10.1.jar",
+      "bytes": 74840,
+      "sha256": "6d0abefb7cbf972ea16edb37ec14835372505063a45f976ab7ea889ed9497895",
+      "stagePath": "host/asm-commons-9.10.1.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/asm-tree-9.10.1.jar",
+      "bytes": 51958,
+      "sha256": "3dfb0d5b6a106cd40b5b250e39935fbf2f927f4477546a5369a3ac609cf0506b",
+      "stagePath": "host/asm-tree-9.10.1.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/asm-util-9.10.1.jar",
+      "bytes": 95628,
+      "sha256": "1bb99d091fba2597dc6d51193e9bbcf0d8447e7ed96bd8f0198b18152f09655c",
+      "stagePath": "host/asm-util-9.10.1.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/common-image-3.15.3.jar",
+      "bytes": 79736,
+      "sha256": "702f6edcbc91046c8a41c15d3a35e19aa3196536507169654370e3467e48c481",
+      "stagePath": "host/common-image-3.15.3.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/common-io-3.15.3.jar",
+      "bytes": 92495,
+      "sha256": "f5a164b4868ccef6baee5139d99b1b299fcc8f809dec882435b9a8fd61d473d3",
+      "stagePath": "host/common-io-3.15.3.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/common-lang-3.15.3.jar",
+      "bytes": 121976,
+      "sha256": "24454ab8b23d8aaf54bb3a54e2187fdb5d96561905157852bdf75dddb730f426",
+      "stagePath": "host/common-lang-3.15.3.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/compat.jar",
+      "bytes": 1135144,
+      "sha256": "3121b89b9be4f9aae4e8faee04231153ad13e68519815d2af9a225d40b1f802a",
+      "stagePath": "host/compat.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/core.jar",
+      "bytes": 152492,
+      "sha256": "0b23f45f41911522a5c1475fab947cea93269903e998d3efe877e63fba84231a",
+      "stagePath": "host/core.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/d2j-base-cmd-2.4.38.jar",
+      "bytes": 14152,
+      "sha256": "4e9ee8b7d751b6d8447313cb168c88ea14454d53d281ca7c1d9307c7f74051a4",
+      "stagePath": "host/d2j-base-cmd-2.4.38.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/d2j-external-2.4.38.jar",
+      "bytes": 1160841,
+      "sha256": "929884e103c6897448abfe34eb9c6c0018b0443b160da87d0073976b1b3b2b67",
+      "stagePath": "host/d2j-external-2.4.38.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/d2j-jasmin-2.4.38.jar",
+      "bytes": 171262,
+      "sha256": "c728f1b5b5eef67239429dd905224208a537d5f304acecc56f18db1dfa21cf43",
+      "stagePath": "host/d2j-jasmin-2.4.38.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/d2j-smali-2.4.38.jar",
+      "bytes": 202360,
+      "sha256": "f6b71d9b9b48f1a6b5214c9f49c25d7f0c4f070d44bb506efe64731b181cd18c",
+      "stagePath": "host/d2j-smali-2.4.38.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/dec-0.1.2.jar",
+      "bytes": 98115,
+      "sha256": "615c0c3efef990d77831104475fba6a1f7971388691d4bad1471ad84101f6d52",
+      "stagePath": "host/dec-0.1.2.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/desktop.jar",
+      "bytes": 150268,
+      "sha256": "899ef3b4da6c9c36c5e41d5e142024ca8071e039b4a2488589ca6e42efc95793",
+      "stagePath": "host/desktop.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/dex-ir-2.4.38.jar",
+      "bytes": 231400,
+      "sha256": "ecac2eb44ad9393ac579d5d4e48520b485e90ab6536becdb061466fef92d9bb8",
+      "stagePath": "host/dex-ir-2.4.38.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/dex-reader-2.4.38.jar",
+      "bytes": 68645,
+      "sha256": "177a7ddc7a9b7cc1e9a86603f93599461bc64ed8d5574b80f42391390ea9ec7d",
+      "stagePath": "host/dex-reader-2.4.38.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/dex-reader-api-2.4.38.jar",
+      "bytes": 74254,
+      "sha256": "490cac37ca090db759295eae2c279536bca7c77e8cfa3be4372210a6a4ca9d2a",
+      "stagePath": "host/dex-reader-api-2.4.38.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/dex-tools-2.4.38.jar",
+      "bytes": 163525,
+      "sha256": "506e5330db25a10e210abb72f94dd8d521f475974ee5430efdd3a5726b8affe3",
+      "stagePath": "host/dex-tools-2.4.38.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/dex-translator-2.4.38.jar",
+      "bytes": 124449,
+      "sha256": "9bb5a7852cfc9698d130cc780513bb202a8b0c59bf8dd43c3f25cf32c587741d",
+      "stagePath": "host/dex-translator-2.4.38.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/dex-writer-2.4.38.jar",
+      "bytes": 105505,
+      "sha256": "3a98bcacf97d92b64e82d6c9397077efc40ab528e80cef2efadb943fbe5228eb",
+      "stagePath": "host/dex-writer-2.4.38.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/icu4j-78.3.jar",
+      "bytes": 15156073,
+      "sha256": "e962c1758d9659ea1e1fbab99c58683f654d304e1126ace19aaabfe39e0edb25",
+      "stagePath": "host/icu4j-78.3.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/imageio-core-3.15.3.jar",
+      "bytes": 125262,
+      "sha256": "14d96b09384c48484b376127a0338f66875e94a67c99a3e94440a724bf1e0f09",
+      "stagePath": "host/imageio-core-3.15.3.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/imageio-jpeg-3.15.3.jar",
+      "bytes": 94748,
+      "sha256": "91996d60eff6904bb2291bf01e0554b85a9f35060ffc85f2aeaddf62a589b4f3",
+      "stagePath": "host/imageio-jpeg-3.15.3.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/imageio-metadata-3.15.3.jar",
+      "bytes": 83633,
+      "sha256": "24cdb4d24b3711026a220fc1c20557c82933662967803faada7c021d7caf6ff5",
+      "stagePath": "host/imageio-metadata-3.15.3.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/imageio-webp-3.15.3.jar",
+      "bytes": 81877,
+      "sha256": "70d8fe5daddcdebfc3f548014bc8bb00dfee10d082c303e77c0fd5b177cf50b2",
+      "stagePath": "host/imageio-webp-3.15.3.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/injekt-api-1.16.1.jar",
+      "bytes": 72207,
+      "sha256": "ebdc6f061ca873b2440f9eef4d27c809bd66df77232afa4514f7c0ccfb4c78e4",
+      "stagePath": "host/injekt-api-1.16.1.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/injekt-core-1.16.1.jar",
+      "bytes": 36553,
+      "sha256": "dc7ac7533550a88c86519d1554f62083ab56e9ae5e56e0c4f200d41416962217",
+      "stagePath": "host/injekt-core-1.16.1.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/jcef-144.0.15-g72717cf-chromium-144.0.7559.172-api-1.21-262-b37.jar",
+      "bytes": 5975656,
+      "sha256": "1899c0290d492ecb45ff2e12b9fbf63e52b262e989d55da8eb40812bf8a06030",
+      "stagePath": "host/jcef-144.0.15-g72717cf-chromium-144.0.7559.172-api-1.21-262-b37.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/jsoup-1.23.2.jar",
+      "bytes": 537806,
+      "sha256": "e9d8c856856680427f096d156f02a414289985c930998fcb519ce5be39b42003",
+      "stagePath": "host/jsoup-1.23.2.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/kotlin-reflect-2.4.21.jar",
+      "bytes": 3808541,
+      "sha256": "7c9e8bda3cafa85b65692065acd22578b2843292b4e4baa8361bdc9175746e88",
+      "stagePath": "host/kotlin-reflect-2.4.21.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/kotlin-stdlib-2.4.21.jar",
+      "bytes": 1853315,
+      "sha256": "bd8250210584cb659847dce9cda660f8e9906e5def7fbebcea93dc6dcb6a88a3",
+      "stagePath": "host/kotlin-stdlib-2.4.21.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/kotlinx-coroutines-core-jvm-1.11.0.jar",
+      "bytes": 1577052,
+      "sha256": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+      "stagePath": "host/kotlinx-coroutines-core-jvm-1.11.0.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/kotlinx-serialization-core-jvm-1.11.0.jar",
+      "bytes": 404509,
+      "sha256": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+      "stagePath": "host/kotlinx-serialization-core-jvm-1.11.0.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/kotlinx-serialization-json-jvm-1.11.0.jar",
+      "bytes": 294166,
+      "sha256": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+      "stagePath": "host/kotlinx-serialization-json-jvm-1.11.0.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/kotlinx-serialization-json-okio-jvm-1.11.0.jar",
+      "bytes": 7101,
+      "sha256": "746b0ab2709dc42e8ddcdefc2a730c98d1bd65ed47eb5163375a82380153a5a0",
+      "stagePath": "host/kotlinx-serialization-json-okio-jvm-1.11.0.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/kotlinx-serialization-protobuf-jvm-1.11.0.jar",
+      "bytes": 114950,
+      "sha256": "3a48b3959b6ddf54d9674bd4b4e3302694a24d24141b38ca98b6ac4fc657675f",
+      "stagePath": "host/kotlinx-serialization-protobuf-jvm-1.11.0.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/multiplatform-settings-jvm-1.3.0.jar",
+      "bytes": 47258,
+      "sha256": "d3efd0f13851a1de8dd46152698178a42b895a2e6cea1b332dc290e624cbc682",
+      "stagePath": "host/multiplatform-settings-jvm-1.3.0.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/multiplatform-settings-serialization-jvm-1.3.0.jar",
+      "bytes": 23528,
+      "sha256": "8fd503630c9882ff90289528bfa4a4402813fb4d2b7f6a3dfebff74f681c95fd",
+      "stagePath": "host/multiplatform-settings-serialization-jvm-1.3.0.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/nanohttpd-2.3.1.jar",
+      "bytes": 51211,
+      "sha256": "de864c47818157141a24c9acb36df0c47d7bf15b7ff48c90610f3eb4e5df0e58",
+      "stagePath": "host/nanohttpd-2.3.1.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/okhttp-brotli-5.5.0.jar",
+      "bytes": 3969,
+      "sha256": "5b4066593086932eb849cfb0315acf1c4699e0b2c332cf91fbcbc73f1cb5bd49",
+      "stagePath": "host/okhttp-brotli-5.5.0.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/okhttp-dnsoverhttps-5.5.0.jar",
+      "bytes": 21654,
+      "sha256": "5ed8b1d7329bcda3b4d86c99c88b0a9f68a48ccbb6a7dd94c68ca1cd665db595",
+      "stagePath": "host/okhttp-dnsoverhttps-5.5.0.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/okhttp-jvm-5.5.0.jar",
+      "bytes": 961167,
+      "sha256": "234194a04aac54858df0a750d243af7b2e39df5e4eb86e9912043ad33a9f9a52",
+      "stagePath": "host/okhttp-jvm-5.5.0.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/okhttp-zstd-5.5.0.jar",
+      "bytes": 2024,
+      "sha256": "fd4b29a4c33824a9192cd29fa176cdba544f22565a441bda238e2f1d1378b900",
+      "stagePath": "host/okhttp-zstd-5.5.0.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/okio-jvm-3.18.2.jar",
+      "bytes": 392462,
+      "sha256": "681fed549d1d2c63710f42c9eab433d642c71af778babd67035c50f8c425aaff",
+      "stagePath": "host/okio-jvm-3.18.2.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/quickjs-jvm.jar",
+      "bytes": 2321500,
+      "sha256": "b2267ce5e9186c5815747e3849af1bb9632d93c707100c963adf7653d24eb7d3",
+      "stagePath": "host/quickjs-jvm.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/rhino-1.9.1.jar",
+      "bytes": 1647024,
+      "sha256": "12dbb224cea124a5d32968722e8eb161c967bf15f3c9a795d1b05592b1147975",
+      "stagePath": "host/rhino-1.9.1.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/rxjava-1.3.8.jar",
+      "bytes": 1159165,
+      "sha256": "387df880f226b01cea4b1026d96d34e1da27d5801562742cfce0413c21ef7690",
+      "stagePath": "host/rxjava-1.3.8.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/slf4j-api-2.0.20.jar",
+      "bytes": 70255,
+      "sha256": "7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439",
+      "stagePath": "host/slf4j-api-2.0.20.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/slf4j-nop-2.0.20.jar",
+      "bytes": 4966,
+      "sha256": "6522080396fb339e99bae40d329a06d18d3190dc864020ac4ca943519d0fd85b",
+      "stagePath": "host/slf4j-nop-2.0.20.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/sqlite-jdbc-3.53.4.0.jar",
+      "bytes": 816638,
+      "sha256": "87429a48b817eb3cf92838029873a6d7ba82707fdec365910ad0a346a879df1d",
+      "stagePath": "host/sqlite-jdbc-3.53.4.0.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/webp-imageio-0.11.0.jar",
+      "bytes": 3342287,
+      "sha256": "54d2d31200852f70a5792a55cfde1cf4dfb5c2f49fbb2b11cf823359044f9c34",
+      "stagePath": "host/webp-imageio-0.11.0.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/xmlpull-1.1.3.4a.jar",
+      "bytes": 7312,
+      "sha256": "e62496dee7ae032aafc776a87650b1eb8eb090af39b264ccf09b8ddc327a1797",
+      "stagePath": "host/xmlpull-1.1.3.4a.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/zstd-kmp-jvm-0.4.0.jar",
+      "bytes": 1445764,
+      "sha256": "70c169b6fb10c4106cfbdb0ce117838fc4bf29974316860a66185a1392056821",
+      "stagePath": "host/zstd-kmp-jvm-0.4.0.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/host/zstd-kmp-okio-jvm-0.4.0.jar",
+      "bytes": 10722,
+      "sha256": "e29a7ab6150393f2cd50f6eee1db35001520d5cc9716f229765fd5b947fcd696",
+      "stagePath": "host/zstd-kmp-okio-jvm-0.4.0.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-console-l1-1-0.dll",
+      "bytes": 22072,
+      "sha256": "88ace577a9c51061cb7d1a36babbbefa48212fadc838ffde98fdfff60de18386",
+      "stagePath": "jre/bin/api-ms-win-core-console-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-console-l1-2-0.dll",
+      "bytes": 22056,
+      "sha256": "c062477ad3bfdc57b0cc402179637a214dab5045c8d644592c7decca7d18aa50",
+      "stagePath": "jre/bin/api-ms-win-core-console-l1-2-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-datetime-l1-1-0.dll",
+      "bytes": 22056,
+      "sha256": "1bd81dfd19204b44662510d9054852fb77c9f25c1088d647881c9b976cc16818",
+      "stagePath": "jre/bin/api-ms-win-core-datetime-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-debug-l1-1-0.dll",
+      "bytes": 21944,
+      "sha256": "591358eb4d1531e9563ee0813e4301c552ce364c912ce684d16576eabf195dc3",
+      "stagePath": "jre/bin/api-ms-win-core-debug-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-errorhandling-l1-1-0.dll",
+      "bytes": 22096,
+      "sha256": "d56ce7b1cd76108ad6c137326ec694a14c99d48c3d7b0ace8c3ff4d9bcee3ce8",
+      "stagePath": "jre/bin/api-ms-win-core-errorhandling-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-fibers-l1-1-0.dll",
+      "bytes": 22072,
+      "sha256": "91d249d7bc0e38ef6bcb17158b1fdc6dd8888dc086615c9b8b750b87e52a5fb3",
+      "stagePath": "jre/bin/api-ms-win-core-fibers-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-fibers-l1-1-1.dll",
+      "bytes": 22072,
+      "sha256": "fc9d86cec621383eab636ebc87ddd3f5c19a3cb2a33d97be112c051d0b275429",
+      "stagePath": "jre/bin/api-ms-win-core-fibers-l1-1-1.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-file-l1-1-0.dll",
+      "bytes": 26152,
+      "sha256": "1ca895aba4e7435563a6b43e85eba67a0f8c74aa6a6a94d0fc48fa35535e2585",
+      "stagePath": "jre/bin/api-ms-win-core-file-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-file-l1-2-0.dll",
+      "bytes": 22056,
+      "sha256": "4cadbc0c39da7c6722206fdcebd670abe5b8d261e7b041dd94f9397a89d1990d",
+      "stagePath": "jre/bin/api-ms-win-core-file-l1-2-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-file-l2-1-0.dll",
+      "bytes": 21960,
+      "sha256": "93c624b366ba16c643fc8933070a26f03b073ad0cf7f80173266d67536c61989",
+      "stagePath": "jre/bin/api-ms-win-core-file-l2-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-handle-l1-1-0.dll",
+      "bytes": 21944,
+      "sha256": "39095f59c41d76ec81bb2723d646fde4c148e7cc3402f4980d2ade95cb9c84f9",
+      "stagePath": "jre/bin/api-ms-win-core-handle-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-heap-l1-1-0.dll",
+      "bytes": 22072,
+      "sha256": "8f105771b236dbcb859de271f0a6822ce1cb79c36988dd42c9e3f6f55c5f7eb9",
+      "stagePath": "jre/bin/api-ms-win-core-heap-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-interlocked-l1-1-0.dll",
+      "bytes": 22072,
+      "sha256": "53b25e753ca785bf8b695d89dde5818a318890211dc992a89146f16658f0b606",
+      "stagePath": "jre/bin/api-ms-win-core-interlocked-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-kernel32-legacy-l1-1-1.dll",
+      "bytes": 22080,
+      "sha256": "a9b13a1cd1b8c19b0c6b4afcd5bb0dd29c0e2288231ac9e6db8510094ce68ba6",
+      "stagePath": "jre/bin/api-ms-win-core-kernel32-legacy-l1-1-1.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-libraryloader-l1-1-0.dll",
+      "bytes": 22056,
+      "sha256": "7f39ba298b41e4963047341288cab36b6a241835ee11ba4ad70f44dacd40906c",
+      "stagePath": "jre/bin/api-ms-win-core-libraryloader-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-localization-l1-2-0.dll",
+      "bytes": 22080,
+      "sha256": "6ee44dd0d8510dc024c9f7c79b1b9fa88c987b26b6beb6653ddd11751c34e5dc",
+      "stagePath": "jre/bin/api-ms-win-core-localization-l1-2-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-memory-l1-1-0.dll",
+      "bytes": 22056,
+      "sha256": "0512a35316ec9180437f86696a84c5c06a7e4e82e050055a656e5bf9fca206f9",
+      "stagePath": "jre/bin/api-ms-win-core-memory-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-namedpipe-l1-1-0.dll",
+      "bytes": 22096,
+      "sha256": "c05f1fffe3b5a2738ea54ce9485cca026fb9635f982626fba1e1dcc531897273",
+      "stagePath": "jre/bin/api-ms-win-core-namedpipe-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-processenvironment-l1-1-0.dll",
+      "bytes": 21968,
+      "sha256": "c4eca98c3c67b6395d5b005b00ac1eb0318b86b23aa71035a44c2b1602befba9",
+      "stagePath": "jre/bin/api-ms-win-core-processenvironment-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-processthreads-l1-1-0.dll",
+      "bytes": 22096,
+      "sha256": "5ccb89e93d67bc3288d4e84649c5346e66e15e3d7cd65d989daf3f4cb584be9a",
+      "stagePath": "jre/bin/api-ms-win-core-processthreads-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-processthreads-l1-1-1.dll",
+      "bytes": 22072,
+      "sha256": "4ad565a8ba3ef0ea8ab87221ad11f83ee0bc844ce236607958406663b407333e",
+      "stagePath": "jre/bin/api-ms-win-core-processthreads-l1-1-1.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-profile-l1-1-0.dll",
+      "bytes": 22080,
+      "sha256": "7809160932f44e59b021699f5bc68799eb7293ee1fa926d6fcca3c3445302e61",
+      "stagePath": "jre/bin/api-ms-win-core-profile-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-rtlsupport-l1-1-0.dll",
+      "bytes": 21960,
+      "sha256": "9dc1e91e71c7c054854bd1487cb4e6946d82c9f463430f1c4e8d1471005172b1",
+      "stagePath": "jre/bin/api-ms-win-core-rtlsupport-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-string-l1-1-0.dll",
+      "bytes": 22056,
+      "sha256": "60fc31d2a0c634412f529dba76af3b9bf991352877c6dae528186d3935704cfd",
+      "stagePath": "jre/bin/api-ms-win-core-string-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-synch-l1-1-0.dll",
+      "bytes": 22056,
+      "sha256": "3a72b4f29f39a265d32ad12f0ce15dbf60129c840e10d84d427829ede45e78ad",
+      "stagePath": "jre/bin/api-ms-win-core-synch-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-synch-l1-2-0.dll",
+      "bytes": 22080,
+      "sha256": "efc1e4460984a73cf47a3def033af1c8f3b1dbc1a56cd27781d3aacf3e3330cb",
+      "stagePath": "jre/bin/api-ms-win-core-synch-l1-2-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-sysinfo-l1-1-0.dll",
+      "bytes": 22072,
+      "sha256": "b203d862ddef1dd62bf623fc866c7f7a9c317c1c2ae30d1f52cb41f955b5698e",
+      "stagePath": "jre/bin/api-ms-win-core-sysinfo-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-sysinfo-l1-2-0.dll",
+      "bytes": 22080,
+      "sha256": "2703635d835396afd0f138d7c73751afe7e33a24f4225d08c1690b0a371932c0",
+      "stagePath": "jre/bin/api-ms-win-core-sysinfo-l1-2-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-timezone-l1-1-0.dll",
+      "bytes": 22056,
+      "sha256": "33f4fddc181066fce06b2227bded813f95e94ed1f3d785e982c6b6b56c510c57",
+      "stagePath": "jre/bin/api-ms-win-core-timezone-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-core-util-l1-1-0.dll",
+      "bytes": 21944,
+      "sha256": "6eda016742a6171205a387a14b3c0b331841567740376f56768f8c151724207d",
+      "stagePath": "jre/bin/api-ms-win-core-util-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-crt-conio-l1-1-0.dll",
+      "bytes": 22056,
+      "sha256": "b762061b688aae679afe788904d2c9970f74a7dac98f3b42463d08f25e483d3f",
+      "stagePath": "jre/bin/api-ms-win-crt-conio-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-crt-convert-l1-1-0.dll",
+      "bytes": 26056,
+      "sha256": "ebb2ae5535a64f65daeab8235585114fc9dd2cf1a49f5852d446250b998b6ae4",
+      "stagePath": "jre/bin/api-ms-win-crt-convert-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-crt-environment-l1-1-0.dll",
+      "bytes": 22080,
+      "sha256": "17d63275d00bdd8670422b95bd264c532998e0a1b041079e54fce4b6b7a55819",
+      "stagePath": "jre/bin/api-ms-win-crt-environment-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-crt-filesystem-l1-1-0.dll",
+      "bytes": 22056,
+      "sha256": "9a9e2a65a281644e368d0f272b95ba5f6b445d1c35910d06056c5ebeb77402db",
+      "stagePath": "jre/bin/api-ms-win-crt-filesystem-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-crt-heap-l1-1-0.dll",
+      "bytes": 22096,
+      "sha256": "bab9ac3ec83e380ae51e4295ef3bf2c738627812d3a49d1e713661abbc8dc57a",
+      "stagePath": "jre/bin/api-ms-win-crt-heap-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-crt-locale-l1-1-0.dll",
+      "bytes": 22080,
+      "sha256": "bd14c67ea28e21d6257ad780a37122c9b5773f69e693f5db6bffaee4d839526e",
+      "stagePath": "jre/bin/api-ms-win-crt-locale-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-crt-math-l1-1-0.dll",
+      "bytes": 30248,
+      "sha256": "606d66d82db562ea7979179d06486a0f94d079941d26b80a1e2c49d29959df6f",
+      "stagePath": "jre/bin/api-ms-win-crt-math-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-crt-multibyte-l1-1-0.dll",
+      "bytes": 30248,
+      "sha256": "95f49efbe8107786733fa7c474025cf3fee0ac632f240367b296c736d06572aa",
+      "stagePath": "jre/bin/api-ms-win-crt-multibyte-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-crt-private-l1-1-0.dll",
+      "bytes": 75328,
+      "sha256": "1bc82bed6143d2bf1b6b08a7809f4a5e29317d6fddd338a7da3c0223522e4bbf",
+      "stagePath": "jre/bin/api-ms-win-crt-private-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-crt-process-l1-1-0.dll",
+      "bytes": 22096,
+      "sha256": "f6156b1020380ec4f0e48577ebedaaef5fb1ab1f337d8b4e72e6a33a7567a9cc",
+      "stagePath": "jre/bin/api-ms-win-crt-process-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-crt-runtime-l1-1-0.dll",
+      "bytes": 26152,
+      "sha256": "c5902934d026d7e15fbe9917d474f3322846a41a25e66f4b2b1f758801879f4b",
+      "stagePath": "jre/bin/api-ms-win-crt-runtime-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-crt-stdio-l1-1-0.dll",
+      "bytes": 26168,
+      "sha256": "a9c5a153d8c0286f9b41a2b1c65854ad9e6471b8755b7de87bae4470e60bcab6",
+      "stagePath": "jre/bin/api-ms-win-crt-stdio-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-crt-string-l1-1-0.dll",
+      "bytes": 26176,
+      "sha256": "25b8f83a7767211b11132775a0e27a45aa4ec8ab4e6572599f9c172ae3606b40",
+      "stagePath": "jre/bin/api-ms-win-crt-string-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-crt-time-l1-1-0.dll",
+      "bytes": 22096,
+      "sha256": "7c7f6393f06de11750adb09cc5698ae55cd9fb27b2e51e207286feb1b5b2b156",
+      "stagePath": "jre/bin/api-ms-win-crt-time-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/api-ms-win-crt-utility-l1-1-0.dll",
+      "bytes": 21952,
+      "sha256": "d8ba5f17b9ffcbf3aeaf3fa1da226832d2fa90f81acce0cd669464e76ce434ac",
+      "stagePath": "jre/bin/api-ms-win-crt-utility-l1-1-0.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/awt.dll",
+      "bytes": 1484920,
+      "sha256": "e7941027e19b49cf419727588557750f6fe32f35a94f8398471bcb7baf2f5806",
+      "stagePath": "jre/bin/awt.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/fontmanager.dll",
+      "bytes": 1030264,
+      "sha256": "f20d04c6abe124b11512991f759e9a5e261be6583ad2c971f55a7fc5ab4917f6",
+      "stagePath": "jre/bin/fontmanager.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/freetype.dll",
+      "bytes": 571000,
+      "sha256": "0a5e199abfe73a3756af823d1b9264aff1b040887613e86cad3ebd7950e7688f",
+      "stagePath": "jre/bin/freetype.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/java.dll",
+      "bytes": 122488,
+      "sha256": "6fe858e2ac6b47202ff27dbc5aeda33a99b9b2e45b99996dcb63d6bc77a3ea43",
+      "stagePath": "jre/bin/java.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/java.exe",
+      "bytes": 50296,
+      "sha256": "780196e053dbbcedd94682aa755d6af037a8fe844ae7e687f4ec10c109cbbcd0",
+      "stagePath": "jre/bin/java.exe"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/javajpeg.dll",
+      "bytes": 180856,
+      "sha256": "b851444c18c3fa9a9c51cab621555cfbb455062a1f1b1543adef6bb762852332",
+      "stagePath": "jre/bin/javajpeg.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/javaw.exe",
+      "bytes": 50296,
+      "sha256": "a8cf0c41d68289b0b71672f50b830fc4e168b541165d12ed1d42f57aadf1f03f",
+      "stagePath": "jre/bin/javaw.exe"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/jawt.dll",
+      "bytes": 21624,
+      "sha256": "3a524f54c967ee94219fb5ce1d4a959518397161b67b0845c1bca8e74ec65d38",
+      "stagePath": "jre/bin/jawt.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/jimage.dll",
+      "bytes": 34424,
+      "sha256": "b227ec294da796145ad290110b9ec1df546285a4773eb81cce24b3cac3d6b163",
+      "stagePath": "jre/bin/jimage.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/jli.dll",
+      "bytes": 89720,
+      "sha256": "95510b93aead7d8f994f0442312d64350db6a6c7eee2ca6a894a2411435b948a",
+      "stagePath": "jre/bin/jli.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/jrunscript.exe",
+      "bytes": 24696,
+      "sha256": "9657d2dd0793634eb2d1792375af5cd991ad89f2911d3e4f359f58704d323cfb",
+      "stagePath": "jre/bin/jrunscript.exe"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/jsound.dll",
+      "bytes": 61048,
+      "sha256": "5fb704dcde850ab80eea8a52f95f7c24c0b6b0d94cd77821839c9ecc3ec0f6e5",
+      "stagePath": "jre/bin/jsound.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/keytool.exe",
+      "bytes": 24696,
+      "sha256": "c3345559cb2977bfcdde68be825012b2d2aa1177ef2a52862250891671886668",
+      "stagePath": "jre/bin/keytool.exe"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/lcms.dll",
+      "bytes": 260728,
+      "sha256": "b98a764b3e4ce59fb523e77a01662503647de2567b3a58d53eb02008aa258992",
+      "stagePath": "jre/bin/lcms.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/management.dll",
+      "bytes": 29816,
+      "sha256": "16e2d1a25c5cdf13238c76599d2680224302c401bab86c26952127a2a8fc31b8",
+      "stagePath": "jre/bin/management.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/mlib_image.dll",
+      "bytes": 521336,
+      "sha256": "fd04f38aca6162c8c2298590ae98e84ac571808f69995a083ec6d3b903aaadfd",
+      "stagePath": "jre/bin/mlib_image.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/msvcp140.dll",
+      "bytes": 575056,
+      "sha256": "a4c2229bdc2a2a630acdc095b4d86008e5c3e3bc7773174354f3da4f5beb9cde",
+      "stagePath": "jre/bin/msvcp140.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/net.dll",
+      "bytes": 60024,
+      "sha256": "afffcf3e3e4752866de253f401a832183fed6787026ac706a7ccbe57bf42650e",
+      "stagePath": "jre/bin/net.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/nio.dll",
+      "bytes": 80504,
+      "sha256": "0dd004685b1b8d3e12aa9f22be730a67d33ab15ecb6bec768628fd467e69dc04",
+      "stagePath": "jre/bin/nio.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/prefs.dll",
+      "bytes": 25720,
+      "sha256": "d235981b63475a8c98a8cd3083544d7475a7bf18b581002f7ba71fcf01b3baf7",
+      "stagePath": "jre/bin/prefs.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/server/jvm.dll",
+      "bytes": 14003320,
+      "sha256": "f883ccb4bfe64bd0afc87ac3d0b38fd8875454849c1b2adeddb70ac182b00a7a",
+      "stagePath": "jre/bin/server/jvm.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/splashscreen.dll",
+      "bytes": 216696,
+      "sha256": "d56da8c2ebd04da7b846aa671b98a9ee70a9bafdfc8971bd45a24ec3c4e0422b",
+      "stagePath": "jre/bin/splashscreen.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/syslookup.dll",
+      "bytes": 28792,
+      "sha256": "2bd005c5a44acfdc9088e0eb9cc67e808169afefe6ee0e68eb86b7cdc46b8cd5",
+      "stagePath": "jre/bin/syslookup.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/ucrtbase.dll",
+      "bytes": 1361448,
+      "sha256": "2e5fb14b7bf8540278f3614a12f0226e56a7cc9e64b81cbd976c6fcf2f71cbfb",
+      "stagePath": "jre/bin/ucrtbase.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/vcruntime140.dll",
+      "bytes": 119888,
+      "sha256": "02c6aa0e6e624411a9f19b0360a7865ab15908e26024510e5c38a9c08362c35a",
+      "stagePath": "jre/bin/vcruntime140.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/vcruntime140_1.dll",
+      "bytes": 49640,
+      "sha256": "7dd9aa02e271c68ca6d5f18d651d23a15d7259715af43326578f7dde27f37637",
+      "stagePath": "jre/bin/vcruntime140_1.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/verify.dll",
+      "bytes": 54904,
+      "sha256": "59d73c285baad228bbe33cc98e448168d638db301dabcee3e7cea4d4cf879fbf",
+      "stagePath": "jre/bin/verify.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/bin/zip.dll",
+      "bytes": 87160,
+      "sha256": "3ffa9ef8a52f9530cb3fa66b60f9b999c29b073b661a23a7b19c32a206fdc0bc",
+      "stagePath": "jre/bin/zip.dll"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/conf/jaxp.properties",
+      "bytes": 7302,
+      "sha256": "7d95c49465d0c836d608d02856d3b097934dfb5dc4bd2279affaf337d045b708",
+      "stagePath": "jre/conf/jaxp.properties"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/conf/logging.properties",
+      "bytes": 2732,
+      "sha256": "b62d2733ab99556b108a1951d894c5a8d76b1ac7a00c02c388f9eb9be046c56f",
+      "stagePath": "jre/conf/logging.properties"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/conf/net.properties",
+      "bytes": 7504,
+      "sha256": "56dd1f6095c189c1052f6baa32e457efc09de4832e19cdb82bb236dc8abfee9f",
+      "stagePath": "jre/conf/net.properties"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/conf/security/java.policy",
+      "bytes": 2294,
+      "sha256": "d51bcab7ed301caeff3779a5e777e6019864cecee5e2abc102ef991b0de77af2",
+      "stagePath": "jre/conf/security/java.policy"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/conf/security/java.security",
+      "bytes": 75411,
+      "sha256": "96b160d0600e5ff13300e02bb305e5b7e0c46acbb5fc3a53695811f3ca474219",
+      "stagePath": "jre/conf/security/java.security"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/conf/security/policy/README.txt",
+      "bytes": 2390,
+      "sha256": "6da0747334b0fea7592fd92614b2bbc8b126535e129b1fee483774d914e98eb5",
+      "stagePath": "jre/conf/security/policy/README.txt"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/conf/security/policy/limited/default_US_export.policy",
+      "bytes": 146,
+      "sha256": "758b930a526fc670ab7537f8c26321527050a31f5f42149a2dda623c56a0a1a9",
+      "stagePath": "jre/conf/security/policy/limited/default_US_export.policy"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/conf/security/policy/limited/default_local.policy",
+      "bytes": 647,
+      "sha256": "2b2627548e61316150d47ffc3e6cad465ca05b3cccd4785eb7d21aa7baa0f441",
+      "stagePath": "jre/conf/security/policy/limited/default_local.policy"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/conf/security/policy/limited/exempt_local.policy",
+      "bytes": 566,
+      "sha256": "8c3d7648abcd95a272ce12db870082937f4d7f6878d730d83cb7fbb31eb8b2c9",
+      "stagePath": "jre/conf/security/policy/limited/exempt_local.policy"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/conf/security/policy/unlimited/default_US_export.policy",
+      "bytes": 146,
+      "sha256": "758b930a526fc670ab7537f8c26321527050a31f5f42149a2dda623c56a0a1a9",
+      "stagePath": "jre/conf/security/policy/unlimited/default_US_export.policy"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/conf/security/policy/unlimited/default_local.policy",
+      "bytes": 193,
+      "sha256": "8d8a318e6d90dfd7e26612d2b6385aa704f686ca6134c551f8928418d92b851a",
+      "stagePath": "jre/conf/security/policy/unlimited/default_local.policy"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/conf/sound.properties",
+      "bytes": 1210,
+      "sha256": "299c2360b6155eb28990ec49cd21753f97e43442fe8fab03e04f3e213df43a66",
+      "stagePath": "jre/conf/sound.properties"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.base/ADDITIONAL_LICENSE_INFO",
+      "bytes": 2114,
+      "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916",
+      "stagePath": "jre/legal/java.base/ADDITIONAL_LICENSE_INFO"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.base/ASSEMBLY_EXCEPTION",
+      "bytes": 1514,
+      "sha256": "75292f03bf23d3db7c985aecc191029b93883200721ed23ed34a2e601463df33",
+      "stagePath": "jre/legal/java.base/ASSEMBLY_EXCEPTION"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.base/LICENSE",
+      "bytes": 19274,
+      "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726",
+      "stagePath": "jre/legal/java.base/LICENSE"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.base/aes.md",
+      "bytes": 1444,
+      "sha256": "45c6d4da48325edfbff3dcf71c704e504c057904435ed23c6d57046d551eb69d",
+      "stagePath": "jre/legal/java.base/aes.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.base/asm.md",
+      "bytes": 1582,
+      "sha256": "683be15695bd248272d60f5b7fbe5e126a935ea6bf231a624a9aa164733e1d1d",
+      "stagePath": "jre/legal/java.base/asm.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.base/c-libutl.md",
+      "bytes": 1556,
+      "sha256": "bef40679922d6fdfb7e4ddb223ad6722300f6054ba737bbf6188d60fcec517f9",
+      "stagePath": "jre/legal/java.base/c-libutl.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.base/cldr.md",
+      "bytes": 9601,
+      "sha256": "19515e14a240e022640e95b61b5095127fa9690755950b4a2b0a02e783e08163",
+      "stagePath": "jre/legal/java.base/cldr.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.base/icu.md",
+      "bytes": 30197,
+      "sha256": "1bf28459c6e0af9f3429f4f8becd1668d6544055f8df240277456bc4b3d8a752",
+      "stagePath": "jre/legal/java.base/icu.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.base/public_suffix.md",
+      "bytes": 17783,
+      "sha256": "861de1e4992a7d28f1de25c73cd50d26a94779ebd749c0643fecfa56442c3429",
+      "stagePath": "jre/legal/java.base/public_suffix.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.base/siphash.md",
+      "bytes": 8256,
+      "sha256": "5a792b5a74ad2a5f3d6a7ad8b7a841116e58a772c18bc6e392320a365b222c76",
+      "stagePath": "jre/legal/java.base/siphash.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.base/unicode.md",
+      "bytes": 9078,
+      "sha256": "6f72f10d166b2c2e8a395e03e734c5afc852b59aeca73ced124f6b9c96268d53",
+      "stagePath": "jre/legal/java.base/unicode.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.base/wepoll.md",
+      "bytes": 1454,
+      "sha256": "3ac2992770080453b98c42afa807ba4b2c1738ef756b92a55c645f55e7df48f0",
+      "stagePath": "jre/legal/java.base/wepoll.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.base/zlib.md",
+      "bytes": 1010,
+      "sha256": "c9c70c36a1f0325e8788771906202d42ba6ab4205caca44ec0f665707e83226b",
+      "stagePath": "jre/legal/java.base/zlib.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.datatransfer/ADDITIONAL_LICENSE_INFO",
+      "bytes": 49,
+      "sha256": "ebf9777bd307ed789ceabf282a9aca168c391c7f48e15a60939352efb3ea33f9",
+      "stagePath": "jre/legal/java.datatransfer/ADDITIONAL_LICENSE_INFO"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.datatransfer/ASSEMBLY_EXCEPTION",
+      "bytes": 44,
+      "sha256": "b998cda101e5a1ebcfb5ff9cddd76ed43a2f2169676592d428b7c0d780665f2a",
+      "stagePath": "jre/legal/java.datatransfer/ASSEMBLY_EXCEPTION"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.datatransfer/LICENSE",
+      "bytes": 33,
+      "sha256": "86e0516b888276a492b19f9a84f5a866ed36925fae1510b3a94a0b6213e69192",
+      "stagePath": "jre/legal/java.datatransfer/LICENSE"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.desktop/ADDITIONAL_LICENSE_INFO",
+      "bytes": 49,
+      "sha256": "ebf9777bd307ed789ceabf282a9aca168c391c7f48e15a60939352efb3ea33f9",
+      "stagePath": "jre/legal/java.desktop/ADDITIONAL_LICENSE_INFO"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.desktop/ASSEMBLY_EXCEPTION",
+      "bytes": 44,
+      "sha256": "b998cda101e5a1ebcfb5ff9cddd76ed43a2f2169676592d428b7c0d780665f2a",
+      "stagePath": "jre/legal/java.desktop/ASSEMBLY_EXCEPTION"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.desktop/LICENSE",
+      "bytes": 33,
+      "sha256": "86e0516b888276a492b19f9a84f5a866ed36925fae1510b3a94a0b6213e69192",
+      "stagePath": "jre/legal/java.desktop/LICENSE"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.desktop/colorimaging.md",
+      "bytes": 167,
+      "sha256": "04d61e3e8e71dd452ebe52008af5378d9f6640d14578aeb515dc5375973b0189",
+      "stagePath": "jre/legal/java.desktop/colorimaging.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.desktop/freetype.md",
+      "bytes": 30465,
+      "sha256": "2bd2fcac6bc28990b35561035f9e664589bc8be7ebb8a6b17739f48540d0f1eb",
+      "stagePath": "jre/legal/java.desktop/freetype.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.desktop/giflib.md",
+      "bytes": 1689,
+      "sha256": "206aab89ec75968e48a6a1ed6df7d8b9bfb7aea12cbe4c9345d93e5d97460a25",
+      "stagePath": "jre/legal/java.desktop/giflib.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.desktop/harfbuzz.md",
+      "bytes": 3629,
+      "sha256": "5ec7cba7f8e7fc3a089213140aab6fa1b3bd5bf8a91bf8bddb3b8d315fc5f7d0",
+      "stagePath": "jre/legal/java.desktop/harfbuzz.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.desktop/jpeg.md",
+      "bytes": 3474,
+      "sha256": "c1dfb9719a71ad9f861f8728550542d681e25c8ef40e6393606e6e2a0c1d653a",
+      "stagePath": "jre/legal/java.desktop/jpeg.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.desktop/lcms.md",
+      "bytes": 2654,
+      "sha256": "843f9f6fa9c3f8109fcf4d5fe74caf7f2ae8e9bcd92238e4aff2d428c932b24b",
+      "stagePath": "jre/legal/java.desktop/lcms.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.desktop/libpng.md",
+      "bytes": 7556,
+      "sha256": "7cfe7b6d6e6f73deec9c2e5f3a935b29b459c65f3c291359a71cce2313f3d132",
+      "stagePath": "jre/legal/java.desktop/libpng.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.desktop/mesa3d.md",
+      "bytes": 5732,
+      "sha256": "63f4e6f75caebbccb95d903fb43e46ac7111b3624d0a34f146b276d7d9e7b152",
+      "stagePath": "jre/legal/java.desktop/mesa3d.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.logging/ADDITIONAL_LICENSE_INFO",
+      "bytes": 49,
+      "sha256": "ebf9777bd307ed789ceabf282a9aca168c391c7f48e15a60939352efb3ea33f9",
+      "stagePath": "jre/legal/java.logging/ADDITIONAL_LICENSE_INFO"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.logging/ASSEMBLY_EXCEPTION",
+      "bytes": 44,
+      "sha256": "b998cda101e5a1ebcfb5ff9cddd76ed43a2f2169676592d428b7c0d780665f2a",
+      "stagePath": "jre/legal/java.logging/ASSEMBLY_EXCEPTION"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.logging/LICENSE",
+      "bytes": 33,
+      "sha256": "86e0516b888276a492b19f9a84f5a866ed36925fae1510b3a94a0b6213e69192",
+      "stagePath": "jre/legal/java.logging/LICENSE"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.management/ADDITIONAL_LICENSE_INFO",
+      "bytes": 49,
+      "sha256": "ebf9777bd307ed789ceabf282a9aca168c391c7f48e15a60939352efb3ea33f9",
+      "stagePath": "jre/legal/java.management/ADDITIONAL_LICENSE_INFO"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.management/ASSEMBLY_EXCEPTION",
+      "bytes": 44,
+      "sha256": "b998cda101e5a1ebcfb5ff9cddd76ed43a2f2169676592d428b7c0d780665f2a",
+      "stagePath": "jre/legal/java.management/ASSEMBLY_EXCEPTION"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.management/LICENSE",
+      "bytes": 33,
+      "sha256": "86e0516b888276a492b19f9a84f5a866ed36925fae1510b3a94a0b6213e69192",
+      "stagePath": "jre/legal/java.management/LICENSE"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.prefs/ADDITIONAL_LICENSE_INFO",
+      "bytes": 49,
+      "sha256": "ebf9777bd307ed789ceabf282a9aca168c391c7f48e15a60939352efb3ea33f9",
+      "stagePath": "jre/legal/java.prefs/ADDITIONAL_LICENSE_INFO"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.prefs/ASSEMBLY_EXCEPTION",
+      "bytes": 44,
+      "sha256": "b998cda101e5a1ebcfb5ff9cddd76ed43a2f2169676592d428b7c0d780665f2a",
+      "stagePath": "jre/legal/java.prefs/ASSEMBLY_EXCEPTION"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.prefs/LICENSE",
+      "bytes": 33,
+      "sha256": "86e0516b888276a492b19f9a84f5a866ed36925fae1510b3a94a0b6213e69192",
+      "stagePath": "jre/legal/java.prefs/LICENSE"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.scripting/ADDITIONAL_LICENSE_INFO",
+      "bytes": 49,
+      "sha256": "ebf9777bd307ed789ceabf282a9aca168c391c7f48e15a60939352efb3ea33f9",
+      "stagePath": "jre/legal/java.scripting/ADDITIONAL_LICENSE_INFO"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.scripting/ASSEMBLY_EXCEPTION",
+      "bytes": 44,
+      "sha256": "b998cda101e5a1ebcfb5ff9cddd76ed43a2f2169676592d428b7c0d780665f2a",
+      "stagePath": "jre/legal/java.scripting/ASSEMBLY_EXCEPTION"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.scripting/LICENSE",
+      "bytes": 33,
+      "sha256": "86e0516b888276a492b19f9a84f5a866ed36925fae1510b3a94a0b6213e69192",
+      "stagePath": "jre/legal/java.scripting/LICENSE"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.sql/ADDITIONAL_LICENSE_INFO",
+      "bytes": 49,
+      "sha256": "ebf9777bd307ed789ceabf282a9aca168c391c7f48e15a60939352efb3ea33f9",
+      "stagePath": "jre/legal/java.sql/ADDITIONAL_LICENSE_INFO"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.sql/ASSEMBLY_EXCEPTION",
+      "bytes": 44,
+      "sha256": "b998cda101e5a1ebcfb5ff9cddd76ed43a2f2169676592d428b7c0d780665f2a",
+      "stagePath": "jre/legal/java.sql/ASSEMBLY_EXCEPTION"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.sql/LICENSE",
+      "bytes": 33,
+      "sha256": "86e0516b888276a492b19f9a84f5a866ed36925fae1510b3a94a0b6213e69192",
+      "stagePath": "jre/legal/java.sql/LICENSE"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.transaction.xa/ADDITIONAL_LICENSE_INFO",
+      "bytes": 49,
+      "sha256": "ebf9777bd307ed789ceabf282a9aca168c391c7f48e15a60939352efb3ea33f9",
+      "stagePath": "jre/legal/java.transaction.xa/ADDITIONAL_LICENSE_INFO"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.transaction.xa/ASSEMBLY_EXCEPTION",
+      "bytes": 44,
+      "sha256": "b998cda101e5a1ebcfb5ff9cddd76ed43a2f2169676592d428b7c0d780665f2a",
+      "stagePath": "jre/legal/java.transaction.xa/ASSEMBLY_EXCEPTION"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.transaction.xa/LICENSE",
+      "bytes": 33,
+      "sha256": "86e0516b888276a492b19f9a84f5a866ed36925fae1510b3a94a0b6213e69192",
+      "stagePath": "jre/legal/java.transaction.xa/LICENSE"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.xml/ADDITIONAL_LICENSE_INFO",
+      "bytes": 49,
+      "sha256": "ebf9777bd307ed789ceabf282a9aca168c391c7f48e15a60939352efb3ea33f9",
+      "stagePath": "jre/legal/java.xml/ADDITIONAL_LICENSE_INFO"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.xml/ASSEMBLY_EXCEPTION",
+      "bytes": 44,
+      "sha256": "b998cda101e5a1ebcfb5ff9cddd76ed43a2f2169676592d428b7c0d780665f2a",
+      "stagePath": "jre/legal/java.xml/ASSEMBLY_EXCEPTION"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.xml/LICENSE",
+      "bytes": 33,
+      "sha256": "86e0516b888276a492b19f9a84f5a866ed36925fae1510b3a94a0b6213e69192",
+      "stagePath": "jre/legal/java.xml/LICENSE"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.xml/bcel.md",
+      "bytes": 11196,
+      "sha256": "cd578186ad93de46cca29ec8ace2b11f9da751987f3f140e6095c528596cc8c1",
+      "stagePath": "jre/legal/java.xml/bcel.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.xml/dom.md",
+      "bytes": 3761,
+      "sha256": "6686e8877667584a3a7c07344baadca1a03e29f677162d87c3c0811e990d1148",
+      "stagePath": "jre/legal/java.xml/dom.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.xml/jcup.md",
+      "bytes": 1448,
+      "sha256": "8d5dcfdf50455a3c34c753a98f21e953248af200415a9084e3f102cb6c43b8bf",
+      "stagePath": "jre/legal/java.xml/jcup.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.xml/xalan.md",
+      "bytes": 13477,
+      "sha256": "c27eb875da4be683d4d7422be986e5e30f636ede31958ff1d39f9cd6109e7a00",
+      "stagePath": "jre/legal/java.xml/xalan.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/java.xml/xerces.md",
+      "bytes": 11848,
+      "sha256": "4a6bf6b367193ee68681cb2d9fed30ffc5d62dd2d477bd62e0271707d71b3244",
+      "stagePath": "jre/legal/java.xml/xerces.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/jdk.charsets/ADDITIONAL_LICENSE_INFO",
+      "bytes": 49,
+      "sha256": "ebf9777bd307ed789ceabf282a9aca168c391c7f48e15a60939352efb3ea33f9",
+      "stagePath": "jre/legal/jdk.charsets/ADDITIONAL_LICENSE_INFO"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/jdk.charsets/ASSEMBLY_EXCEPTION",
+      "bytes": 44,
+      "sha256": "b998cda101e5a1ebcfb5ff9cddd76ed43a2f2169676592d428b7c0d780665f2a",
+      "stagePath": "jre/legal/jdk.charsets/ASSEMBLY_EXCEPTION"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/jdk.charsets/LICENSE",
+      "bytes": 33,
+      "sha256": "86e0516b888276a492b19f9a84f5a866ed36925fae1510b3a94a0b6213e69192",
+      "stagePath": "jre/legal/jdk.charsets/LICENSE"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/jdk.crypto.ec/ADDITIONAL_LICENSE_INFO",
+      "bytes": 49,
+      "sha256": "ebf9777bd307ed789ceabf282a9aca168c391c7f48e15a60939352efb3ea33f9",
+      "stagePath": "jre/legal/jdk.crypto.ec/ADDITIONAL_LICENSE_INFO"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/jdk.crypto.ec/ASSEMBLY_EXCEPTION",
+      "bytes": 44,
+      "sha256": "b998cda101e5a1ebcfb5ff9cddd76ed43a2f2169676592d428b7c0d780665f2a",
+      "stagePath": "jre/legal/jdk.crypto.ec/ASSEMBLY_EXCEPTION"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/jdk.crypto.ec/LICENSE",
+      "bytes": 33,
+      "sha256": "86e0516b888276a492b19f9a84f5a866ed36925fae1510b3a94a0b6213e69192",
+      "stagePath": "jre/legal/jdk.crypto.ec/LICENSE"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/jdk.dynalink/ADDITIONAL_LICENSE_INFO",
+      "bytes": 49,
+      "sha256": "ebf9777bd307ed789ceabf282a9aca168c391c7f48e15a60939352efb3ea33f9",
+      "stagePath": "jre/legal/jdk.dynalink/ADDITIONAL_LICENSE_INFO"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/jdk.dynalink/ASSEMBLY_EXCEPTION",
+      "bytes": 44,
+      "sha256": "b998cda101e5a1ebcfb5ff9cddd76ed43a2f2169676592d428b7c0d780665f2a",
+      "stagePath": "jre/legal/jdk.dynalink/ASSEMBLY_EXCEPTION"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/jdk.dynalink/LICENSE",
+      "bytes": 33,
+      "sha256": "86e0516b888276a492b19f9a84f5a866ed36925fae1510b3a94a0b6213e69192",
+      "stagePath": "jre/legal/jdk.dynalink/LICENSE"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/jdk.dynalink/dynalink.md",
+      "bytes": 1502,
+      "sha256": "17312591cabee3ef6c34ed8897d92e4e361ba9cea41ec00dcd61a322a8fc2cdb",
+      "stagePath": "jre/legal/jdk.dynalink/dynalink.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/jdk.localedata/ADDITIONAL_LICENSE_INFO",
+      "bytes": 49,
+      "sha256": "ebf9777bd307ed789ceabf282a9aca168c391c7f48e15a60939352efb3ea33f9",
+      "stagePath": "jre/legal/jdk.localedata/ADDITIONAL_LICENSE_INFO"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/jdk.localedata/ASSEMBLY_EXCEPTION",
+      "bytes": 44,
+      "sha256": "b998cda101e5a1ebcfb5ff9cddd76ed43a2f2169676592d428b7c0d780665f2a",
+      "stagePath": "jre/legal/jdk.localedata/ASSEMBLY_EXCEPTION"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/jdk.localedata/LICENSE",
+      "bytes": 33,
+      "sha256": "86e0516b888276a492b19f9a84f5a866ed36925fae1510b3a94a0b6213e69192",
+      "stagePath": "jre/legal/jdk.localedata/LICENSE"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/jdk.localedata/cldr.md",
+      "bytes": 33,
+      "sha256": "09972449731a1d1a0863af0384aeb7839f84cac74983c96856e6c305e31ed8b2",
+      "stagePath": "jre/legal/jdk.localedata/cldr.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/jdk.localedata/thaidict.md",
+      "bytes": 1346,
+      "sha256": "c326144a2351c9608fa708b5d7d3c5a3da03e82b66479b128e9db4969539824a",
+      "stagePath": "jre/legal/jdk.localedata/thaidict.md"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/jdk.unsupported/ADDITIONAL_LICENSE_INFO",
+      "bytes": 49,
+      "sha256": "ebf9777bd307ed789ceabf282a9aca168c391c7f48e15a60939352efb3ea33f9",
+      "stagePath": "jre/legal/jdk.unsupported/ADDITIONAL_LICENSE_INFO"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/jdk.unsupported/ASSEMBLY_EXCEPTION",
+      "bytes": 44,
+      "sha256": "b998cda101e5a1ebcfb5ff9cddd76ed43a2f2169676592d428b7c0d780665f2a",
+      "stagePath": "jre/legal/jdk.unsupported/ASSEMBLY_EXCEPTION"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/jdk.unsupported/LICENSE",
+      "bytes": 33,
+      "sha256": "86e0516b888276a492b19f9a84f5a866ed36925fae1510b3a94a0b6213e69192",
+      "stagePath": "jre/legal/jdk.unsupported/LICENSE"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/jdk.zipfs/ADDITIONAL_LICENSE_INFO",
+      "bytes": 49,
+      "sha256": "ebf9777bd307ed789ceabf282a9aca168c391c7f48e15a60939352efb3ea33f9",
+      "stagePath": "jre/legal/jdk.zipfs/ADDITIONAL_LICENSE_INFO"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/jdk.zipfs/ASSEMBLY_EXCEPTION",
+      "bytes": 44,
+      "sha256": "b998cda101e5a1ebcfb5ff9cddd76ed43a2f2169676592d428b7c0d780665f2a",
+      "stagePath": "jre/legal/jdk.zipfs/ASSEMBLY_EXCEPTION"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/legal/jdk.zipfs/LICENSE",
+      "bytes": 33,
+      "sha256": "86e0516b888276a492b19f9a84f5a866ed36925fae1510b3a94a0b6213e69192",
+      "stagePath": "jre/legal/jdk.zipfs/LICENSE"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/classlist",
+      "bytes": 78927,
+      "sha256": "bee5fb44a1db38097034c3e6f85af40c76df6da815f75d5fe782ff0d296081c0",
+      "stagePath": "jre/lib/classlist"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/fontconfig.bfc",
+      "bytes": 4836,
+      "sha256": "c7e2e76b908cb6330823e698889943c162e9861a4575501cbb59c9b830158ab0",
+      "stagePath": "jre/lib/fontconfig.bfc"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/fontconfig.properties.src",
+      "bytes": 12612,
+      "sha256": "74e6c464ae1e63983ada241869fdc66ef8c28cef403ee2301e0a90db9555b00c",
+      "stagePath": "jre/lib/fontconfig.properties.src"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/jawt.lib",
+      "bytes": 1682,
+      "sha256": "af64af138d14b9fd0849d7f66ad6b529a4e5ec9c25476557bf6b3d65a8ac6884",
+      "stagePath": "jre/lib/jawt.lib"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/jrt-fs.jar",
+      "bytes": 110125,
+      "sha256": "99ee7a07e82f3bb4cda1ffb01f2d2178b2d234a5d5bf5d2bde2411201c276e74",
+      "stagePath": "jre/lib/jrt-fs.jar"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/jvm.cfg",
+      "bytes": 29,
+      "sha256": "aa9efb969444c1484e29adecab55a122458090616e766b2f1230ef05bc3867e0",
+      "stagePath": "jre/lib/jvm.cfg"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/jvm.lib",
+      "bytes": 1190468,
+      "sha256": "0ba6d2405119b3e2fc57288ff8af976c51e078f660bb35de59288041b3bfe5b7",
+      "stagePath": "jre/lib/jvm.lib"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/modules",
+      "bytes": 37817570,
+      "sha256": "28917733e73932ebf59617713b96e97350e57aae84486630191d026012a34908",
+      "stagePath": "jre/lib/modules"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/psfont.properties.ja",
+      "bytes": 3793,
+      "sha256": "5a4bd51b969bf187ff86d94f4a71fdfbfa602762975fa3c73d264b4575f7c78f",
+      "stagePath": "jre/lib/psfont.properties.ja"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/psfontj2d.properties",
+      "bytes": 11390,
+      "sha256": "780c565d5af3ee6f68b887b75c041cdf46a0592f67012f12eeb691283e92630a",
+      "stagePath": "jre/lib/psfontj2d.properties"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/security/blocked.certs",
+      "bytes": 5695,
+      "sha256": "101200f8ff64a4375a03601cf0200d0f9fec449d1a173aaf1459a5765ae7e5ae",
+      "stagePath": "jre/lib/security/blocked.certs"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/security/cacerts",
+      "bytes": 152820,
+      "sha256": "868c92b50f99bcb97b1b84b87850a69623264972b3e18e868646a894535980a5",
+      "stagePath": "jre/lib/security/cacerts"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/security/default.policy",
+      "bytes": 11465,
+      "sha256": "a756516539aa2cc8911ec18725675a912c490de8313dd488837177a827da3fb9",
+      "stagePath": "jre/lib/security/default.policy"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/security/public_suffix_list.dat",
+      "bytes": 229254,
+      "sha256": "37e71e43c8605f29b9072f152d0ea4708735cdf335a5b68b2bc2f875760806c3",
+      "stagePath": "jre/lib/security/public_suffix_list.dat"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/tzdb.dat",
+      "bytes": 103988,
+      "sha256": "d520bcca7a8fc01b48cb040b5b0d605e0236750baad303459c94a8345ad987de",
+      "stagePath": "jre/lib/tzdb.dat"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/lib/tzmappings",
+      "bytes": 16309,
+      "sha256": "e27a0cc6f1eae24f773cdb8247e9ad19659b3db726abbdfef56f80b269faf56c",
+      "stagePath": "jre/lib/tzmappings"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/release",
+      "bytes": 252,
+      "sha256": "b283931e2112dc37cebb9d486ba09058394128dffdbf69b9fae41cea59b8d44d",
+      "stagePath": "jre/release"
+    },
+    {
+      "archivePath": "scancore-extensions-runtime/scancore-runtime.json",
+      "bytes": 56,
+      "sha256": "69be6941f3cd300fe75c8c2685011c6673ab865dc1390c400950acde016f9284",
+      "stagePath": "jre/scancore-runtime.json"
+    }
+  ],
+  "terminalOverride": {
+    "bytes": 121361,
+    "entries": [
+      {
+        "bytes": 63862,
+        "entry": "com/mediumdev/scancore/host/ExtensionHost.class",
+        "sha256": "a8b20eb743e87633f13b731201fafb9207aa53a8ba16533b37d5c3cb3dfbe741"
+      },
+      {
+        "bytes": 21474,
+        "entry": "com/mediumdev/scancore/host/desktop/MainKt.class",
+        "sha256": "b8b039f8017900df1131580cc013ad8e4839665b27763a2b1cbe88274d7c5151"
+      },
+      {
+        "bytes": 713,
+        "entry": "com/tsugi/fixture/broker/BrokerPass.class",
+        "sha256": "342bb149395eb3cc4b34d67a5c82dbb7767c1a4deae46367e5f0d85f48015b56"
+      },
+      {
+        "bytes": 6312,
+        "entry": "com/tsugi/fixture/broker/BrokerTerminal.class",
+        "sha256": "c3445c72ad0e7ff4999fdb0cda7dd448d172d1ac04425f8b49c7d20731d86cb1"
+      },
+      {
+        "bytes": 28152,
+        "entry": "okhttp3/internal/connection/RealCall.class",
+        "sha256": "8d458bd1c17a8c55182347ac576fe639c8655f0c7b8266cf0f88b099c86e8623"
+      }
+    ],
+    "sha256": "1703b70d47414dbe9c4b5acbd6434b00189b996c29e0958cdf36090dddd9ee99",
+    "stagePath": "terminal-override.jar"
+  },
+  "upstreamClassPins": {
+    "com/mediumdev/scancore/host/ExtensionHost.class": {
+      "jar": "host/core.jar",
+      "sha256": "68444264c18898e39a8d43eb0d5467db94607dc1c6bfa9b69587c2519d46f182"
+    },
+    "com/mediumdev/scancore/host/desktop/MainKt.class": {
+      "jar": "host/desktop.jar",
+      "sha256": "d67fb8c7f550d8be699a68c08c909ff973344a793a3635844bae1fb40e462509"
+    },
+    "okhttp3/internal/connection/RealCall.class": {
+      "jar": "host/okhttp-jvm-5.5.0.jar",
+      "sha256": "8e072744d9c2ae4193d987dcd0eb9975deb951823df9a9a160565e1f995c250a"
+    }
+  }
+}
