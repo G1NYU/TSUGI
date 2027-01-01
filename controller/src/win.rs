@@ -635,7 +635,12 @@ impl ProbeTrace{
         match self.bytes.load(Ordering::Acquire){0=>"empty",1..=14=>"partial",15..=1024=>"received",_=>"oversize"}
     }
 }
-fn read_probe_output(mut reader:File,trace:&ProbeTrace)->Result<Vec<u8>>{
+const LOADER_CONTROL_MARKER:&[u8]=b"QA-LOADER-CONTROL entry\n";
+fn loader_control_payload(bytes:&[u8])->Result<&[u8]>{
+    ensure!(bytes==LOADER_CONTROL_MARKER,"loader control marker mismatch");
+    Ok(bytes)
+}
+fn read_probe_output(mut reader:File,trace:&ProbeTrace,loader_control:bool)->Result<Vec<u8>>{
     trace.pipe.store(1,Ordering::Release);
     let mut bytes=Vec::new();let mut buf=[0u8;128];
     loop{
@@ -648,12 +653,20 @@ fn read_probe_output(mut reader:File,trace:&ProbeTrace)->Result<Vec<u8>>{
                     bail!("probe output bound");
                 }
                 bytes.extend_from_slice(&buf[..n]);trace.bytes.store(bytes.len(),Ordering::Release);
-                let _=probe_payload(&bytes,&trace.phase); // partial prefix is not success
+                if loader_control {
+                    if bytes.starts_with(LOADER_CONTROL_MARKER){trace.phase.store(1,Ordering::Release);}
+                } else {
+                    let _=probe_payload(&bytes,&trace.phase); // partial prefix is not success
+                }
             }
             Err(e)=>{trace.pipe.store(3,Ordering::Release);return Err(e.into());}
         }
     }
-    Ok(probe_payload(&bytes,&trace.phase)?.to_vec())
+    if loader_control{
+        Ok(loader_control_payload(&bytes)?.to_vec())
+    }else{
+        Ok(probe_payload(&bytes,&trace.phase)?.to_vec())
+    }
 }
 fn cpu_bucket(kernel:FILETIME,user:FILETIME)->&'static str{
     fn ticks(t:FILETIME)->u64{(u64::from(t.dwHighDateTime)<<32)|u64::from(t.dwLowDateTime)}
@@ -812,7 +825,7 @@ fn launch<T: Send + 'static>(
         // Never retry, start another process, extend operation acceptance, or
         // alter the original Job, network, CPU, handle, or cleanup gates.
         let mut checkpoint=None;
-        if resumed&&wait==WAIT_TIMEOUT {
+        if resumed&&wait==WAIT_TIMEOUT&&role=="probe" {
             if let Some(trace)=probe_progress{
                 let phase=probe_phase(trace.phase.load(Ordering::Acquire));
                 let pipe=trace.pipe_state();let bytes=trace.byte_state();
@@ -874,7 +887,8 @@ fn launch<T: Send + 'static>(
                 if let Some((phase,pipe,bytes,proc_cpu,thread_cpu,proc_state,thread_state,job_state,late))=checkpoint{
                     bail!("probe contained deadline: {reason}: {final_phase}: checkpoint={phase},{pipe},{bytes},{proc_cpu},{thread_cpu},{proc_state},{thread_state},{job_state},{late}");
                 }
-                bail!("probe contained deadline: {reason}: {final_phase}");
+                let kind=if role=="loader-control"{"loader control"}else{"probe"};
+                bail!("{kind} contained deadline: {reason}: {final_phase}");
             }
             bail!("worker did not exit within contained deadline: {reason}");
         }
@@ -893,7 +907,8 @@ fn launch<T: Send + 'static>(
                     let proc_cpu=cpu_sample(proc.0,false);let thread_cpu=cpu_sample(th.0,true);
                     let stderr=match err.len(){0=>"empty",1..=1024=>"small",_=>"large"};
                     let response=if reply.is_ok(){"parsed"}else{"invalid"};
-                    bail!("probe did not complete successfully: {phase}: child=0x{exit:08x},{pipe},{bytes},{proc_cpu},{thread_cpu},{stderr},{response},job-reaped-0-of-1");
+                    let kind=if role=="loader-control"{"loader control"}else{"probe"};
+                    bail!("{kind} did not complete successfully: {phase}: child=0x{exit:08x},{pipe},{bytes},{proc_cpu},{thread_cpu},{stderr},{response},job-reaped-0-of-1");
                 }
                 bail!("worker did not complete successfully");
             }
@@ -925,13 +940,15 @@ pub fn main() -> Result<()> {
 fn run(error_mode:&QaErrorMode) -> Result<serde_json::Value> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     ensure!(
-        args.len() == 9,
-        "usage: controller worker worker_sha probe probe_sha atsumaru.aix baetoon.aix mangak.aix requests grants"
+        args.len() == 11,
+        "usage: controller worker worker_sha probe probe_sha atsumaru.aix baetoon.aix mangak.aix requests grants loader_control loader_control_sha"
     );
     let worker = PathBuf::from(&args[0]).canonicalize().context("prestage worker path canonicalize")?;
     let worker_sha = args[1].to_str().context("worker SHA")?;
     let probe = PathBuf::from(&args[2]).canonicalize().context("prestage probe path canonicalize")?;
     let probe_sha = args[3].to_str().context("probe SHA")?;
+    let loader_control=PathBuf::from(&args[9]).canonicalize().context("loader control path")?;
+    let loader_control_sha=args[10].to_str().context("loader control SHA")?;
     // The decoy is deliberately inheritable but excluded from HANDLE_LIST.
     let a = SECURITY_ATTRIBUTES {
         nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
@@ -967,6 +984,19 @@ fn run(error_mode:&QaErrorMode) -> Result<serde_json::Value> {
     drop(ordinary);
     drop(ordinary_accept);
     listener.set_nonblocking(true).context("prestage loopback nonblocking")?;
+    // Differential startup-only canary: no CRT, no guest, no network,
+    // no filesystem or permission requests. Exactly the same launch path
+    // and gates as the real probe. Its success cannot substitute for any
+    // original protected-file/loopback/handle/source acceptance assertion.
+    let control_progress=std::sync::Arc::new(ProbeTrace::default());
+    let control_reader=control_progress.clone();
+    let control=launch(
+        &loader_control,loader_control_sha,&[],move |write,read|{
+            drop(write);read_probe_output(read,&control_reader,true)
+        },false,decoy.0,"loader-control",&requests,&grants,&user,&sentinel.0,
+        Some(&control_progress),error_mode
+    )?.context("loader control result missing")?;
+    ensure!(control==LOADER_CONTROL_MARKER,"loader control marker mismatch");
     let probe_args = [
         sentinel.0.as_os_str().to_os_string(),
         OsString::from(addr.port().to_string()),
@@ -980,7 +1010,7 @@ fn run(error_mode:&QaErrorMode) -> Result<serde_json::Value> {
         &probe_args,
         move |write, read| {
             drop(write);
-            read_probe_output(read,&reader_progress)
+            read_probe_output(read,&reader_progress,false)
         },
         false,
         decoy.0,
@@ -1081,7 +1111,7 @@ fn run(error_mode:&QaErrorMode) -> Result<serde_json::Value> {
     );
     fs::remove_file(&sentinel.0)?;
     ensure!(!sentinel.0.try_exists()?, "original sentinel cleanup");
-    Ok(json!({"probe":probe_json,"real_sources":real_receipts,"cancelled_after_actual_callback":true,"exact_3_handles":true,"zero_capability_token":true,"job_single_process_reaped":true,"profile_deleted":true,"exact_profile_layout":true,"staged_owner_verified":true,"exact_token_profile":true,"sentinel_owner_verified":true,"inherited_local_appdata_matches":user.inherited_local_appdata_matches,"provider_requests":0,"qa_error_mode_preexisting":error_mode.previously_set()}))
+    Ok(json!({"probe":probe_json,"real_sources":real_receipts,"cancelled_after_actual_callback":true,"exact_3_handles":true,"zero_capability_token":true,"job_single_process_reaped":true,"profile_deleted":true,"exact_profile_layout":true,"staged_owner_verified":true,"exact_token_profile":true,"sentinel_owner_verified":true,"inherited_local_appdata_matches":user.inherited_local_appdata_matches,"provider_requests":0,"qa_error_mode_preexisting":error_mode.previously_set(),"loader_control_passed":true}))
 }
 
 #[cfg(test)]
@@ -1136,6 +1166,10 @@ mod profile_layout_tests{
    progress.store(0,Ordering::Release);
    assert!(probe_payload(&vec![b'x';1025],&progress).is_err());
    assert_eq!(probe_phase(progress.load(Ordering::Acquire)),"before-entry");
+   assert_eq!(loader_control_payload(LOADER_CONTROL_MARKER).unwrap(),LOADER_CONTROL_MARKER);
+   for invalid in [b"".as_slice(),b"QA-LOADER-CONTROL entry".as_slice(),b"QA-LOADER-CONTROL entry\nextra".as_slice(),PROBE_MARKERS[0]]{
+       assert!(loader_control_payload(invalid).is_err());
+   }
    let trace=ProbeTrace::default();
    assert_eq!(trace.pipe_state(),"not-started");assert_eq!(trace.byte_state(),"empty");
    trace.pipe.store(1,Ordering::Release);trace.bytes.store(14,Ordering::Release);

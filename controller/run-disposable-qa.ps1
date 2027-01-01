@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory)][string]$InputRoot,
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$ControllerSha,
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$WorkerSha,
-    [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$ProbeSha
+    [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$ProbeSha,
+    [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$LoaderControlSha
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
@@ -192,6 +193,7 @@ Set-ExactAcl $receipts M
 $spec=[ordered]@{
   'aidoku-windows-containment-check.exe'=$ControllerSha
   'containment-probe.exe'=$ProbeSha
+  'loader-control.exe'=$LoaderControlSha
   'aidoku-loopback-fixture-worker.exe'=$WorkerSha
   'en.atsumaru-v5.aix'='eafc46b0e861d2cda0d9992d37b931d51dd782788871e6b74af207d0a1ebe310'
   'en.baetoon-v1.aix'='42dd2151b88c75cab8c575c3e31c8eab9bede1aa1abe1f2431359de8a64c02f1'
@@ -234,6 +236,7 @@ function Get-ControllerErrorClass([string]$Text) {
       'create job','bound worker job','create suspended zero-cap AppContainer','worker process','worker thread','assign exact job','not AppContainer','wrong AppContainer SID',
       'unexpected capabilities','integrity SID','unexpected integrity level','job membership','not in exact job','worker exit','job accounting',
       'unexpected process lifetime','cannot verify worker exit','worker did not exit within contained deadline','worker did not complete successfully',
+      'loader control path','loader control SHA','loader control result missing','loader control marker mismatch','loader control contained deadline','loader control did not complete successfully',
       'decoy handle inherited','probe reply','sandbox proof failed','unexpected loopback callback','delete exact AppContainer profile','probe contained deadline','probe did not complete successfully','QA error mode changed during setup','QA error mode not exact','QA error mode restoration failed'
     )
     $first=($Text -split "`r?`n",2)[0]
@@ -249,9 +252,9 @@ function Get-ControllerErrorClass([string]$Text) {
     if ($hrMatch.Success) {$hr=$hrMatch.Groups[1].Value.ToLowerInvariant()}
     # Exact trusted probe phase/reason labels only; never expose child bytes.
     $phase='none';$wait='none'
-    $pm=[regex]::Match($first,'^Error: probe contained deadline: (resume-failed|unexpected-suspend-count|wait-timeout|wait-failed|unexpected-wait-result): (before-entry|entry|arguments|environment|protected-file|loopback|decoy|invalid)$')
+    $pm=[regex]::Match($first,'^Error: (?:probe|loader control) contained deadline: (resume-failed|unexpected-suspend-count|wait-timeout|wait-failed|unexpected-wait-result): (before-entry|entry|arguments|environment|protected-file|loopback|decoy|invalid)$')
     if ($pm.Success) {$wait=$pm.Groups[1].Value;$phase=$pm.Groups[2].Value}
-    $pf=[regex]::Match($first,'^Error: probe did not complete successfully: (before-entry|entry|arguments|environment|protected-file|loopback|decoy|invalid)$')
+    $pf=[regex]::Match($first,'^Error: (?:probe|loader control) did not complete successfully: (before-entry|entry|arguments|environment|protected-file|loopback|decoy|invalid)$')
     if ($pf.Success) {$phase=$pf.Groups[1].Value}
     $wm=[regex]::Match($first,'^Error: worker did not exit within contained deadline: (resume-failed|unexpected-suspend-count|wait-timeout|wait-failed|unexpected-wait-result)$')
     if ($wm.Success) {$wait=$wm.Groups[1].Value}
@@ -264,7 +267,7 @@ function Get-ControllerErrorClass([string]$Text) {
     # Fixed NTSTATUS categories from Microsoft MS-ERREF; a number is only
     # a status hint, not proof of which loader DLL or policy caused failure.
     $childExit='none';$childClass='none';$childState='none'
-    $ce=[regex]::Match($first,'^Error: probe did not complete successfully: (before-entry|entry|arguments|environment|protected-file|loopback|decoy|invalid): child=(0x[0-9a-f]{8}),((?:not-started|reading|eof|io-error|oversize|unknown),(?:empty|partial|received|oversize),(?:zero|lt10ms|lt100ms|lt1s|ge1s|unavailable),(?:zero|lt10ms|lt100ms|lt1s|ge1s|unavailable),(?:empty|small|large),(?:parsed|invalid),job-reaped-0-of-1)$')
+    $ce=[regex]::Match($first,'^Error: (?:probe|loader control) did not complete successfully: (before-entry|entry|arguments|environment|protected-file|loopback|decoy|invalid): child=(0x[0-9a-f]{8}),((?:not-started|reading|eof|io-error|oversize|unknown),(?:empty|partial|received|oversize),(?:zero|lt10ms|lt100ms|lt1s|ge1s|unavailable),(?:zero|lt10ms|lt100ms|lt1s|ge1s|unavailable),(?:empty|small|large),(?:parsed|invalid),job-reaped-0-of-1)$')
     if ($ce.Success){
       $phase=$ce.Groups[1].Value;$childExit=$ce.Groups[2].Value;$childState=$ce.Groups[3].Value
       $childClass=switch -CaseSensitive ($childExit) {
@@ -309,7 +312,8 @@ function Report-ControllerStageFailure([string]$Role,[bool]$Exited) {
 $controller=Join-Path $bin 'aidoku-windows-containment-check.exe'
 $worker=Join-Path $bin 'aidoku-loopback-fixture-worker.exe'
 $probe=Join-Path $bin 'containment-probe.exe'
-$arguments=@($worker,$WorkerSha,$probe,$ProbeSha,(Join-Path $bin 'en.atsumaru-v5.aix'),(Join-Path $bin 'en.baetoon-v1.aix'),(Join-Path $bin 'en.mangak-v2.aix'),$requests,$grants)
+$loaderControl=Join-Path $bin 'loader-control.exe'
+$arguments=@($worker,$WorkerSha,$probe,$ProbeSha,(Join-Path $bin 'en.atsumaru-v5.aix'),(Join-Path $bin 'en.baetoon-v1.aix'),(Join-Path $bin 'en.mangak-v2.aix'),$requests,$grants,$loaderControl,$LoaderControlSha)
 $quoted=($arguments|ForEach-Object {'"'+$_+'"'}) -join ' '
 $cred=[PSCredential]::new("$env:COMPUTERNAME\$user",$password)
 Assert-AllRules
@@ -398,7 +402,7 @@ function Assert-AppContainerStageWitness($Request,[string]$ExpectedPackages,[str
 }
 $sentinelWitness=$null
 $errorModePreviouslySet=$null
-foreach ($role in @('probe','atsumaru','baetoon','mangak','cancel-baetoon')) {
+foreach ($role in @('loader-control','probe','atsumaru','baetoon','mangak','cancel-baetoon')) {
     $requestPath=Join-Path $requests "$role.json"
     $deadline=[DateTime]::UtcNow.AddSeconds(25)
     while (!(Test-Path -LiteralPath $requestPath)) {
@@ -410,7 +414,7 @@ foreach ($role in @('probe','atsumaru','baetoon','mangak','cancel-baetoon')) {
     Assert-SingleLink $requestPath
     if ((Get-Item -LiteralPath $requestPath).Length -gt 4096) {throw 'Oversized request'}
     $request=Get-Content -LiteralPath $requestPath -Raw|ConvertFrom-Json
-    $expected= switch ($role) {'probe' {$ProbeSha}; default {$WorkerSha}}
+    $expected= switch ($role) {'loader-control' {$LoaderControlSha}; 'probe' {$ProbeSha}; default {$WorkerSha}}
     if ($request.format -ne 1 -or $request.fixture_only -ne $true -or $request.role -cne $role -or $request.profile_name -cnotmatch '^Tsugi\.AidokuQA\.\d+\.\d+$' -or $request.profile_sid -cnotmatch '^S-1-15-2-(\d+-){6}\d+$' -or $request.staged_sha256 -cne $expected) { throw 'Malformed request' }
     if ($request.profile_name -cnotmatch "^Tsugi\.AidokuQA\.$($proc.Id)\.") { throw 'Wrong process owner moniker' }
     $witness=Assert-TokenProfileWitness $request $sid $profilePath $proc.Id
@@ -423,6 +427,10 @@ foreach ($role in @('probe','atsumaru','baetoon','mangak','cancel-baetoon')) {
     if ($null -eq $errorModePreviouslySet) {$errorModePreviouslySet=$request.qa_error_mode_preexisting}
     elseif ($request.qa_error_mode_preexisting -ne $errorModePreviouslySet) {throw 'Controller error mode witness changed between stages'}
     Write-Host "QA inherited error-mode gate: both bits exact; previously present=$errorModePreviouslySet"
+    if ($role -ceq 'probe') {
+        if ($stages.Count -ne 1 -or $stages[0].role -cne 'loader-control' -or $stages[0].staged_sha256 -cne $LoaderControlSha) {throw 'Exact prior loader control stage missing'}
+        Write-Host 'Loader control checkpoint: prior exact kernel32-only marker and Job/profile reap passed; full probe remains mandatory'
+    }
     Write-Host "AppContainer stage witness: role=$role; exact generated root; data=$layout; standard owner/hash/single link verified"
     $ruleName=Add-Block $request.staged_path
     $stages.Add($request)
@@ -466,7 +474,7 @@ foreach($file in @($stderr,$stdout)) {Assert-PlainPath $file.FullName; Assert-Si
 if ($stderr.Length -ne 0 -or $stdout.Length -gt 262144) {throw 'Unexpected controller output'}
 $result=Get-Content -LiteralPath $stdout.FullName -Raw|ConvertFrom-Json
 foreach($key in @('exact_3_handles','zero_capability_token','job_single_process_reaped','profile_deleted')) { if ($result.$key -ne $true) {throw "Missing $key receipt"} }
-if ($null -eq $sentinelWitness -or $result.exact_profile_layout -isnot [bool] -or !$result.exact_profile_layout -or $result.staged_owner_verified -isnot [bool] -or !$result.staged_owner_verified -or $result.exact_token_profile -isnot [bool] -or !$result.exact_token_profile -or $result.sentinel_owner_verified -isnot [bool] -or !$result.sentinel_owner_verified -or $result.inherited_local_appdata_matches -isnot [bool] -or $result.inherited_local_appdata_matches -ne $sentinelWitness.inheritedLocalAppDataMatches -or $result.provider_requests -ne 0 -or @($result.real_sources).Count -ne 3 -or $result.cancelled_after_actual_callback -ne $true -or $result.probe.protected_file_denied -ne $true -or $result.probe.loopback_denied -ne $true -or $result.probe.redirected_local_appdata -isnot [bool] -or !$result.probe.redirected_local_appdata -or $result.probe.qa_error_mode_inherited -isnot [bool] -or !$result.probe.qa_error_mode_inherited -or $result.qa_error_mode_restored -isnot [bool] -or !$result.qa_error_mode_restored -or $result.qa_error_mode_preexisting -isnot [bool] -or $result.qa_error_mode_preexisting -ne $errorModePreviouslySet) {throw 'Wrong fixture receipt'}
+if ($null -eq $sentinelWitness -or $result.exact_profile_layout -isnot [bool] -or !$result.exact_profile_layout -or $result.staged_owner_verified -isnot [bool] -or !$result.staged_owner_verified -or $result.exact_token_profile -isnot [bool] -or !$result.exact_token_profile -or $result.sentinel_owner_verified -isnot [bool] -or !$result.sentinel_owner_verified -or $result.inherited_local_appdata_matches -isnot [bool] -or $result.inherited_local_appdata_matches -ne $sentinelWitness.inheritedLocalAppDataMatches -or ($result.loader_control_passed -isnot [bool] -or !$result.loader_control_passed) -or $result.provider_requests -ne 0 -or @($result.real_sources).Count -ne 3 -or $result.cancelled_after_actual_callback -ne $true -or $result.probe.protected_file_denied -ne $true -or $result.probe.loopback_denied -ne $true -or $result.probe.redirected_local_appdata -isnot [bool] -or !$result.probe.redirected_local_appdata -or $result.probe.qa_error_mode_inherited -isnot [bool] -or !$result.probe.qa_error_mode_inherited -or $result.qa_error_mode_restored -isnot [bool] -or !$result.qa_error_mode_restored -or $result.qa_error_mode_preexisting -isnot [bool] -or $result.qa_error_mode_preexisting -ne $errorModePreviouslySet) {throw 'Wrong fixture receipt'}
 $expectedSources=@('en.atsumaru','en.baetoon','en.mangak')
 $expectedCounts=@(5,3,4)
 for($i=0;$i -lt 3;$i++) {
