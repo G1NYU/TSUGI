@@ -15,7 +15,10 @@ function Prepare-ContainedStage([string]$OwnedRoot,[string]$WorkerSid,[string]$P
   if(Test-Path -LiteralPath $stage){throw 'Fresh immutable stage required'}
   New-Item -ItemType Directory -Path $stage|Out-Null
   $rows=@(foreach($row in $JreRows){@{path=$row.path;bytes=$row.bytes;sha256=$row.sha256}})
-  $rows+=@(foreach($row in $Classpath){@{path=('split/'+$row.path);bytes=$row.bytes;sha256=$row.sha256}})
+  # The exact Python split producer records platform-native relative paths.
+  # Canonicalize only that known split role before the unchanged manifest
+  # syntax, traversal, casefold, size and digest checks below.
+  $rows+=@(foreach($row in $Classpath){@{path=('split/'+([string]$row.path).Replace('\','/'));bytes=$row.bytes;sha256=$row.sha256}})
   $rows+=@(foreach($row in $FixtureClasses){
     $rel='qa-classes/'+([string]$row.path).Replace('\','/')
     @{path=$rel;bytes=(Get-Item -LiteralPath (Join-Path $OwnedRoot $rel)).Length;sha256=$row.sha256}
