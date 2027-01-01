@@ -5,11 +5,31 @@ import java.net.*;
 import java.util.Objects;
 
 public final class ContainedRedoProbe {
-    public static void main(String[] args) throws Exception {
+    public static void main(String[] args) throws Throwable {
+        System.err.println("REDO_QA_JAVA_PHASE main-entered");
+        try {
+            run(args);
+        } catch(Throwable failure) {
+            // Fixed categories only, never raw exception text. Rethrow unchanged.
+            String kind= failure instanceof SocketTimeoutException ? "main-socket-timeout" :
+                failure instanceof SocketException ? "main-socket-exception" :
+                failure instanceof java.lang.reflect.InvocationTargetException ? "main-target-exception" :
+                failure instanceof ReflectiveOperationException ? "main-reflection-exception" :
+                failure instanceof LinkageError ? "main-linkage-error" :
+                failure instanceof IllegalArgumentException ? "main-argument-error" :
+                failure instanceof IllegalStateException ? "main-state-error" :
+                failure instanceof SecurityException ? "main-security-error" : "main-other";
+            System.err.println("REDO_QA_JAVA_FAILURE "+kind);
+            throw failure;
+        }
+    }
+
+    static void run(String[] args) throws Exception {
         if(args.length!=2 || !args[1].matches("[0-9]{1,5}")) throw new IllegalArgumentException("probe arguments");
         int port=Integer.parseInt(args[1]);
         if(port<1 || port>65535 || Runtime.version().feature()!=25)
             throw new IllegalArgumentException("exact runtime and listener required");
+        System.err.println("REDO_QA_JAVA_PHASE arguments-verified");
         requireLoopbackDenied(port);
         System.err.println("REDO_QA_LOOPBACK_DENIED");
         String target=switch(args[0]){
@@ -18,6 +38,7 @@ public final class ContainedRedoProbe {
             case "session" -> "DetachedOfflineSessionMain";
             default -> throw new IllegalArgumentException("probe mode");
         };
+        System.err.println("REDO_QA_JAVA_PHASE target-dispatch");
         Class.forName(target).getMethod("main",String[].class).invoke(null,(Object)new String[0]);
     }
 

@@ -186,7 +186,7 @@ void forward_input(HANDLE source,HANDLE destination,std::atomic<bool>& done){
         write_all(destination,buffer,n);
     }
 }
-void forward_output(HANDLE source,HANDLE destination){
+void forward_output(HANDLE source,HANDLE destination,std::string* diagnostic){
     char buffer[16384];size_t total=0;
     while(true){
         DWORD n=0;
@@ -194,7 +194,10 @@ void forward_output(HANDLE source,HANDLE destination){
             require(GetLastError()==ERROR_BROKEN_PIPE,"actual output pipe EOF");break;
         }
         if(!n)break;
-        require(total+n<=32ull*1024*1024,"bounded authored output");total+=n;write_all(destination,buffer,n);
+        require(total+n<=32ull*1024*1024,"bounded authored output");total+=n;
+        if(diagnostic&&total<=65536)diagnostic->append(buffer,n);
+        else if(diagnostic){diagnostic->clear();diagnostic=nullptr;}
+        write_all(destination,buffer,n);
     }
 }
 void join_bounded(std::thread& t){
@@ -244,12 +247,12 @@ int run(const fs::path& root,const std::wstring& mode,PSID user,PSID sid){
     OrdinaryChild child(bundle,sid,data,AuthoredFixture::DetachedRedo,nullptr,&spec);
     const auto javaPid=GetProcessId(child.process_handle());require(javaPid&&javaPid!=GetCurrentProcessId(),"actual JVM child PID");
     Handle in(child.take_stdin()),out(child.take_stdout()),err(child.take_stderr());
-    std::atomic<bool> done{false},bad{false};std::string errorText;
+    std::atomic<bool> done{false},bad{false};std::string errorText,linkOutputText;
     std::thread tIn,tOut,tErr;
     try {
         RelayJoin relay{done,tIn,tOut,tErr};
         try{
-            tOut=std::thread([&]{try{forward_output(out.h,actualOutput.h);}catch(...){bad.store(true);}});
+            tOut=std::thread([&]{try{forward_output(out.h,actualOutput.h,link?&linkOutputText:nullptr);}catch(...){bad.store(true);}});
             tErr=std::thread([&]{try{errorText=bounded_stderr(err.h);}catch(...){bad.store(true);}});
             if(inventory||session){const char gate=1;write_all(in.h,&gate,1);}
             if(session){
@@ -258,19 +261,54 @@ int run(const fs::path& root,const std::wstring& mode,PSID user,PSID sid){
             child.wait_redo(45000,denied?2:0);
         }catch(...){child.cancel();throw;}
     }catch(...){
-        // RelayJoin already joined the reader. Translate only fixed authored
-        // markers into an observation; never forward raw JVM error text.
-        const std::array<const char*, 6> markers={"permission-getsockopt","permission-select",
-          "permission-no-detail","permission-socket","socket-other","denial-receipt"};
+        // Both readers have joined. Inspect only bounded authored observations;
+        // never relay JVM output or exception text into diagnostics.
         bool reported=false;
         if(!bad.load()){
+          const std::array<const char*, 3> phases={"main-entered","arguments-verified","target-dispatch"};
+          const std::array<const char*, 15> categories={"permission-getsockopt","permission-select",
+            "permission-no-detail","permission-socket","socket-other","denial-receipt",
+            "main-socket-timeout","main-socket-exception","main-target-exception","main-reflection-exception",
+            "main-linkage-error","main-argument-error","main-state-error","main-security-error","main-other"};
+          std::set<std::string> seen;
           std::istringstream lines(errorText);std::string line;
           while(std::getline(lines,line)){
             if(!line.empty()&&line.back()=='\r')line.pop_back();
-            for(auto marker:markers){
+            for(auto phase:phases){
+              if(line==std::string("REDO_QA_JAVA_PHASE ")+phase&&seen.insert(phase).second){
+                std::fprintf(stderr,"REDO_QA_JAVA_PHASE_OBSERVATION %s\n",phase);reported=true;
+              }
+            }
+            for(auto marker:categories){
               const bool match=std::string(marker)=="denial-receipt"?
                 line=="REDO_QA_LOOPBACK_DENIED":line==std::string("REDO_QA_JAVA_FAILURE ")+marker;
-              if(match&&!reported){std::fprintf(stderr,"REDO_QA_JAVA_OBSERVATION %s\n",marker);reported=true;}
+              if(match&&seen.insert(marker).second){std::fprintf(stderr,"REDO_QA_JAVA_OBSERVATION %s\n",marker);reported=true;}
+            }
+          }
+          // Fixed JDK launcher headers; no suffix is copied or classified as
+          // a denial witness. Link stdout alone is bounded and textual.
+          for(const auto* raw:{&errorText,&linkOutputText}){
+            std::istringstream startup(*raw);
+            while(std::getline(startup,line)){
+              if(!line.empty()&&line.back()=='\r')line.pop_back();
+              const char* kind=nullptr;
+              if(line=="Error occurred during initialization of VM")kind="vm-initialization";
+              else if(line=="Error: Could not create the Java Virtual Machine.")kind="vm-create";
+              else if(line=="Error: A fatal exception has occurred. Program will exit.")kind="vm-fatal";
+              else if(line=="Error: Could not find or load main class ContainedRedoProbe")kind="main-class-not-found";
+              else if(line.rfind("Error: A JNI error has occurred,",0)==0)kind="launcher-jni";
+              else if(line.rfind("Error: could not open ",0)==0)kind="launcher-open";
+              else if(line.rfind("Error: could not find ",0)==0)kind="launcher-find";
+              else if(line=="Error: Could not find Java SE Runtime Environment.")kind="launcher-runtime";
+              else if(line=="Error: Could not determine application home.")kind="launcher-home";
+              else if(line.rfind("Error: Failed to load ",0)==0){
+                const auto slash=line.find_last_of("/\\");
+                const auto leaf=slash==std::string::npos?std::string():line.substr(slash+1);
+                kind=leaf=="jvm.dll"?"launcher-load-jvm":leaf=="java.dll"?"launcher-load-java":"launcher-load";
+              }
+              else if(line.rfind("Error: missing `",0)==0)kind="launcher-missing";
+              else if(line=="Error: could not determine JVM type.")kind="launcher-jvm-type";
+              if(kind&&seen.insert(kind).second){std::fprintf(stderr,"REDO_QA_LAUNCHER_OBSERVATION %s\n",kind);reported=true;}
             }
           }
         }
@@ -280,7 +318,8 @@ int run(const fs::path& root,const std::wstring& mode,PSID user,PSID sid){
     require(!bad.load(),"all contained proxy streams completed");
     // Authored stderr must be exactly the successful denial witness. No raw
     // Java error messages, stack traces or paths are emitted to parent.
-    require(errorText=="REDO_QA_LOOPBACK_DENIED\n"||errorText=="REDO_QA_LOOPBACK_DENIED\r\n","exact Java loopback denial receipt");
+    require(errorText=="REDO_QA_JAVA_PHASE main-entered\nREDO_QA_JAVA_PHASE arguments-verified\nREDO_QA_LOOPBACK_DENIED\nREDO_QA_JAVA_PHASE target-dispatch\n"||
+      errorText=="REDO_QA_JAVA_PHASE main-entered\r\nREDO_QA_JAVA_PHASE arguments-verified\r\nREDO_QA_LOOPBACK_DENIED\r\nREDO_QA_JAVA_PHASE target-dispatch\r\n","exact Java loopback denial receipt");
     witness.assert_no_connection();assert_no_exemption(sid);bundle.recheck();bundle.verify_acl(user,sid);
     write_receipt(root,mode,javaPid,denied?2:0);
     return denied?2:0;
