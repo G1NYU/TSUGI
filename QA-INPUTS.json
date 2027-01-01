@@ -99,9 +99,9 @@
     },
     {
       "path": "controller/src/bin/containment-probe.rs",
-      "bytes": 2704,
-      "sha256": "a46567f47c306af008c1c1dfb57449f7fca63067729cb2518743436cf97814ac",
-      "git_blob": "8901f730855f4977a4bc84a88f9a2ed409940842"
+      "bytes": 2705,
+      "sha256": "30b890ba7dc6f6ae89ecb3e2e3e2a9bf249413b31ace0b1da9005b595546df1e",
+      "git_blob": "ac7e841c3fca442ac07cd96dcc645ff6558487ec"
     },
     {
       "path": "controller/src/fixture.rs",

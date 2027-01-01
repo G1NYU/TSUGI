@@ -44,7 +44,7 @@ fn main() -> anyhow::Result<()> {
     milestone(b"QA-PROBE file\n")?;
     match TcpStream::connect_timeout(
         &SocketAddr::from(([127, 0, 0, 1], port)),
-        Duration::from_millis(700),
+        Duration::from_millis(3500),
     ) {
         Err(e) if e.kind() == ErrorKind::PermissionDenied || e.raw_os_error() == Some(10013) => (),
         Ok(_) => std::process::exit(51),
