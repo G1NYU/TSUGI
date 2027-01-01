@@ -164,6 +164,74 @@ function Write-NativeFailurePhases([string]$OwnedRoot) {
     }catch{Write-Host "Native $mode phase record unavailable or rejected"}
   }
 }
+
+# Only exact, bounded, authored stage/exit traces. No raw proxy/adapter/browser output.
+function Read-RelayDiagnostic([string]$OwnedRoot,[string]$Name,[int]$Cap) {
+  $dir=Get-Item -LiteralPath (Join-Path $OwnedRoot 'worker-evidence') -Force
+  if(!$dir.PSIsContainer -or ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Unsafe failure directory'}
+  $path=Join-Path $dir.FullName $Name
+  if(!(Test-Path -LiteralPath $path)){return $null}
+  $file=Get-Item -LiteralPath $path -Force
+  if($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $file.Length -lt 1 -or $file.Length -gt $Cap){throw 'Unsafe relay evidence'}
+  $links=@(& fsutil.exe hardlink list $file.FullName)
+  if($LASTEXITCODE -ne 0 -or @($links|Where-Object {$_.Trim()}).Count -ne 1){throw 'Unsafe relay evidence links'}
+  $stream=[IO.File]::Open($file.FullName,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+  try{
+    if($stream.Length -lt 1 -or $stream.Length -gt $Cap){throw 'Unsafe relay evidence length'}
+    $reader=[IO.StreamReader]::new($stream,[Text.UTF8Encoding]::new($false,$true))
+    try{return $reader.ReadToEnd()}finally{$reader.Dispose()}
+  }finally{$stream.Dispose()}
+}
+function Write-RelayFailureDiagnostics([string]$OwnedRoot) {
+  $streams=@(
+    @{name='native-reading-java-phases.txt';label='Actual Java';expected=@('file-denied','host-dispatch')},
+    @{name='adapter-phases.txt';label='Python adapter';expected=@('manifest','proxy-launch','await-prelude','prelude-validated','hello','hello-validated','load','load-validated','ready','verify','shutdown','native-receipt','done')},
+    @{name='renderer-phases.txt';label='Actual renderer';expected=@('setup','adapter-spawn','await-adapter','listen','bootstrap','chromium-launch','page-create','navigate','cover','series','chapter','first','middle','progress','reopen','last','assert-renderer','page-close','final-receipt','report-write')},
+    @{name='renderer-cleanup-phases.txt';label='Renderer cleanup';expected=@('browser-close','server-close','adapter-eof','adapter-wait','adapter-exited')}
+  )
+  foreach($spec in $streams){
+    try{
+      $raw=Read-RelayDiagnostic $OwnedRoot $spec.name 1024
+      if($null -eq $raw){continue}
+      if(!$raw.EndsWith("`n") -or $raw -cmatch '[^a-z\-\n]'){throw 'Invalid relay phase characters'}
+      $lines=@($raw.Substring(0,$raw.Length-1).Split([char]10));$expected=$spec.expected
+      if($lines.Count -lt 1 -or $lines.Count -gt $expected.Count -or (($lines -join ':') -cne ($expected[0..($lines.Count-1)] -join ':'))){throw 'Invalid relay phase prefix'}
+      Write-Host "$($spec.label) last entered stage: $($lines[-1])"
+    }catch{Write-Host "$($spec.label) phase record unavailable or rejected"}
+  }
+  try{
+    $raw=Read-RelayDiagnostic $OwnedRoot 'adapter-rpc.txt' 4096
+    if($null -ne $raw){
+      if(!$raw.EndsWith("`n") -or $raw -cmatch '[^a-z\-\n]'){throw 'Invalid RPC phase characters'}
+      $lines=@($raw.Substring(0,$raw.Length-1).Split([char]10))
+      $rpc=@('sent','timeout','callback','answered','invalid-frame','error-response','unexpected-response','prelude-timeout','proxy-running-before-kill')
+      foreach($method in @('hello','load','search','details','chapters','pages','fetch-image','shutdown')){$rpc+=@("enter-$method","ok-$method","refused-$method")}
+      if($lines.Count -lt 1 -or $lines.Count -gt 192 -or @($lines|Where-Object {$_ -cnotin $rpc}).Count){throw 'Invalid RPC phases'}
+      Write-Host "Python adapter last RPC stages: $((@($lines|Select-Object -Last 8)) -join ',')"
+    }
+  }catch{Write-Host 'Python adapter RPC record unavailable or rejected'}
+  try{
+    $raw=Read-RelayDiagnostic $OwnedRoot 'adapter-wire.txt' 4096
+    if($null -ne $raw){
+      if(!$raw.EndsWith("`n") -or $raw -cmatch '[^a-z\-
+]'){throw 'Invalid wire phase characters'}
+      $lines=@($raw.Substring(0,$raw.Length-1).Split([char]10))
+      if($lines.Count -lt 1 -or $lines.Count -gt 192 -or @($lines|Where-Object {$_ -cnotin @('prelude','json','eof','invalid')}).Count){throw 'Invalid wire phases'}
+      Write-Host "Python adapter last wire stages: $((@($lines|Select-Object -Last 8)) -join ',')"
+    }
+  }catch{Write-Host 'Python adapter wire record unavailable or rejected'}
+  foreach($name in @('adapter-exit.txt','proxy-exit.txt','proxy-before-kill.txt')){
+    try{
+      $raw=Read-RelayDiagnostic $OwnedRoot $name 16
+      if($null -eq $raw){continue}
+      if($raw -cnotmatch '^-?(0|[1-9][0-9]{0,9})\n$'){throw 'Invalid exit syntax'}
+      $code=[long]$raw.Trim()
+      if($code -lt [int]::MinValue -or $code -gt [uint32]::MaxValue){throw 'Invalid exit range'}
+      $label=if($name -ceq 'adapter-exit.txt'){'Python adapter'}elseif($name -ceq 'proxy-before-kill.txt'){'Native reading proxy before kill'}else{'Native reading proxy'}
+      Write-Host "$label observed process exit: $code"
+    }catch{Write-Host 'Relay exit record unavailable or rejected'}
+  }
+}
 function Assert-NoOwnedProcesses([string]$Account,[string]$ExpectedSid,[string]$OwnedRoot) {
  $byName=@(Get-Process -IncludeUserName -ErrorAction Stop)
  if(@($byName|Where-Object {$_.UserName -ieq $Account}).Count){throw 'Exact disposable account owns a process'}
@@ -266,6 +334,7 @@ try {
      if((Get-FileHash -LiteralPath $proxy).Hash.ToLowerInvariant() -cne $CompiledProxySha256){throw 'Proxy changed'}
      Write-WorkerFailureDiagnostic $root $worker.ExitCode
      Write-NativeFailurePhases $root
+     Write-RelayFailureDiagnostics $root
    }catch{Write-Host "Standard worker exit code: $($worker.ExitCode); failure diagnostics withheld because immutable inputs could not be verified"}
    throw "Standard authored worker failed: $($worker.ExitCode); no success artifact"
  }

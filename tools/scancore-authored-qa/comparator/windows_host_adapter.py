@@ -16,6 +16,33 @@ def require(x,msg):
     if not x: raise RuntimeError(msg)
 def dump(v):return json.dumps(v,separators=(",",":"),ensure_ascii=True)
 def identity(*parts): return sha(dump(parts).encode())
+class PhaseTrace:
+    """Fixed failure-only evidence; never record guest data or exception text."""
+    def __init__(self,source,name):
+        self.file=None;self.count=0
+        try:self.file=(source/"worker-evidence"/name).open("xb",buffering=0)
+        except OSError:pass
+    def mark(self,label):
+        if self.file is None or self.count>=192:return
+        try:self.file.write((label+"\n").encode("ascii"));self.count+=1
+        except (OSError,UnicodeError):
+            try:self.file.close()
+            except OSError:pass
+            self.file=None
+TRACE=None
+RPC=None
+WIRE=None
+def phase(label):
+    if TRACE is not None:TRACE.mark(label)
+def rpc(label):
+    if RPC is not None:RPC.mark(label)
+def wire(label):
+    if WIRE is not None:WIRE.mark(label)
+def observed_exit(source,name,value):
+    if type(value) is not int or not -(2**31)<=value<=2**32-1:return
+    try:
+        with (source/"worker-evidence"/name).open("xb") as f:f.write((str(value)+"\n").encode("ascii"))
+    except OSError:pass
 class Fixture(http.server.BaseHTTPRequestHandler):
     replies={
       "/search":{"items":[{"url":"/series/1","title":TITLE,"cover":"/img/cover.png"}],"next":"false"},
@@ -52,47 +79,66 @@ class Host:
         require(re.fullmatch(r"[a-f0-9]{64}",expected) and sha(proxy.read_bytes())==expected,"exact native proxy SHA")
         self.log=self.stderr.open("wb")
         self.start=time.monotonic();self.peak=0;self.samples={};self.timings=[]
+        phase("proxy-launch")
         self.p=subprocess.Popen([str(proxy),"reading"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=self.log,env=env,cwd=source)
         self.output_dir=source/"worker-evidence"/("contained-data-"+str(self.p.pid))/"output"
         def lines():
             try:
                 while True:
                     line=self.p.stdout.readline(2*1024*1024+1)
-                    if not line:break
+                    if not line:wire("eof");break
                     if len(line)>2*1024*1024 or not line.endswith(b"\n"):raise RuntimeError("bounded host line")
                     if line.startswith(b"SCANCORE_QA_PORT "):
-                        self.queue.put({"prelude":line.decode("ascii").strip()})
-                    else:self.queue.put(json.loads(line))
-            except Exception:self.queue.put({"invalid":True})
+                        wire("prelude");self.queue.put({"prelude":line.decode("ascii").strip()})
+                    else:wire("json");self.queue.put(json.loads(line))
+            except Exception:wire("invalid");self.queue.put({"invalid":True})
         threading.Thread(target=lines,daemon=True).start()
         self.owner={"pkg":PKG,"apk":str(self.path),"signer":self.signer}
         try:
-            first=self.queue.get(timeout=20)
+            phase("await-prelude")
+            try:first=self.queue.get(timeout=20)
+            except queue.Empty:rpc("prelude-timeout");raise
             require(isinstance(first,dict) and set(first)=={"prelude"},"exact native port prelude")
             match=re.fullmatch(r"SCANCORE_QA_PORT ([1-9]\d{0,4})",first["prelude"])
             require(match and 1<=int(match[1])<=65535,"exact local authoring port")
             self.base="http://127.0.0.1:"+match[1]
+            phase("prelude-validated");phase("hello")
             info=self.call("hello",{},owner=False);require(info["version"]=="21" and "1.6" in info["libs"],"host revision")
+            phase("hello-validated");phase("load")
             rows=self.call("load",{},owner=True);require(len(rows)==1 and rows[0]["name"]=="Test Source" and rows[0]["lang"]=="en" and rows[0]["baseUrl"]==self.base,"exact extension inventory")
             self.owner["source"]=rows[0]["id"];require(re.fullmatch(r"-?\d{1,20}",self.owner["source"]),"source ID")
-            self.cold_ms=round((time.monotonic()-self.start)*1000)
+            phase("load-validated");self.cold_ms=round((time.monotonic()-self.start)*1000)
         except Exception:
-            self.p.kill();self.p.wait(timeout=8);self.p.stdin.close();self.log.close()
+            before=self.p.poll()
+            if before is None:rpc("proxy-running-before-kill")
+            else:observed_exit(self.source,"proxy-before-kill.txt",before)
+            self.p.kill();self.p.wait(timeout=8);observed_exit(self.source,"proxy-exit.txt",self.p.returncode);self.p.stdin.close();self.log.close()
             raise
     def memory(self,label):
         # The Popen handle is the native proxy, not the actual JVM; do not
         # misrepresent it as Java RAM. Native owner can observe JVM separately.
         self.samples[label]=None
     def call(self,method,params,owner=True):
+        # Only the fixed methods used by this authored host are observable.
+        marker={"hello":"hello","load":"load","search":"search","details":"details","chapters":"chapters","pages":"pages","fetchImage":"fetch-image","shutdown":"shutdown"}.get(method)
+        if marker:rpc("enter-"+marker)
+        try:
+            value=self._call(method,params,owner)
+            if marker:rpc("ok-"+marker)
+            return value
+        except Exception:
+            if marker:rpc("refused-"+marker)
+            raise
+    def _call(self,method,params,owner=True):
         require(self.p.poll() is None,"host stopped")
         start=time.monotonic();self.seq+=1; q={"id":self.seq,"method":method,"params":{**(self.owner if owner else {}),**params}}
-        self.p.stdin.write((dump(q)+"\n").encode());self.p.stdin.flush()
+        self.p.stdin.write((dump(q)+"\n").encode());self.p.stdin.flush();rpc("sent")
         deadline=time.monotonic()+20; count=0
         while True:
             try:r=self.queue.get(timeout=max(0.001,deadline-time.monotonic()))
-            except queue.Empty:raise RuntimeError("host timeout")
+            except queue.Empty:rpc("timeout");raise RuntimeError("host timeout")
             if isinstance(r,dict) and set(r)=={"ask","method","params"}:
-                count+=1;require(count<=8 and len(self.callbacks)<32 and r["method"]=="tsugi-authored-broker" and type(r["ask"]) is int and r["ask"]==self.next_ask,"callback exact sequence")
+                rpc("callback");count+=1;require(count<=8 and len(self.callbacks)<32 and r["method"]=="tsugi-authored-broker" and type(r["ask"]) is int and r["ask"]==self.next_ask,"callback exact sequence")
                 self.next_ask+=1
                 p=r["params"];require(set(p)=={"method","url","headers"} and p["method"]=="GET","callback method")
                 u=urllib.parse.urlsplit(p["url"]);base=urllib.parse.urlsplit(self.base)
@@ -119,9 +165,13 @@ class Host:
                     body=body[:33]+text_chunk(b"tsugi-network\0proof")+text_chunk(b"tsugi-app\0proof")+body[33:]
                 self.callbacks.append({"generation":self.generation,"outerSeq":self.seq,"callbackSeq":r["ask"],"method":method,"path":path,"sourceHeader":True,"networkHeader":True,"chapter":headers.get("X-Test-Chapter"),"terminalSha":sha(body),"originalSha":original})
                 reply={"id":0,"method":"answer","params":{"ask":r["ask"],"result":{"status":"200","mime":mime,"bodyHex":body.hex()}}}
-                self.p.stdin.write((dump(reply)+"\n").encode());self.p.stdin.flush();continue
+                self.p.stdin.write((dump(reply)+"\n").encode());self.p.stdin.flush();rpc("answered");continue
             break
         # Any browser solver or unknown callback fails closed.
+        if not (isinstance(r,dict) and set(r)=={"id","result"} and r["id"]==self.seq):
+            if isinstance(r,dict) and set(r)=={"invalid"}:rpc("invalid-frame")
+            elif isinstance(r,dict) and set(r)=={"id","error"}:rpc("error-response")
+            else:rpc("unexpected-response")
         require(isinstance(r,dict) and set(r)=={"id","result"} and r["id"]==self.seq,"host response refused")
         self.timings.append({"method":method,"elapsedMs":round((time.monotonic()-start)*1000)})
         return r["result"]
@@ -134,6 +184,7 @@ class Host:
             try:self.p.wait(timeout=8)
             except subprocess.TimeoutExpired:self.p.kill();self.p.wait(timeout=8)
             self.log.close()
+            observed_exit(self.source,"proxy-exit.txt",self.p.returncode)
         require(self.p.returncode==0,"host did not exit cleanly")
 class Adapter:
     def __init__(self,host,base,work):
@@ -245,12 +296,14 @@ def main():
     require(not ctypes.windll.shell32.IsUserAnAdmin(),"standard authored fixture parent required")
     source=pathlib.Path(sys.argv[1]).resolve();extension=source/"contained-stage"/"fixture"/"testext.jar"
     require(re.fullmatch(r"TSUGI-SCANCORE-QA-[a-f0-9]{32}",source.name) and source.parent==pathlib.Path(source.anchor),"exact disposable owned root")
+    global TRACE,RPC,WIRE
+    TRACE=PhaseTrace(source,"adapter-phases.txt");RPC=PhaseTrace(source,"adapter-rpc.txt");WIRE=PhaseTrace(source,"adapter-wire.txt");phase("manifest")
     require(sha((source/"contained-manifest.tsv").read_bytes())=="c3e2cf8f14a6dd3551258ecbbfddde5e6a47d6c92b5654f0802a2fd6fb829991","exact staged manifest")
     with tempfile.TemporaryDirectory(prefix="scancore-parent-",dir=source/"worker-evidence") as tmp:
         work=pathlib.Path(tmp);h=None
         try:
             h=Host(source,extension,work,None);adapter=Adapter(h,h.base,work)
-            print("APP_READY",flush=True)
+            phase("ready");print("APP_READY",flush=True)
             while True:
                 raw=sys.stdin.buffer.readline(16385)
                 if not raw:break
@@ -260,7 +313,7 @@ def main():
                     print("APP_REPLY "+dump({"ok":True,"value":v}),flush=True)
                 except Exception:
                     print("APP_REPLY "+dump({"ok":False,"error":"Authored host adapter request refused"}),flush=True)
-            require(h.callbacks and all(c["sourceHeader"] and c["networkHeader"] for c in h.callbacks),"both interceptors")
+            phase("verify");require(h.callbacks and all(c["sourceHeader"] and c["networkHeader"] for c in h.callbacks),"both interceptors")
             require(any(c["path"]=="/page/1" for c in h.callbacks),"actual middle resolver")
             require(any(c["path"]=="/chapter/2/pages" and c["chapter"]=="Chapter 2" for c in h.callbacks),"exact chapter context")
             require(any(c["path"]=="/img/cover.png" for c in h.callbacks),"actual cover")
@@ -269,11 +322,11 @@ def main():
             require(all(any(idx==i and digest==PSHA[i] for idx,digest in adapter.image_digests) for i in range(3)),"exact three original images")
             require(adapter.session is None,"chapter closed")
             report={"fixtureOnly":True,"installedTsugiWindows":False,"upstream":PIN,"runtimeArchiveSha":"674bd17fe9ec0b47826bb7a947b47d17e344bf382998770dd18a19160afed45f","authoredSourceSha":sha((ROOT/"TestSource.java").read_bytes()),"artifact":"testext.jar","artifactSha":h.digest,"sourceId":h.owner["source"],"coldHostLoadMs":h.cold_ms,"operationTimings":h.timings,"images":adapter.image_digests,"parentAuthoredCallbacks":h.callbacks,"allContentSourceAndNetworkHeader":True,"warmupDisabled":True,"bothResponseTransformsExact":True}
-            child_pid=h.p.pid;finishing=h;h=None;finishing.shutdown()
-            report["nativeContainment"]=native_receipt(source,child_pid)
+            phase("shutdown");child_pid=h.p.pid;finishing=h;h=None;finishing.shutdown()
+            phase("native-receipt");report["nativeContainment"]=native_receipt(source,child_pid)
             report["nativeWorkerExitedCleanly"]=True
             report["directFixtureSocketRequests"]=0
-            print("APP_DONE "+dump(report),flush=True)
+            phase("done");print("APP_DONE "+dump(report),flush=True)
         finally:
             if h is not None:h.shutdown()
 if __name__=="__main__":main()

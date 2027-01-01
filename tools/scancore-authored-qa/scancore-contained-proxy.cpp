@@ -197,12 +197,24 @@ const std::vector<std::wstring> classpath={
 void write_all(HANDLE h,const char* data,DWORD n){
     while(n){DWORD wrote=0;require(WriteFile(h,data,n,&wrote,nullptr)&&wrote>0&&wrote<=n,"bounded owned pipe write");data+=wrote;n-=wrote;}
 }
-std::string bounded_stderr(HANDLE h){
+std::string bounded_stderr(HANDLE h,HANDLE trace=nullptr){
+    bool fileSeen=false,dispatchSeen=false;
+    auto record=[&](const char* value){
+        if(!trace||trace==INVALID_HANDLE_VALUE)return;
+        DWORD n=0;WriteFile(trace,value,static_cast<DWORD>(std::strlen(value)),&n,nullptr);
+    };
     std::string text;char buffer[512];DWORD n=0;
     while(true){
         if(!ReadFile(h,buffer,sizeof(buffer),&n,nullptr)){require(GetLastError()==ERROR_BROKEN_PIPE,"actual stderr pipe EOF");break;}
         if(!n)break;
         require(text.size()+n<=65536,"bounded authored stderr");text.append(buffer,n);
+        // Only the two exact authored Java prefix lines, never other stderr.
+        if(!fileSeen&&(text.rfind("SCANCORE_QA_FILE_DENIED\n",0)==0||text.rfind("SCANCORE_QA_FILE_DENIED\r\n",0)==0)){
+            fileSeen=true;record("file-denied\n");
+        }
+        if(fileSeen&&!dispatchSeen&&(text.rfind("SCANCORE_QA_FILE_DENIED\nSCANCORE_QA_HOST_DISPATCH\n",0)==0||text.rfind("SCANCORE_QA_FILE_DENIED\r\nSCANCORE_QA_HOST_DISPATCH\r\n",0)==0)){
+            dispatchSeen=true;record("host-dispatch\n");
+        }
     }
     return text;
 }
@@ -376,6 +388,8 @@ int run(const fs::path& root,const std::wstring& mode,PSID user,PSID sid){
     Handle in(child.take_stdin()),out(child.take_stdout()),err(child.take_stderr());
     std::atomic<bool> done{false},bad{false};std::string errorText,controlOutput;
     std::thread tIn,tOut,tErr;bool exitedClean=false;
+    Handle javaPhases;
+    if(reading)javaPhases=Handle(CreateFileW((root/L"worker-evidence"/L"native-reading-java-phases.txt").c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr));
     {
         RelayJoin relay{done,tIn,tOut,tErr};
         try{
@@ -383,7 +397,7 @@ int run(const fs::path& root,const std::wstring& mode,PSID user,PSID sid){
                 if(control)controlOutput=bounded_stderr(out.h);
                 else forward_output(out.h,actualOutput.h,nullptr);
             }catch(...){bad.store(true);}});
-            tErr=std::thread([&]{try{errorText=bounded_stderr(err.h);}catch(...){bad.store(true);}});
+            tErr=std::thread([&]{try{errorText=bounded_stderr(err.h,javaPhases.h);}catch(...){bad.store(true);}});
             if(reading)tIn=std::thread([&]{try{forward_input(actualInput.h,in.h,done);}catch(...){if(!done.load())bad.store(true);}in.reset();});
             else in.reset();
             child.wait_clean(45000);exitedClean=true;
