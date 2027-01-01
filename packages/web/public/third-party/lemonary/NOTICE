@@ -1,5 +1,0 @@
-Lemonary — Copyright 2026 finnuen
-Licensed under Apache License, Version 2.0.
-https://github.com/finnuen/Lemonary/tree/c6fdb014bc27c64dbb9a10ec27482c702bef5378
-TSUGI's bounded, DOM-only card extractor adapts portions of Lemonary's feed_extractor.js.
-Modified to run only on explicit capture, restrict destinations, and avoid network interception, stored login access, and inferred progress.

@@ -1,0 +1,758 @@
+//! QA-only standard-account AppContainer controller. No provider traffic.
+use anyhow::{Context, Result, bail, ensure};
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use std::{
+    ffi::{OsStr, OsString},
+    fs::{self, File},
+    io::{Read, Write},
+    mem::{size_of, zeroed},
+    net::{TcpListener, TcpStream},
+    os::windows::{
+        ffi::{OsStrExt, OsStringExt},
+        fs::MetadataExt,
+        io::{AsRawHandle, FromRawHandle},
+    },
+    path::{Path, PathBuf},
+    ptr::{null, null_mut},
+    thread,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+use windows_sys::Win32::{
+    Foundation::*,
+    Security::{Authorization::ConvertSidToStringSidW, Isolation::*, *},
+    Storage::FileSystem::{
+        BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_REPARSE_POINT, GetFileInformationByHandle,
+    },
+    System::{Com::CoTaskMemFree, JobObjects::*, Pipes::CreatePipe, Threading::*},
+};
+fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
+    s.as_ref().encode_wide().chain([0]).collect()
+}
+fn sha(p: &Path) -> Result<String> {
+    let b = fs::read(p)?;
+    Ok(format!("{:x}", Sha256::digest(&b)))
+}
+fn check(ok: i32, label: &str) -> Result<()> {
+    if ok == 0 {
+        bail!("{label}: {}", std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+fn hresult(hr: i32, label: &str) -> Result<()> {
+    ensure!(hr == 0, "{label}: HRESULT 0x{:08x}", hr as u32);
+    Ok(())
+}
+struct Handle(HANDLE);
+impl Handle {
+    fn new(h: HANDLE, label: &str) -> Result<Self> {
+        ensure!(
+            !h.is_null() && h != INVALID_HANDLE_VALUE,
+            "{label}: {}",
+            std::io::Error::last_os_error()
+        );
+        Ok(Self(h))
+    }
+    fn into_file(mut self) -> File {
+        let h = self.0;
+        self.0 = null_mut();
+        unsafe { File::from_raw_handle(h) }
+    }
+}
+impl Drop for Handle {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe {
+                CloseHandle(self.0);
+            }
+        }
+    }
+}
+struct Profile {
+    name: Vec<u16>,
+    sid: PSID,
+    root: PathBuf,
+    sid_text: String,
+    safe: bool,
+    deleted: bool,
+}
+impl Profile {
+    fn create() -> Result<Self> {
+        unsafe {
+            let name = wide(format!(
+                "Tsugi.AidokuQA.{}.{}",
+                std::process::id(),
+                SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
+            ));
+            let mut sid = null_mut();
+            hresult(
+                CreateAppContainerProfile(
+                    name.as_ptr(),
+                    name.as_ptr(),
+                    name.as_ptr(),
+                    null(),
+                    0,
+                    &mut sid,
+                ),
+                "create unique AppContainer (never reuse)",
+            )?;
+            let mut p = Self {
+                name,
+                sid,
+                root: PathBuf::new(),
+                sid_text: String::new(),
+                safe: false,
+                deleted: false,
+            };
+            let mut ss = null_mut();
+            check(ConvertSidToStringSidW(sid, &mut ss), "string SID")?;
+            let n = (0..256).find(|i| *ss.add(*i) == 0).context("SID length")?;
+            p.sid_text = String::from_utf16(std::slice::from_raw_parts(ss, n))?;
+            let mut folder = null_mut();
+            let hr = GetAppContainerFolderPath(ss, &mut folder);
+            LocalFree(ss.cast());
+            hresult(hr, "profile folder")?;
+            let n = (0..32768)
+                .find(|i| *folder.add(*i) == 0)
+                .context("profile path length")?;
+            let root = PathBuf::from(OsString::from_wide(std::slice::from_raw_parts(folder, n)));
+            CoTaskMemFree(folder.cast());
+            ensure!(root.is_absolute(), "profile path not absolute");
+            p.root = root;
+            check_root(&p.root)?;
+            p.safe = true;
+            Ok(p)
+        }
+    }
+    fn cleanup(&mut self) -> Result<()> {
+        ensure!(self.safe, "uncertain worker exit; preserve owned profile");
+        unsafe {
+            hresult(
+                DeleteAppContainerProfile(self.name.as_ptr()),
+                "delete exact AppContainer profile",
+            )?;
+        }
+        self.deleted = true;
+        ensure!(!self.root.try_exists()?, "owned profile root not deleted");
+        Ok(())
+    }
+}
+impl Drop for Profile {
+    fn drop(&mut self) {
+        unsafe {
+            if self.safe && !self.deleted {
+                let hr = DeleteAppContainerProfile(self.name.as_ptr());
+                if hr != 0 {
+                    eprintln!("QA profile cleanup failed: HRESULT {:08x}", hr as u32);
+                }
+            }
+            FreeSid(self.sid);
+        }
+    }
+}
+struct Attr {
+    ptr: LPPROC_THREAD_ATTRIBUTE_LIST,
+    _storage: Vec<usize>,
+}
+impl Attr {
+    fn new() -> Result<Self> {
+        unsafe {
+            let mut n = 0;
+            InitializeProcThreadAttributeList(null_mut(), 3, 0, &mut n);
+            ensure!(n > 0 && n <= 65536, "attribute storage size");
+            let mut storage = vec![0usize; n.div_ceil(size_of::<usize>())];
+            let ptr = storage.as_mut_ptr().cast();
+            check(
+                InitializeProcThreadAttributeList(ptr, 3, 0, &mut n),
+                "init attributes",
+            )?;
+            Ok(Self {
+                ptr,
+                _storage: storage,
+            })
+        }
+    }
+    fn set<T>(&self, key: u32, v: &T) -> Result<()> {
+        unsafe {
+            check(
+                UpdateProcThreadAttribute(
+                    self.ptr,
+                    0,
+                    key as usize,
+                    (v as *const T).cast(),
+                    size_of::<T>(),
+                    null_mut(),
+                    null(),
+                ),
+                "set process attribute",
+            )
+        }
+    }
+}
+impl Drop for Attr {
+    fn drop(&mut self) {
+        unsafe { DeleteProcThreadAttributeList(self.ptr) }
+    }
+}
+fn pipe(child_read: bool) -> Result<(Handle, Handle)> {
+    unsafe {
+        let attr = SECURITY_ATTRIBUTES {
+            nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: null_mut(),
+            bInheritHandle: 1,
+        };
+        let (mut r, mut w) = (null_mut(), null_mut());
+        check(CreatePipe(&mut r, &mut w, &attr, 4096), "create pipe")?;
+        let r = Handle::new(r, "read pipe")?;
+        let w = Handle::new(w, "write pipe")?;
+        if child_read {
+            check(
+                SetHandleInformation(w.0, HANDLE_FLAG_INHERIT, 0),
+                "parent pipe noninheritable",
+            )?;
+            Ok((r, w))
+        } else {
+            check(
+                SetHandleInformation(r.0, HANDLE_FLAG_INHERIT, 0),
+                "parent pipe noninheritable",
+            )?;
+            Ok((w, r))
+        }
+    }
+}
+fn token(proc: HANDLE) -> Result<Handle> {
+    let mut h = null_mut();
+    unsafe {
+        check(
+            OpenProcessToken(proc, TOKEN_QUERY, &mut h),
+            "query process token",
+        )?;
+    }
+    Handle::new(h, "token")
+}
+fn token_data(token: &Handle, class: TOKEN_INFORMATION_CLASS) -> Result<Vec<usize>> {
+    unsafe {
+        let mut size = 0;
+        GetTokenInformation(token.0, class, null_mut(), 0, &mut size);
+        ensure!(size > 0 && size <= 65536, "token size");
+        let mut mem = vec![0usize; (size as usize).div_ceil(size_of::<usize>())];
+        check(
+            GetTokenInformation(token.0, class, mem.as_mut_ptr().cast(), size, &mut size),
+            "token info",
+        )?;
+        Ok(mem)
+    }
+}
+fn parent_unprivileged() -> Result<()> {
+    unsafe {
+        let t = token(GetCurrentProcess())?;
+        let b = token_data(&t, TokenElevation)?;
+        ensure!(
+            (*(b.as_ptr().cast::<TOKEN_ELEVATION>())).TokenIsElevated == 0,
+            "refuse elevated controller"
+        );
+        let mut admin_sid = [0usize; 16];
+        let mut len = (admin_sid.len() * size_of::<usize>()) as u32;
+        check(
+            CreateWellKnownSid(
+                WinBuiltinAdministratorsSid,
+                null_mut(),
+                admin_sid.as_mut_ptr().cast(),
+                &mut len,
+            ),
+            "admin SID",
+        )?;
+        let groups = token_data(&t, TokenGroups)?;
+        let g = groups.as_ptr().cast::<TOKEN_GROUPS>();
+        let count = (*g).GroupCount as usize;
+        let first = (*g).Groups.as_ptr();
+        let start = first as usize - groups.as_ptr() as usize;
+        ensure!(
+            count <= 1024
+                && start
+                    .checked_add(count * size_of::<SID_AND_ATTRIBUTES>())
+                    .is_some_and(|end| end <= groups.len() * size_of::<usize>()),
+            "token group buffer"
+        );
+        for row in std::slice::from_raw_parts(first, count) {
+            ensure!(IsValidSid(row.Sid) != 0, "invalid returned group SID");
+            ensure!(
+                EqualSid(row.Sid, admin_sid.as_mut_ptr().cast()) == 0,
+                "refuse administrator group token"
+            );
+        }
+        Ok(())
+    }
+}
+fn validate_child(proc: HANDLE, sid: PSID, job: HANDLE) -> Result<()> {
+    unsafe {
+        let t = token(proc)?;
+        let ac = token_data(&t, TokenIsAppContainer)?;
+        ensure!(*ac.as_ptr().cast::<u32>() == 1, "not AppContainer");
+        let actual = token_data(&t, TokenAppContainerSid)?;
+        let sid_actual =
+            (*actual.as_ptr().cast::<TOKEN_APPCONTAINER_INFORMATION>()).TokenAppContainer;
+        ensure!(
+            !sid_actual.is_null() && EqualSid(sid, sid_actual) != 0,
+            "wrong AppContainer SID"
+        );
+        let capabilities = token_data(&t, TokenCapabilities)?;
+        ensure!(
+            (*capabilities.as_ptr().cast::<TOKEN_GROUPS>()).GroupCount == 0,
+            "unexpected capabilities"
+        );
+        let il = token_data(&t, TokenIntegrityLevel)?;
+        let label = (*il.as_ptr().cast::<TOKEN_MANDATORY_LABEL>()).Label.Sid;
+        ensure!(!label.is_null(), "integrity SID");
+        let count = *GetSidSubAuthorityCount(label);
+        ensure!(
+            count > 0 && *GetSidSubAuthority(label, count as u32 - 1) <= 0x1000,
+            "unexpected integrity level"
+        );
+        let mut in_job = 0;
+        check(IsProcessInJob(proc, job, &mut in_job), "job membership")?;
+        ensure!(in_job != 0, "not in exact job");
+        Ok(())
+    }
+}
+fn job() -> Result<Handle> {
+    unsafe {
+        let j = Handle::new(CreateJobObjectW(null(), null()), "create job")?;
+        let mut lim: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = zeroed();
+        lim.BasicLimitInformation.ActiveProcessLimit = 1;
+        lim.BasicLimitInformation.PerJobUserTimeLimit = 20_000_000;
+        lim.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_ACTIVE_PROCESS
+            | JOB_OBJECT_LIMIT_PROCESS_MEMORY
+            | JOB_OBJECT_LIMIT_JOB_MEMORY
+            | JOB_OBJECT_LIMIT_JOB_TIME
+            | JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        lim.ProcessMemoryLimit = 128 * 1024 * 1024;
+        lim.JobMemoryLimit = 128 * 1024 * 1024;
+        check(
+            SetInformationJobObject(
+                j.0,
+                JobObjectExtendedLimitInformation,
+                (&lim as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+                size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            ),
+            "bound worker job",
+        )?;
+        Ok(j)
+    }
+}
+fn bounded_read(mut f: File) -> Result<Vec<u8>> {
+    let mut b = Vec::new();
+    Read::by_ref(&mut f).take(262145).read_to_end(&mut b)?;
+    ensure!(b.len() <= 262144, "bounded pipe overflow");
+    Ok(b)
+}
+fn quote(s: &OsStr) -> Result<String> {
+    let s = s.to_str().context("non-UTF8 controlled QA path")?;
+    ensure!(
+        !s.contains(['"', '\0', '\r', '\n']) && !s.ends_with('\\'),
+        "unsafe argument"
+    );
+    Ok(format!("\"{s}\""))
+}
+fn check_root(root: &Path) -> Result<()> {
+    let packages =
+        PathBuf::from(std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA")?).join("Packages");
+    ensure!(
+        root.parent() == Some(packages.as_path()),
+        "unexpected profile root"
+    );
+    for path in root.ancestors() {
+        let md = fs::symlink_metadata(path)?;
+        ensure!(
+            md.is_dir() && md.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0,
+            "profile root is not a plain directory"
+        );
+    }
+    Ok(())
+}
+fn check_file(path: &Path, expected: &str) -> Result<()> {
+    let md = fs::symlink_metadata(path)?;
+    ensure!(
+        md.is_file() && md.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0,
+        "not a plain staged file"
+    );
+    let mut f = File::open(path)?;
+    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { zeroed() };
+    check(
+        unsafe { GetFileInformationByHandle(f.as_raw_handle(), &mut info) },
+        "staged file identity",
+    )?;
+    ensure!(info.nNumberOfLinks == 1, "unexpected staged hardlink");
+    let mut bytes = Vec::new();
+    Read::by_ref(&mut f)
+        .take(64 * 1024 * 1024 + 1)
+        .read_to_end(&mut bytes)?;
+    ensure!(
+        bytes.len() <= 64 * 1024 * 1024 && format!("{:x}", Sha256::digest(&bytes)) == expected,
+        "staged binary identity"
+    );
+    Ok(())
+}
+fn stage_gate(
+    profile: &Profile,
+    app: &Path,
+    sha: &str,
+    role: &str,
+    requests: &Path,
+    grants: &Path,
+) -> Result<()> {
+    let name = String::from_utf16(&profile.name[..profile.name.len() - 1])?;
+    let request = json!({"format":1,"fixture_only":true,"role":role,"profile_name":name,"profile_sid":profile.sid_text,"profile_root":profile.root,"staged_path":app,"staged_sha256":sha});
+    let temp = requests.join(format!("{role}.tmp"));
+    let dest = requests.join(format!("{role}.json"));
+    ensure!(!dest.try_exists()?, "request collision");
+    let mut file = fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&temp)?;
+    file.write_all(&serde_json::to_vec(&request)?)?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(&temp, &dest)?;
+    let grant = grants.join(format!("{role}.json"));
+    let until = std::time::Instant::now() + Duration::from_secs(30);
+    while !grant.try_exists()? {
+        ensure!(std::time::Instant::now() < until, "firewall gate timeout");
+        thread::sleep(Duration::from_millis(100));
+    }
+    let mut bytes = vec![];
+    File::open(grant)?.take(4097).read_to_end(&mut bytes)?;
+    ensure!(bytes.len() <= 4096, "firewall grant oversized");
+    let result: serde_json::Value = serde_json::from_slice(&bytes)?;
+    ensure!(
+        result["request"] == request
+            && result["rule"]
+                .as_str()
+                .is_some_and(|x| x.starts_with("TsugiAidokuQA-") && x.len() <= 128),
+        "firewall grant mismatch"
+    );
+    check_root(&profile.root)?;
+    check_file(app, sha)?;
+    Ok(())
+}
+fn launch<T: Send + 'static>(
+    exe: &Path,
+    expected_sha: &str,
+    args: &[OsString],
+    exchange: impl FnOnce(File, File) -> Result<T> + Send + 'static,
+    expected_cancel: bool,
+    decoy: HANDLE,
+    role: &str,
+    requests: &Path,
+    grants: &Path,
+) -> Result<Option<T>> {
+    ensure!(
+        expected_sha.len() == 64
+            && expected_sha.bytes().all(|c| c.is_ascii_hexdigit())
+            && sha(exe)? == expected_sha,
+        "worker identity mismatch"
+    );
+    let mut profile = Profile::create()?;
+    let app = profile.root.join("fixture-worker.exe");
+    ensure!(!app.try_exists()?, "fresh owned scratch executable exists");
+    let mut out = fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&app)?;
+    std::io::copy(&mut File::open(exe)?, &mut out)?;
+    out.sync_all()?;
+    drop(out);
+    check_file(&app, expected_sha)?;
+    stage_gate(&profile, &app, expected_sha, role, requests, grants)?;
+    let (stdin, write) = pipe(true)?;
+    let (stdout, read) = pipe(false)?;
+    let (stderr, errors) = pipe(false)?;
+    let handles = [stdin.0, stdout.0, stderr.0];
+    ensure!(!handles.contains(&decoy), "decoy on allowlist");
+    let capability = SECURITY_CAPABILITIES {
+        AppContainerSid: profile.sid,
+        Capabilities: null_mut(),
+        CapabilityCount: 0,
+        Reserved: 0,
+    };
+    let attrs = Attr::new()?;
+    attrs.set(PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &capability)?;
+    attrs.set(PROC_THREAD_ATTRIBUTE_HANDLE_LIST, &handles)?;
+    let restrict = 1u32;
+    attrs.set(PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY, &restrict)?;
+    let mut cmd = quote(app.as_os_str())?;
+    for a in args {
+        cmd.push(' ');
+        cmd.push_str(&quote(a)?);
+    }
+    let mut command = wide(cmd);
+    let cwd = wide(&profile.root);
+    let application = wide(&app);
+    // Do not inherit sensitive parent environment variables. Only system root and owned scratch.
+    let system_root = std::env::var("SystemRoot").context("SystemRoot")?;
+    let temp = profile.root.join("Temp");
+    fs::create_dir_all(&temp)?;
+    let mut env: Vec<u16> = Vec::new();
+    for v in [
+        format!("SystemRoot={system_root}"),
+        format!("TEMP={}", temp.display()),
+        format!("TMP={}", temp.display()),
+    ] {
+        env.extend(wide(v));
+    }
+    env.push(0);
+    let j = job()?;
+    unsafe {
+        let mut si: STARTUPINFOEXW = zeroed();
+        si.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
+        si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+        si.StartupInfo.hStdInput = stdin.0;
+        si.StartupInfo.hStdOutput = stdout.0;
+        si.StartupInfo.hStdError = stderr.0;
+        si.lpAttributeList = attrs.ptr;
+        let mut pi: PROCESS_INFORMATION = zeroed();
+        check(
+            CreateProcessW(
+                application.as_ptr(),
+                command.as_mut_ptr(),
+                null(),
+                null(),
+                1,
+                CREATE_SUSPENDED
+                    | EXTENDED_STARTUPINFO_PRESENT
+                    | CREATE_NO_WINDOW
+                    | CREATE_UNICODE_ENVIRONMENT,
+                env.as_ptr().cast(),
+                cwd.as_ptr(),
+                &si.StartupInfo,
+                &mut pi,
+            ),
+            "create suspended zero-cap AppContainer",
+        )?;
+        profile.safe = false;
+        let proc = Handle::new(pi.hProcess, "worker process")?;
+        let th = Handle::new(pi.hThread, "worker thread")?;
+        // Assign before any worker instruction can execute. A failed gate kills the suspended process directly.
+        let gate = (|| -> Result<()> {
+            check(AssignProcessToJobObject(j.0, proc.0), "assign exact job")?;
+            validate_child(proc.0, profile.sid, j.0)?;
+            Ok(())
+        })();
+        if let Err(e) = gate {
+            TerminateProcess(proc.0, 1);
+            let _ = WaitForSingleObject(proc.0, 5000);
+            return Err(e);
+        }
+        drop(stdin);
+        drop(stdout);
+        drop(stderr);
+        let write_file = write.into_file();
+        let read_file = read.into_file();
+        let errors_file = errors.into_file();
+        let exchange_thread = thread::spawn(move || exchange(write_file, read_file));
+        let error_reader = thread::spawn(move || bounded_read(errors_file));
+        let resumed = ResumeThread(th.0) != u32::MAX;
+        let completed = resumed && WaitForSingleObject(proc.0, 5000) == WAIT_OBJECT_0;
+        if !completed {
+            TerminateJobObject(j.0, 1);
+            ensure!(
+                WaitForSingleObject(proc.0, 5000) == WAIT_OBJECT_0,
+                "cannot verify worker exit"
+            );
+        }
+        let mut exit = 0;
+        check(GetExitCodeProcess(proc.0, &mut exit), "worker exit")?;
+        let mut info: JOBOBJECT_BASIC_ACCOUNTING_INFORMATION = zeroed();
+        check(
+            QueryInformationJobObject(
+                j.0,
+                JobObjectBasicAccountingInformation,
+                (&mut info as *mut JOBOBJECT_BASIC_ACCOUNTING_INFORMATION).cast(),
+                size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32,
+                null_mut(),
+            ),
+            "job accounting",
+        )?;
+        ensure!(
+            info.ActiveProcesses == 0 && info.TotalProcesses == 1,
+            "unexpected process lifetime"
+        );
+        profile.safe = true;
+        let reply = exchange_thread
+            .join()
+            .map_err(|_| anyhow::anyhow!("exchange panic"))?;
+        let err = error_reader
+            .join()
+            .map_err(|_| anyhow::anyhow!("stderr reader panic"))??;
+        profile.cleanup()?;
+        ensure!(completed, "worker did not exit within contained deadline");
+        if expected_cancel {
+            ensure!(exit != 0 && reply.is_err(), "expected cancellation/refusal");
+        } else {
+            ensure!(
+                exit == 0 && err.is_empty() && reply.is_ok(),
+                "worker did not complete successfully"
+            );
+        }
+        ensure!(
+            WaitForSingleObject(decoy, 0) == WAIT_TIMEOUT,
+            "decoy handle inherited"
+        );
+        if expected_cancel {
+            Ok(None)
+        } else {
+            Ok(Some(reply?))
+        }
+    }
+}
+struct OwnedSentinel(PathBuf);
+pub fn main() -> Result<()> {
+    parent_unprivileged()?;
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    ensure!(
+        args.len() == 9,
+        "usage: controller worker worker_sha probe probe_sha atsumaru.aix baetoon.aix mangak.aix requests grants"
+    );
+    let worker = PathBuf::from(&args[0]).canonicalize()?;
+    let worker_sha = args[1].to_str().context("worker SHA")?;
+    let probe = PathBuf::from(&args[2]).canonicalize()?;
+    let probe_sha = args[3].to_str().context("probe SHA")?;
+    // The decoy is deliberately inheritable but excluded from HANDLE_LIST.
+    let a = SECURITY_ATTRIBUTES {
+        nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: null_mut(),
+        bInheritHandle: 1,
+    };
+    let decoy = Handle::new(unsafe { CreateEventW(&a, 1, 0, null()) }, "decoy event")?;
+    let sentinel_path = PathBuf::from(std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA")?)
+        .join(format!(
+            "TsugiAidokuQA-{}-{}.txt",
+            std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
+        ));
+    let mut f = fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&sentinel_path)?;
+    let sentinel = OwnedSentinel(sentinel_path);
+    let requests = PathBuf::from(&args[7]).canonicalize()?;
+    let grants = PathBuf::from(&args[8]).canonicalize()?;
+    f.write_all(b"original isolated QA sentinel")?;
+    drop(f);
+    ensure!(
+        fs::read(&sentinel.0)? == b"original isolated QA sentinel",
+        "parent sentinel preflight"
+    );
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let addr = listener.local_addr()?;
+    let ordinary = TcpStream::connect_timeout(&addr, Duration::from_secs(1))?;
+    let (ordinary_accept, _) = listener.accept()?;
+    drop(ordinary);
+    drop(ordinary_accept);
+    listener.set_nonblocking(true)?;
+    let probe_args = [
+        sentinel.0.as_os_str().to_os_string(),
+        OsString::from(addr.port().to_string()),
+        OsString::from((decoy.0 as usize).to_string()),
+    ];
+    let result = launch(
+        &probe,
+        probe_sha,
+        &probe_args,
+        |write, read| {
+            drop(write);
+            bounded_read(read)
+        },
+        false,
+        decoy.0,
+        "probe",
+        &requests,
+        &grants,
+    )?;
+    let probe_json: serde_json::Value = serde_json::from_slice(&result.context("probe reply")?)?;
+    ensure!(
+        probe_json == json!({"protected_file_denied":true,"loopback_denied":true}),
+        "sandbox proof failed"
+    );
+    ensure!(
+        listener
+            .accept()
+            .is_err_and(|e| e.kind() == std::io::ErrorKind::WouldBlock),
+        "unexpected loopback callback"
+    );
+    let mut real_receipts = Vec::new();
+    for (index, source, version, role) in [
+        (4, "en.atsumaru", 5, "atsumaru"),
+        (5, "en.baetoon", 1, "baetoon"),
+        (6, "en.mangak", 2, "mangak"),
+    ] {
+        let package = PathBuf::from(&args[index]).canonicalize()?;
+        let result = crate::fixture::run_case(
+            source,
+            version,
+            &package,
+            |wasm, plan, addr, scope, expected| {
+                let reached = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                launch(
+                    &worker,
+                    worker_sha,
+                    &[],
+                    move |input, output| {
+                        crate::fixture::exchange(
+                            input, output, wasm, plan, addr, scope, expected, false, reached,
+                        )
+                    },
+                    false,
+                    decoy.0,
+                    role,
+                    &requests,
+                    &grants,
+                )?
+                .context("missing contained result")
+            },
+        )?;
+        real_receipts.push(result);
+    }
+    let package = PathBuf::from(&args[5]).canonicalize()?;
+    let reached = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let before = reached.clone();
+    crate::fixture::cancel_case(
+        "en.baetoon",
+        1,
+        &package,
+        |wasm, plan, addr, scope, expected| {
+            let result = launch(
+                &worker,
+                worker_sha,
+                &[],
+                move |input, output| {
+                    crate::fixture::exchange(
+                        input, output, wasm, plan, addr, scope, expected, true, before,
+                    )
+                },
+                true,
+                decoy.0,
+                "cancel-baetoon",
+                &requests,
+                &grants,
+            )?;
+            ensure!(result.is_none(), "unexpected cancellation success");
+            Ok(())
+        },
+    )?;
+    ensure!(
+        reached.load(std::sync::atomic::Ordering::Acquire),
+        "cancellation before actual callback"
+    );
+    ensure!(
+        fs::read(&sentinel.0)? == b"original isolated QA sentinel",
+        "sentinel modified"
+    );
+    fs::remove_file(&sentinel.0)?;
+    ensure!(!sentinel.0.try_exists()?, "original sentinel cleanup");
+    println!(
+        "{}",
+        json!({"probe":probe_json,"real_sources":real_receipts,"cancelled_after_actual_callback":true,"exact_3_handles":true,"zero_capability_token":true,"job_single_process_reaped":true,"profile_deleted":true,"provider_requests":0})
+    );
+    Ok(())
+}

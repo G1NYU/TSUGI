@@ -1,0 +1,243 @@
+# QA only: draft, not executed. Invoke solely on an expressly approved disposable hosted Windows runner.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$InputRoot,
+    [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$ControllerSha,
+    [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$WorkerSha,
+    [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$ProbeSha
+)
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') { throw 'Refuse non-disposable hosted Windows' }
+$principal=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+if (!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Parent requires administrator on disposable runner' }
+$id=[guid]::NewGuid().ToString('N')
+$user="aqa$($id.Substring(0,12))"
+$root=Join-Path $env:SystemDrive "TsugiAidokuQA-$id"
+$bin=Join-Path $root 'bin'
+$requests=Join-Path $root 'requests'
+$grants=Join-Path $root 'grants'
+$receipts=Join-Path $root 'receipts'
+$rules=[Collections.Generic.List[object]]::new()
+$stages=[Collections.Generic.List[object]]::new()
+$ranges=@('0.0.0.0-126.255.255.255','128.0.0.0-255.255.255.255','::/128','::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff')
+function Assert-PlainPath([string]$Path) {
+    if (![IO.Path]::IsPathFullyQualified($Path) -or [IO.Path]::GetFullPath($Path) -cne $Path) { throw "Noncanonical path: $Path" }
+    $item=Get-Item -LiteralPath $Path -Force
+    while ($null -ne $item) {
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "Reparse path: $($item.FullName)" }
+        if ($item -is [IO.FileInfo]) { $item=$item.Directory } else { $item=$item.Parent }
+    }
+}
+function Assert-Digest([string]$Path,[string]$Digest) {
+    Assert-PlainPath $Path
+    if ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $Digest) { throw "SHA mismatch: $Path" }
+}
+function Assert-SingleLink([string]$Path) {
+    $links=@(& fsutil.exe hardlink list $Path)
+    if ($LASTEXITCODE -ne 0 -or $links.Count -ne 1 -or [string]::IsNullOrWhiteSpace($links[0])) { throw "Unable to verify a single hardlink: $Path" }
+}
+function Assert-Firewall {
+    $profiles=@(Get-NetFirewallProfile -PolicyStore ActiveStore)
+    if ($profiles.Count -ne 3 -or @($profiles | Where-Object {$_.Enabled -ne 'True'}).Count -ne 0) { throw 'All active firewall profiles must be enabled' }
+}
+function Assert-Rule($Record) {
+    $rule=@(Get-NetFirewallRule -PolicyStore ActiveStore -Name $Record.Name -ErrorAction Stop)
+    if ($rule.Count -ne 1) {throw "Expected exactly one active firewall rule"}
+    $rule=$rule[0]
+    if ($rule.Enabled -ne 'True' -or $rule.Action -ne 'Block' -or $rule.Direction -ne 'Outbound' -or $rule.Profile -ne 'Any') { throw 'Unexpected firewall policy' }
+    $app=$rule|Get-NetFirewallApplicationFilter
+    $addr=$rule|Get-NetFirewallAddressFilter
+    $port=$rule|Get-NetFirewallPortFilter
+    $service=$rule|Get-NetFirewallServiceFilter
+    $iface=$rule|Get-NetFirewallInterfaceFilter
+    $ifaceType=$rule|Get-NetFirewallInterfaceTypeFilter
+    foreach($filter in @($app,$addr,$port,$service,$iface,$ifaceType)) {
+        if (@($filter).Count -ne 1) {throw 'Expected exactly one associated firewall filter'}
+    }
+    foreach($unrestricted in @($app.Package,$port.LocalPort,$port.RemotePort,$port.IcmpType,$service.Service,$iface.InterfaceAlias,$ifaceType.InterfaceType)) {
+        if (@($unrestricted).Count -ne 1 -or $unrestricted -ne 'Any') {throw 'Unexpected application/package/port/service/interface restriction'}
+    }
+    if ($app.Program -ine $Record.Path -or $port.Protocol -ne 'Any' -or @($addr.LocalAddress).Count -ne 1 -or $addr.LocalAddress -ne 'Any') { throw 'Unexpected firewall filter' }
+    # The exact representation must match; normalization not understood by this harness fails closed.
+    if (@(Compare-Object @($ranges | Sort-Object) @($addr.RemoteAddress | Sort-Object)).Count -ne 0) { throw 'Unexpected firewall address normalization or scope' }
+}
+function Assert-AllRules {
+    Assert-Firewall
+    foreach($record in $rules) { Assert-Rule $record }
+}
+function Add-Block([string]$Path) {
+    Assert-Firewall
+    Assert-PlainPath $Path
+    $record=[pscustomobject]@{Name="TsugiAidokuQA-$id-$($rules.Count)";Path=$Path}
+    if (Get-NetFirewallRule -PolicyStore PersistentStore -Name $record.Name -ErrorAction SilentlyContinue) { throw 'Rule collision' }
+    New-NetFirewallRule -PolicyStore PersistentStore -Name $record.Name -DisplayName $record.Name -Direction Outbound -Action Block -Enabled True -Profile Any -Program $Path -Protocol Any -RemoteAddress $ranges | Out-Null
+    $rules.Add($record)
+    Assert-Rule $record
+    $record.Name
+}
+function Set-ExactAcl([string]$Path,[string]$Mode) {
+    & icacls.exe $Path /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "*${sid}:(OI)(CI)$Mode" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Exact ACL assignment failed' }
+    $acl=Get-Acl -LiteralPath $Path
+    if (!$acl.AreAccessRulesProtected) { throw 'ACL inheritance not blocked' }
+    $actual=@($acl.Access | ForEach-Object {$_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value} | Sort-Object -Unique)
+    if (@(Compare-Object @('S-1-5-18','S-1-5-32-544',$sid | Sort-Object) $actual).Count -ne 0) {throw 'Unexpected ACL identities'}
+    if ($Mode -eq 'RX') {
+       $row=@($acl.Access|Where-Object {$_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq $sid})
+       if ($row.Count -ne 1 -or $row[0].AccessControlType -ne 'Allow' -or ($row[0].FileSystemRights -band [Security.AccessControl.FileSystemRights]::Write) -ne 0) {throw 'Immutable ACL not proved'}
+    }
+}
+# No cleanup-on-error: uncertain runner stays quarantined, with exact firewall blocks retained.
+if (Test-Path -LiteralPath $root) { throw 'Scratch collision' }
+Assert-Firewall
+if (Get-LocalUser -Name $user -ErrorAction SilentlyContinue) { throw 'Account collision' }
+$password=ConvertTo-SecureString ("aA!9-$([guid]::NewGuid().ToString('N'))") -AsPlainText -Force
+$account=New-LocalUser -Name $user -Password $password -UserMayNotChangePassword -AccountNeverExpires
+$sid=$account.SID.Value
+$adminGroup=Get-LocalGroup -SID 'S-1-5-32-544'
+$usersGroup=Get-LocalGroup -SID 'S-1-5-32-545'
+if (@(Get-LocalGroupMember -Group $usersGroup|Where-Object {$_.SID.Value -eq $sid}).Count -eq 0) { Add-LocalGroupMember -Group $usersGroup -Member $account }
+if (@(Get-LocalGroupMember -Group $usersGroup|Where-Object {$_.SID.Value -eq $sid}).Count -ne 1) {throw 'Disposable account not in Users'}
+if (@(Get-LocalGroupMember -Group $adminGroup|Where-Object {$_.SID.Value -eq $sid}).Count -ne 0) { throw 'Disposable account not standard' }
+New-Item -ItemType Directory -Path $root | Out-Null
+Set-ExactAcl $root RX
+foreach ($dir in @($bin,$requests,$grants,$receipts)) { New-Item -ItemType Directory -Path $dir | Out-Null }
+Set-ExactAcl $bin RX
+Set-ExactAcl $requests M
+Set-ExactAcl $grants RX
+Set-ExactAcl $receipts M
+$spec=[ordered]@{
+  'aidoku-windows-containment-check.exe'=$ControllerSha
+  'containment-probe.exe'=$ProbeSha
+  'aidoku-loopback-fixture-worker.exe'=$WorkerSha
+  'en.atsumaru-v5.aix'='eafc46b0e861d2cda0d9992d37b931d51dd782788871e6b74af207d0a1ebe310'
+  'en.baetoon-v1.aix'='42dd2151b88c75cab8c575c3e31c8eab9bede1aa1abe1f2431359de8a64c02f1'
+  'en.mangak-v2.aix'='8414618b565bbcb3a4bc1f5ee41a48c15421b0cd0fc27d855d76422560115df8'
+}
+foreach ($entry in $spec.GetEnumerator()) {
+    $source=Join-Path $InputRoot $entry.Key
+    $dest=Join-Path $bin $entry.Key
+    Assert-Digest $source $entry.Value
+    Copy-Item -LiteralPath $source -Destination $dest
+    Assert-Digest $dest $entry.Value
+    Assert-SingleLink $dest
+    if ($entry.Key.EndsWith('.exe')) { $null=Add-Block $dest }
+}
+$controller=Join-Path $bin 'aidoku-windows-containment-check.exe'
+$worker=Join-Path $bin 'aidoku-loopback-fixture-worker.exe'
+$probe=Join-Path $bin 'containment-probe.exe'
+$arguments=@($worker,$WorkerSha,$probe,$ProbeSha,(Join-Path $bin 'en.atsumaru-v5.aix'),(Join-Path $bin 'en.baetoon-v1.aix'),(Join-Path $bin 'en.mangak-v2.aix'),$requests,$grants)
+$quoted=($arguments|ForEach-Object {'"'+$_+'"'}) -join ' '
+$cred=[PSCredential]::new("$env:COMPUTERNAME\$user",$password)
+Assert-AllRules
+$proc=Start-Process -FilePath $controller -ArgumentList $quoted -Credential $cred -LoadUserProfile -WorkingDirectory $bin -RedirectStandardOutput (Join-Path $receipts 'stdout.json') -RedirectStandardError (Join-Path $receipts 'stderr.txt') -PassThru
+$proc.Refresh()
+$cim=Get-CimInstance Win32_Process -Filter "ProcessId=$($proc.Id)"
+$owner=Invoke-CimMethod -InputObject $cim -MethodName GetOwnerSid
+if ($owner.ReturnValue -ne 0 -or $owner.Sid -ne $sid -or $cim.ExecutablePath -ine $controller) { throw 'Controller identity not proved' }
+$profile=Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid"
+$profilePath=[Environment]::ExpandEnvironmentVariables($profile.ProfileImagePath)
+Assert-PlainPath $profilePath
+$loadedProfile=@(Get-CimInstance Win32_UserProfile -Filter "SID='$sid'")
+if ($loadedProfile.Count -ne 1 -or $loadedProfile[0].SID -ne $sid -or $loadedProfile[0].LocalPath -ine $profilePath -or $loadedProfile[0].Loaded -ne $true) {throw 'Exact disposable account profile not loaded'}
+$packages=Join-Path $profilePath 'AppData\Local\Packages'
+foreach ($role in @('probe','atsumaru','baetoon','mangak','cancel-baetoon')) {
+    $requestPath=Join-Path $requests "$role.json"
+    $deadline=[DateTime]::UtcNow.AddSeconds(25)
+    while (!(Test-Path -LiteralPath $requestPath)) {
+        $proc.Refresh()
+        if ($proc.HasExited -or [DateTime]::UtcNow -ge $deadline) { throw "Missing $role stage request" }
+        Start-Sleep -Milliseconds 100
+    }
+    Assert-PlainPath $requestPath
+    Assert-SingleLink $requestPath
+    if ((Get-Item -LiteralPath $requestPath).Length -gt 4096) {throw 'Oversized request'}
+    $request=Get-Content -LiteralPath $requestPath -Raw|ConvertFrom-Json
+    $expected= switch ($role) {'probe' {$ProbeSha}; default {$WorkerSha}}
+    if ($request.format -ne 1 -or $request.fixture_only -ne $true -or $request.role -cne $role -or $request.profile_name -cnotmatch '^Tsugi\.AidokuQA\.\d+\.\d+$' -or $request.profile_sid -cnotmatch '^S-1-15-2-(\d+-){6}\d+$' -or $request.staged_sha256 -cne $expected) { throw 'Malformed request' }
+    if ($request.profile_name -cnotmatch "^Tsugi\.AidokuQA\.$($proc.Id)\.") { throw 'Wrong process owner moniker' }
+    if ($request.profile_root -ine (Join-Path $packages $request.profile_name) -or $request.staged_path -ine (Join-Path $request.profile_root 'fixture-worker.exe')) { throw 'Unexpected owned profile path' }
+    Assert-Digest $request.staged_path $expected
+    Assert-SingleLink $request.staged_path
+    $ruleName=Add-Block $request.staged_path
+    $stages.Add($request)
+    $tmp=Join-Path $grants "$role.tmp"; $dest=Join-Path $grants "$role.json"
+    if ((Test-Path -LiteralPath $tmp) -or (Test-Path -LiteralPath $dest)) { throw 'Grant collision' }
+    $json=@{request=$request;rule=$ruleName}|ConvertTo-Json -Depth 6 -Compress
+    [IO.File]::WriteAllText($tmp,$json,[Text.UTF8Encoding]::new($false))
+    Assert-PlainPath $tmp
+    Assert-SingleLink $tmp
+    Assert-AllRules
+    Move-Item -LiteralPath $tmp -Destination $dest
+}
+if (!$proc.WaitForExit(20000) -or $proc.ExitCode -ne 0) { throw 'Exact controller did not finish cleanly' }
+Assert-AllRules
+foreach($stage in $stages) {
+    if (Test-Path -LiteralPath $stage.profile_root) { throw 'AppContainer root survived' }
+}
+$stagePaths=@($stages|ForEach-Object {$_.staged_path})
+function Assert-NoOwnedProcesses {
+    # Two independent process-owner checks, plus exact staged binary paths. Protected system owner query failures are not evidence of this account.
+    $accountName="$env:COMPUTERNAME\$user"
+    $byName=@(Get-Process -IncludeUserName -ErrorAction Stop)
+    if (@($byName|Where-Object {$_.UserName -ieq $accountName}).Count -ne 0) {throw 'Exact disposable account process survived'}
+    foreach($p in @(Get-CimInstance Win32_Process -ErrorAction Stop)) {
+        $path=$p.ExecutablePath
+        $ownedPath=$path -and ($path.StartsWith("$root\",[StringComparison]::OrdinalIgnoreCase) -or $stagePaths -icontains $path -or $path.StartsWith("$profilePath\",[StringComparison]::OrdinalIgnoreCase))
+        if ($ownedPath) {throw 'Exact owned process path survived'}
+        $owner=$null
+        try {$owner=Invoke-CimMethod -InputObject $p -MethodName GetOwnerSid -ErrorAction Stop} catch {
+            # A vanished/protected process cannot masquerade as an exact positively observed owned account/path.
+            if (@($byName|Where-Object {$_.Id -eq $p.ProcessId -and $_.UserName -ieq $accountName}).Count -ne 0 -or $ownedPath) {throw 'Owned process owner uncertain'}
+        }
+        if ($null -ne $owner -and $owner.ReturnValue -eq 0 -and $owner.Sid -eq $sid) {throw 'Exact owned SID process survived'}
+    }
+}
+Assert-NoOwnedProcesses
+$stderr=Get-Item -LiteralPath (Join-Path $receipts 'stderr.txt')
+$stdout=Get-Item -LiteralPath (Join-Path $receipts 'stdout.json')
+foreach($file in @($stderr,$stdout)) {Assert-PlainPath $file.FullName; Assert-SingleLink $file.FullName}
+if ($stderr.Length -ne 0 -or $stdout.Length -gt 262144) {throw 'Unexpected controller output'}
+$result=Get-Content -LiteralPath $stdout.FullName -Raw|ConvertFrom-Json
+foreach($key in @('exact_3_handles','zero_capability_token','job_single_process_reaped','profile_deleted')) { if ($result.$key -ne $true) {throw "Missing $key receipt"} }
+if ($result.provider_requests -ne 0 -or @($result.real_sources).Count -ne 3 -or $result.cancelled_after_actual_callback -ne $true -or $result.probe.protected_file_denied -ne $true -or $result.probe.loopback_denied -ne $true) {throw 'Wrong fixture receipt'}
+$expectedSources=@('en.atsumaru','en.baetoon','en.mangak')
+$expectedCounts=@(5,3,4)
+for($i=0;$i -lt 3;$i++) {
+    $row=$result.real_sources[$i]
+    if ($row.source -cne $expectedSources[$i] -or $row.fixtureOnly -ne $true -or $row.provider_requests -ne 0 -or $row.authored_loopback_metadata_requests -ne $expectedCounts[$i] -or $row.authored_loopback_media_requests -ne 4 -or ($row.decoded_distinct_page_slots -join ',') -cne 'slot-0,slot-1' -or ($row.cover_decoded_dimensions -join ',') -cne '16,16' -or $row.resume_same_manifest_middle_page -ne $true -or $row.consent_and_session_refusal -ne $true -or $row.manifest_binding -cnotmatch '^[0-9a-f]{64}$') {throw 'Wrong exact loopback source/media acceptance'}
+}
+
+# Delete only exact owned user profile after confirming unloaded, then account, owned scratch and rules.
+$profileRecord=@(Get-CimInstance Win32_UserProfile -Filter "SID='$sid'")
+if ($profileRecord.Count -ne 1 -or $profileRecord[0].SID -ne $sid -or $profileRecord[0].Loaded -or $profileRecord[0].LocalPath -ine $profilePath) {throw 'Profile cleanup uncertain'}
+Assert-NoOwnedProcesses
+if (Test-Path -LiteralPath "Registry::HKEY_USERS\$sid" -ErrorAction Stop) {throw "Exact disposable HKU hive still loaded"}
+Assert-PlainPath $profilePath
+Remove-CimInstance -InputObject $profileRecord[0]
+if (@(Get-CimInstance Win32_UserProfile -Filter "SID='$sid'").Count -ne 0 -or (Test-Path -LiteralPath "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid") -or (Test-Path -LiteralPath $profilePath)) {throw 'Owned profile not removed'}
+Assert-NoOwnedProcesses
+if (Test-Path -LiteralPath "Registry::HKEY_USERS\$sid" -ErrorAction Stop) {throw 'Exact disposable HKU hive survived'}
+Remove-LocalUser -SID $sid
+if (Get-LocalUser -SID $sid -ErrorAction SilentlyContinue) {throw 'Owned user still exists'}
+function Assert-PlainTree([string]$Path) {
+    Assert-PlainPath $Path
+    foreach($entry in Get-ChildItem -LiteralPath $Path -Force) {
+        Assert-PlainPath $entry.FullName
+        if ($entry.PSIsContainer) {Assert-PlainTree $entry.FullName} else {Assert-SingleLink $entry.FullName}
+    }
+}
+Assert-PlainTree $root
+Remove-Item -LiteralPath $root -Recurse -Force
+if (Test-Path -LiteralPath $root) {throw 'Owned scratch not removed'}
+foreach($rule in @($rules.ToArray())) {
+    Assert-AllRules
+    Remove-NetFirewallRule -PolicyStore PersistentStore -Name $rule.Name -ErrorAction Stop
+    foreach($store in @('ActiveStore','PersistentStore')) {
+        if (@(Get-NetFirewallRule -PolicyStore $store -ErrorAction Stop|Where-Object {$_.Name -ceq $rule.Name}).Count -ne 0) {throw 'Owned firewall rule not removed'}
+    }
+    $null=$rules.Remove($rule)
+}
+Assert-Firewall
+$result|ConvertTo-Json -Depth 16 -Compress
