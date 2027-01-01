@@ -4,17 +4,17 @@ JARs, NEVER a second classpath overlay. Does not claim full upstream rebuild.
 """
 import argparse, hashlib, io, json, os, pathlib, re, stat, struct, sys, zipfile, zlib
 RUNTIME_SHA="674bd17fe9ec0b47826bb7a947b47d17e344bf382998770dd18a19160afed45f"
-COMPILED_SHA="6ea87cd8462ee75472964aab24a96befda76d5fca21c0c5205a168c3f9127d42"
-SOURCE_SHA="65e448b61582ec5603ca9d3c830299ac2780d41b46cb37671b770f665a242529"
-HOST_PATCH="d39b08ea103f6012a7c3d5322db719ecb003f5e303e8ad6803db82d77e6850f5"
+COMPILED_SHA="83abc8b86c06005f201edc6591d8efc6e1deccf3150d76f8de2534ab3e873683"
+SOURCE_SHA="6a689c9eb4628268356fbbe41cceb78ff6279a9e7828c110d1756d9a1147b343"
+HOST_PATCH="0947348865cf5107002f04895bffa99466ea129b7dcbdba168a3208dd8feabd1"
 OKHTTP_PATCH="8b24f695953fccf647d48dbd16fe33043cb150cb3c63a38534404f662574669e"
 COMPILER_SHA="7cc140e76daf416a0424a5557f99afd7ca89ebd463ea1101261e3e01c33e75cd"
 LOCKED_SHA="a76115c579ac6ea1c5900a4ab96e903dbf2ad32ff58ef2d60bedbd65a5d81ea7"
-CLASS_MANIFEST_SHA="8cc852b39b33c829e4dc8c85af66af8ac5aa81f791e4ed333fd4046195c2ed21"
+CLASS_MANIFEST_SHA="b9c485abef5437f4378a99ce8290b4c360369c5120340213125725db034f2a36"
 MAPPING={
  "api":("api.jar","tsugi-scancore-api.jar","eu/kanade/tachiyomi/network/interceptor/",{"CloudflareInterceptor.kt"}),
  "core":("core.jar","tsugi-scancore-core.jar","com/mediumdev/scancore/host/",{"ExtensionHost.kt","Rpc.kt"}),
- "desktop":("desktop.jar","tsugi-scancore-desktop.jar","com/mediumdev/scancore/host/desktop/",{"Main.kt","NativeBrokerTerminal.java"}),
+ "desktop":("desktop.jar","tsugi-scancore-desktop.jar","com/mediumdev/scancore/host/desktop/",{"Main.kt","NativeBrokerTerminal.java","ApkLoader.kt","BytecodeEditor.kt"}),
  "okhttp":("okhttp-jvm-5.5.0.jar","tsugi-okhttp.jar","okhttp3/internal/connection/",{"RealCall.kt","BrokeredTransport.kt"}),
 }
 def need(ok,msg):
@@ -100,6 +100,21 @@ def merge_module(original,compiled,module,out):
   need(not any(re.fullmatch(r"META-INF/[^/]+\.(SF|RSA|DSA|EC)",x,re.I) for x in index),"signed upstream module cannot be altered")
   baseline={n:z.read(n) for n in index}
  new_classes={n[len(module)+1:]:b for n,b in compiled.items() if n.startswith(module+"/") and n.endswith(".class")}
+ if module=="desktop":
+  # Source compilation of ApkLoader emits four TypeInfo.kt inline helpers
+  # for the untouched CloudStream/Echo paths. Retain the publisher bytes;
+  # require these exact compiled helpers to be byte-identical, never widen
+  # the approved replacement family to unrelated inline classes.
+  unchanged_inline={
+   "ApkLoader$loadCloudStream$$inlined$get$1.class",
+   "ApkLoader$loadCloudStream$lambda$0$$inlined$get$1.class",
+   "ApkLoader$loadEcho$$inlined$get$1.class",
+   "ApkLoader$loadEcho$lambda$0$$inlined$get$1.class",
+  }
+  for leaf in unchanged_inline:
+   n=package+leaf
+   need(n in new_classes and n in baseline and new_classes[n]==baseline[n] and class_source(new_classes[n])==(n,"TypeInfo.kt"),"exact unchanged ApkLoader inline helper")
+   del new_classes[n]
  need(new_classes and all(relevant(n,b,package,sources) for n,b in new_classes.items()),"compiled source family "+module)
  changed_old={n for n,b in baseline.items() if relevant(n,b,package,sources)}
  need(changed_old and not(set(new_classes)&set(baseline)-changed_old),"class crosses original source family "+module)
@@ -116,7 +131,7 @@ def merge_module(original,compiled,module,out):
 def main():
  ap=argparse.ArgumentParser()
  for n in ("runtime","compiled","source","output"):ap.add_argument(n,type=pathlib.Path)
- a=ap.parse_args();verify(a.runtime,RUNTIME_SHA,119765557);verify(a.compiled,COMPILED_SHA,274469);verify(a.source,SOURCE_SHA,214693)
+ a=ap.parse_args();verify(a.runtime,RUNTIME_SHA,119765557);verify(a.compiled,COMPILED_SHA,385540);verify(a.source,SOURCE_SHA,326870)
  need(not a.output.exists() and a.output.parent.is_dir(),"fresh stage output")
  a.output.mkdir()
  with zipfile.ZipFile(a.compiled) as z:
@@ -125,12 +140,12 @@ def main():
   need(sha(cm)==CLASS_MANIFEST_SHA and sha(lm)==LOCKED_SHA,"manifest pin")
   need(set(idx)==set(parse_manifest(cm))|{"class-sha256.txt","dependency-sha256.txt"},"exact canonical compiled archive cohort")
   classes={n:z.read(n) for n in parse_manifest(cm)}
-  need(len(classes)==49 and all(sha(b)==parse_manifest(cm)[n] for n,b in classes.items()),"exact compiled class manifest")
+  need(len(classes)==63 and all(sha(b)==parse_manifest(cm)[n] for n,b in classes.items()),"exact compiled class manifest")
   locked=parse_manifest(lm);need(len(locked)==62,"dependency count")
  with zipfile.ZipFile(a.source) as z:
   inventory(z,16*1024*1024,True)
   need(sha(z.read("okhttp-source.patch"))==OKHTTP_PATCH and sha(z.read("scancore-source.patch"))==HOST_PATCH,"exact source patch files")
-  license_files={n:z.read(n) for n in ("LICENSE-okhttp-Apache2.txt","LICENSE-scancore-GPL3.txt")}
+  license_files={n:z.read(n) for n in ("LICENSE-okhttp-Apache2.txt","LICENSE-scancore-GPL3.txt","LICENSE-MPL-2.0.txt")}
  out=a.output
  (out/"host").mkdir();(out/"jre").mkdir();(out/"licenses").mkdir()
  receipts=[]
@@ -152,7 +167,7 @@ def main():
    if rel.startswith(("lib/host/","lib/cloudstream/","lib/echo/")):continue
    p=out/"jre"/rel;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(z.read(n))
  for n,b in license_files.items():(out/"licenses"/n).write_bytes(b)
- (out/"licenses"/"SOURCE-PROVENANCE.txt").write_bytes(b"Private authored QA derivative only. Host GPLv3 and OkHttp Apache2 source patches and original blob source retained in source-checkpoint.zip. Official source commits and compiler pins in runtime manifest. Complete corresponding source/third-party notice audit and full source build required before any public distribution. Original JRE legal and all retained JAR resource/license bytes preserved. Unused CloudStream/Echo plugin runtimes deliberately not staged.\n")
+ (out/"licenses"/"SOURCE-PROVENANCE.txt").write_bytes(b"Private authored QA derivative only. Host GPLv3, BytecodeEditor MPL2.0 and OkHttp Apache2 source patches and original blob source retained in source-checkpoint.zip. Official source commits and compiler pins in runtime manifest. Complete corresponding source/third-party notice audit and full source build required before any public distribution. Original JRE legal and all retained JAR resource/license bytes preserved. Unused CloudStream/Echo plugin runtimes deliberately not staged.\n")
  (out/"licenses"/"source-checkpoint.zip").write_bytes(a.source.read_bytes())
  (out/"licenses"/"compiled-class-sha256.txt").write_bytes(cm)
  (out/"licenses"/"locked-dependency-sha256.txt").write_bytes(lm)

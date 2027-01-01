@@ -268,7 +268,7 @@ function Write-LoadFailureDiagnostic([string]$OwnedRoot) {
     }
     # Actual published converter 5 and exact verified authored JAR digest.
     # Inspect only the metadata of these three fixed files after reaping.
-    $stem='com.tsugi.fixture.scancore-f028755cf2978da0-c5'
+    $stem='com.tsugi.fixture.scancore-f028755cf2978da0-c6'
     $states=@()
     foreach($suffix in @('.jar.part','.jar','.meta')){
       $path=Join-Path $dir ($stem+$suffix)
@@ -330,7 +330,7 @@ try {
  if((Get-FileHash -LiteralPath $sentinel).Hash.ToLowerInvariant() -cne 'f18403c10eca4d6e6c402b9a054dbdede29457764b1f76c0477984acf74e547b'){throw 'Exact authored sentinel'}
  Move-Item -LiteralPath "$inputRoot/contained-stage" -Destination "$root/contained-stage"
  Copy-Item -LiteralPath "$inputRoot/contained-manifest.tsv" -Destination "$root/contained-manifest.tsv"
- if((Get-FileHash -LiteralPath "$root/contained-manifest.tsv").Hash.ToLowerInvariant() -cne '5b82a0540e2b8014cf744e60f6bc46439b2b4d864f171d983c81b49d292839cf'){throw 'Exact runtime stage manifest'}
+ if((Get-FileHash -LiteralPath "$root/contained-manifest.tsv").Hash.ToLowerInvariant() -cne 'a2768ac6c6e2d2c50acac2b920352716a273981bbff75cb4e660f9b969305f44'){throw 'Exact runtime stage manifest'}
  $proxy=Join-Path $root 'scancore-contained.exe';Copy-Item -LiteralPath $CompiledProxy -Destination $proxy
  if((Get-FileHash -LiteralPath $proxy).Hash.ToLowerInvariant() -cne $CompiledProxySha256){throw 'Exact proxy copy'}
  $appSid=(& $proxy derive-profile-sid).Trim()
@@ -405,7 +405,7 @@ try {
  if($report.browser.coverPixelDigest -cne '74d80ddfd1452ebde48fb00c3b51d32df0e70491ab30ba8b4b03b6d7e65d09c6' -or @($report.browser.pixelDigests).Count -ne 4 -or (($report.browser.pixelDigests -join ':') -cne ($expectedPixels -join ':')) -or @($report.host.parentAuthoredCallbacks).Count -ne 14 -or $report.host.installedTsugiWindows -isnot [bool] -or $report.host.installedTsugiWindows){throw 'Exact source/renderer evidence'}
  $reading=@($parsed|Where-Object {$_.mode -ceq 'reading'})[0]
  if($report.host.nativeContainment.proxyPid -ne $reading.proxyPid -or $report.host.nativeContainment.javaPid -ne $reading.javaPid){throw 'Exact native/browser process receipt binding'}
- if(!$report.browser.exactCoverDecoded -or !$report.browser.allThreePages -or !$report.browser.resumeSameMiddle -or !$report.browser.stalePageRejectedWhileClosed -or !$report.browser.expiredImageRejected -or !$report.browser.exactOriginalPixelMatch -or !$report.host.nativeWorkerExitedCleanly -or !$report.host.bothResponseTransformsExact -or $report.host.sourceDerivedManifestSha -cne '8dee952623f2d722cd248f97e8919a603d0761cdfc907b1bb0312649f76c8037' -or $report.host.runtimeArchiveSha -cne '674bd17fe9ec0b47826bb7a947b47d17e344bf382998770dd18a19160afed45f' -or $report.host.artifactSha -cne 'f028755cf2978da0ed92565e23412e235bc06cccbd0e721717c3e49d7bafcb2c' -or $report.host.directFixtureSocketRequests -ne 0){throw 'Mandatory actual authored image/visible resume receipt'}
+ if(!$report.browser.exactCoverDecoded -or !$report.browser.allThreePages -or !$report.browser.resumeSameMiddle -or !$report.browser.stalePageRejectedWhileClosed -or !$report.browser.expiredImageRejected -or !$report.browser.exactOriginalPixelMatch -or !$report.host.nativeWorkerExitedCleanly -or !$report.host.bothResponseTransformsExact -or $report.host.sourceDerivedManifestSha -cne '5c6eddfbfeea62a72e213947bfd0a19dcb8ba8119d64e03575a5802498f09277' -or $report.host.runtimeArchiveSha -cne '674bd17fe9ec0b47826bb7a947b47d17e344bf382998770dd18a19160afed45f' -or $report.host.artifactSha -cne 'f028755cf2978da0ed92565e23412e235bc06cccbd0e721717c3e49d7bafcb2c' -or $report.host.directFixtureSocketRequests -ne 0){throw 'Mandatory actual authored image/visible resume receipt'}
  if((Get-FileHash -LiteralPath $sentinel).Hash.ToLowerInvariant() -cne 'f18403c10eca4d6e6c402b9a054dbdede29457764b1f76c0477984acf74e547b'){throw 'Parent sentinel changed'}
  foreach($p in $paths){Copy-Item -LiteralPath $p.FullName -Destination $Output}
  foreach($n in @('testext.jar-receipt.json','testext.jar-cover.png','testext.jar-page-0.png','testext.jar-page-1.png','testext.jar-page-1-reopen.png','testext.jar-page-2.png')){Copy-Item -LiteralPath "$root/worker-evidence/browser/$n" -Destination $Output}

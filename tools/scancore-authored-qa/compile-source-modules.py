@@ -5,10 +5,10 @@ import argparse,hashlib,os,pathlib,re,stat,subprocess,zipfile
 ROOT=pathlib.Path(__file__).resolve().parent
 RUNTIME_SHA="674bd17fe9ec0b47826bb7a947b47d17e344bf382998770dd18a19160afed45f"
 COMPILER_SHA="7cc140e76daf416a0424a5557f99afd7ca89ebd463ea1101261e3e01c33e75cd"
-SOURCE_SHA="65e448b61582ec5603ca9d3c830299ac2780d41b46cb37671b770f665a242529"
-CLASS_MANIFEST_SHA="8cc852b39b33c829e4dc8c85af66af8ac5aa81f791e4ed333fd4046195c2ed21"
+SOURCE_SHA="6a689c9eb4628268356fbbe41cceb78ff6279a9e7828c110d1756d9a1147b343"
+CLASS_MANIFEST_SHA="b9c485abef5437f4378a99ce8290b4c360369c5120340213125725db034f2a36"
 LOCKED_SHA="a76115c579ac6ea1c5900a4ab96e903dbf2ad32ff58ef2d60bedbd65a5d81ea7"
-COMPILED_SHA="6ea87cd8462ee75472964aab24a96befda76d5fca21c0c5205a168c3f9127d42"
+COMPILED_SHA="83abc8b86c06005f201edc6591d8efc6e1deccf3150d76f8de2534ab3e873683"
 def need(ok,msg):
     if not ok:raise RuntimeError(msg)
 def sha(b):return hashlib.sha256(b).hexdigest()
@@ -50,15 +50,15 @@ def canonical(dest,contents):
             i=zipfile.ZipInfo(name,(1980,1,1,0,0,0));i.create_system=0;i.external_attr=0x20;i.compress_type=zipfile.ZIP_STORED
             z.writestr(i,body)
 def main(a):
-    verify(a.runtime,119765557,RUNTIME_SHA);verify(a.compiler,89733618,COMPILER_SHA);verify(a.source,214693,SOURCE_SHA)
+    verify(a.runtime,119765557,RUNTIME_SHA);verify(a.compiler,89733618,COMPILER_SHA);verify(a.source,326870,SOURCE_SHA)
     cm=(ROOT/'class-sha256.txt').read_bytes();lm=(ROOT/'dependency-sha256.txt').read_bytes()
     need(sha(cm)==CLASS_MANIFEST_SHA and sha(lm)==LOCKED_SHA,'exact compiled/dependency pins')
-    locked=rows(lm);expected=rows(cm);need(len(locked)==62 and len(expected)==49,'exact dependency/class count')
+    locked=rows(lm);expected=rows(cm);need(len(locked)==62 and len(expected)==63,'exact dependency/class count')
     work=a.work.resolve();need(not work.exists() and work.parent.is_dir(),'fresh compiler root');work.mkdir()
     src=work/'source';lib=work/'lib';compiler=work/'compiler';compiled=work/'compiled'
     with zipfile.ZipFile(a.source) as z:
         files=inventory(z,16*1024*1024)
-        need(len(files)==18,'exact source cohort')
+        need(len(files)==23,'exact source cohort')
         for n,i in files.items():put(src/n,z.read(i))
     with zipfile.ZipFile(a.runtime) as z:
         files=inventory(z,256*1024*1024);prefix='scancore-extensions-runtime/lib/host/'
@@ -87,7 +87,7 @@ def main(a):
     binder=s/'desktop/src/main/java/com/mediumdev/scancore/host/desktop/NativeBrokerTerminal.java'
     javac=subprocess.run([str(java),'-m','jdk.compiler/com.sun.tools.javac.Main','-proc:none','-source','17','-target','17','-cp',cp(okhttp,api,core,*dep),'-d',str(desktop),str(binder)],cwd=work,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,check=False)
     put(work/'binder.log',javac.stdout);need(javac.returncode==0,'source compile failed: binder')
-    run(java,compiler,work,'desktop',['-jvm-target','17','-module-name','scancore-host_desktop','-Xfriend-paths='+str(lib/'desktop.jar'),'-classpath',cp(okhttp,api,core,desktop,*dep),'-d',desktop,s/'desktop/src/main/kotlin/com/mediumdev/scancore/host/desktop/Main.kt'])
+    run(java,compiler,work,'desktop',['-jvm-target','17','-module-name','scancore-host_desktop','-Xfriend-paths='+str(lib/'desktop.jar'),'-classpath',cp(okhttp,api,core,desktop,*dep),'-d',desktop,s/'desktop/src/main/kotlin/com/mediumdev/scancore/host/desktop/Main.kt',s/'desktop/src/main/kotlin/com/mediumdev/scancore/host/desktop/ApkLoader.kt',s/'desktop/src/main/kotlin/com/mediumdev/scancore/host/desktop/BytecodeEditor.kt'])
     actual={p.relative_to(compiled).as_posix():p for p in compiled.rglob('*') if p.is_file()}
     need(set(actual)==set(expected),'exact compiled source output cohort')
     mismatches=[n for n,p in sorted(actual.items()) if digest(p)!=expected[n]]
@@ -96,8 +96,8 @@ def main(a):
         raise RuntimeError('Source class byte mismatch: '+','.join(mismatches))
     contents={n:p.read_bytes() for n,p in actual.items()};contents.update({'class-sha256.txt':cm,'dependency-sha256.txt':lm})
     canonical(a.output.resolve(),contents)
-    verify(a.output.resolve(),274469,COMPILED_SHA)
-    print('Exact source compile: 49 pinned class/module files, 62 pinned dependencies, canonical archive '+COMPILED_SHA)
+    verify(a.output.resolve(),385540,COMPILED_SHA)
+    print('Exact source compile: 63 pinned class/module files, 62 pinned dependencies, canonical archive '+COMPILED_SHA)
 if __name__=='__main__':
     p=argparse.ArgumentParser()
     for n in ('runtime','compiler','source','java','work','output'):p.add_argument(n,type=pathlib.Path)

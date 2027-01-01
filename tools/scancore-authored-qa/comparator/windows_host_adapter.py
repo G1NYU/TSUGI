@@ -7,7 +7,7 @@ import base64, ctypes, hashlib, http.server, json, msvcrt, os, pathlib, queue, r
 ROOT=pathlib.Path(__file__).resolve().parent
 PKG="com.tsugi.fixture.scancore"
 TITLE="Fixture One"
-PIN="source-derived-windows-runtime-21-8dee952623f2d722cd248f97e8919a603d0761cdfc907b1bb0312649f76c8037"
+PIN="source-derived-windows-runtime-21-5c6eddfbfeea62a72e213947bfd0a19dcb8ba8119d64e03575a5802498f09277"
 def sha(b):return hashlib.sha256(b).hexdigest()
 PSHA=[sha((ROOT/f"original-slot-{i}.png").read_bytes()) for i in range(3)]
 COVER=(ROOT/"cover.png").read_bytes()
@@ -350,8 +350,8 @@ def main():
     require(re.fullmatch(r"TSUGI-SCANCORE-QA-[a-f0-9]{32}",source.name) and source.parent==pathlib.Path(source.anchor),"exact disposable owned root")
     global TRACE,RPC,WIRE
     TRACE=PhaseTrace(source,"adapter-phases.txt");RPC=PhaseTrace(source,"adapter-rpc.txt");WIRE=PhaseTrace(source,"adapter-wire.txt");phase("manifest")
-    require(sha((source/"contained-manifest.tsv").read_bytes())=="5b82a0540e2b8014cf744e60f6bc46439b2b4d864f171d983c81b49d292839cf","exact staged manifest")
-    require(sha((source/"contained-stage/runtime-manifest.json").read_bytes())=="8dee952623f2d722cd248f97e8919a603d0761cdfc907b1bb0312649f76c8037","exact source-derived runtime manifest")
+    require(sha((source/"contained-manifest.tsv").read_bytes())=="a2768ac6c6e2d2c50acac2b920352716a273981bbff75cb4e660f9b969305f44","exact staged manifest")
+    require(sha((source/"contained-stage/runtime-manifest.json").read_bytes())=="5c6eddfbfeea62a72e213947bfd0a19dcb8ba8119d64e03575a5802498f09277","exact source-derived runtime manifest")
     with tempfile.TemporaryDirectory(prefix="scancore-parent-",dir=source/"worker-evidence") as tmp:
         work=pathlib.Path(tmp);h=None
         try:
@@ -374,7 +374,7 @@ def main():
             require(all(c["terminalSha"]!=c["originalSha"] for c in h.callbacks if c["path"].startswith("/img/")),"response transformations")
             require(all(any(idx==i and digest==PSHA[i] for idx,digest in adapter.image_digests) for i in range(3)),"exact three original images")
             require(adapter.session is None,"chapter closed")
-            report={"fixtureOnly":True,"installedTsugiWindows":False,"upstream":PIN,"runtimeArchiveSha":"674bd17fe9ec0b47826bb7a947b47d17e344bf382998770dd18a19160afed45f","sourceDerivedManifestSha":"8dee952623f2d722cd248f97e8919a603d0761cdfc907b1bb0312649f76c8037","authoredSourceSha":sha((ROOT/"TestSource.java").read_bytes()),"artifact":"testext.jar","artifactSha":h.digest,"sourceId":h.owner["source"],"coldHostLoadMs":h.cold_ms,"operationTimings":h.timings,"images":adapter.image_digests,"parentAuthoredCallbacks":h.callbacks,"allContentSourceAndNetworkHeader":True,"warmupDisabled":True,"bothResponseTransformsExact":True}
+            report={"fixtureOnly":True,"installedTsugiWindows":False,"upstream":PIN,"runtimeArchiveSha":"674bd17fe9ec0b47826bb7a947b47d17e344bf382998770dd18a19160afed45f","sourceDerivedManifestSha":"5c6eddfbfeea62a72e213947bfd0a19dcb8ba8119d64e03575a5802498f09277","authoredSourceSha":sha((ROOT/"TestSource.java").read_bytes()),"artifact":"testext.jar","artifactSha":h.digest,"sourceId":h.owner["source"],"coldHostLoadMs":h.cold_ms,"operationTimings":h.timings,"images":adapter.image_digests,"parentAuthoredCallbacks":h.callbacks,"allContentSourceAndNetworkHeader":True,"warmupDisabled":True,"bothResponseTransformsExact":True}
             phase("shutdown");child_pid=h.p.pid;finishing=h;h=None;finishing.shutdown()
             phase("native-receipt");report["nativeContainment"]=native_receipt(source,child_pid)
             report["nativeWorkerExitedCleanly"]=True

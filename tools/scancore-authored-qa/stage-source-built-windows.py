@@ -1,10 +1,10 @@
 """Private authored Windows QA preparation; exact canonical derived runtime, no execution."""
 import argparse,hashlib,json,re,stat,shutil
 from pathlib import Path,PurePosixPath
-RUNTIME_MANIFEST_SHA='8dee952623f2d722cd248f97e8919a603d0761cdfc907b1bb0312649f76c8037'
+RUNTIME_MANIFEST_SHA='5c6eddfbfeea62a72e213947bfd0a19dcb8ba8119d64e03575a5802498f09277'
 FIXTURE_SHA='f028755cf2978da0ed92565e23412e235bc06cccbd0e721717c3e49d7bafcb2c'
 PROBE_SHA='caa24638ae9611855a1fa63a753cfb74ff71f2cc5604919b7dc1e31bd4fcdd48'
-CONTAINED_SHA='5b82a0540e2b8014cf744e60f6bc46439b2b4d864f171d983c81b49d292839cf'
+CONTAINED_SHA='a2768ac6c6e2d2c50acac2b920352716a273981bbff75cb4e660f9b969305f44'
 def need(v,m):
     if not v:raise RuntimeError(m)
 def digest(p):
@@ -20,10 +20,10 @@ def stage(runtime,fixture,probe,out):
     plain(runtime,True);mf=runtime/'runtime-manifest.json'
     need(plain(mf).st_size<=65536 and digest(mf)==RUNTIME_MANIFEST_SHA,'exact source-derived runtime manifest')
     m=json.loads(mf.read_bytes())
-    need(m['runtimeKind']=='scancore-tsugi-v2' and m['brokerWire']=='tsugi-native-broker-v1' and m['target']=='windows-x64' and len(m['files'])==246 and len(m['classpath'])==62,'exact source-derived runtime contract')
+    need(m['runtimeKind']=='scancore-tsugi-v2' and m['brokerWire']=='tsugi-native-broker-v1' and m['target']=='windows-x64' and len(m['files'])==247 and len(m['classpath'])==62,'exact source-derived runtime contract')
     need(set(m['classpath'])=={x['path'] for x in m['files'] if x['path'].startswith('host/')} and not any(x in m['classpath'] for x in ('host/api.jar','host/core.jar','host/desktop.jar','host/okhttp-jvm-5.5.0.jar')) and set((m['hostApiJar'],m['hostCoreJar'],m['hostDesktopJar'],m['okhttpJar']))=={'host/tsugi-scancore-api.jar','host/tsugi-scancore-core.jar','host/tsugi-scancore-desktop.jar','host/tsugi-okhttp.jar'},'exact complete module classpath')
     rows=[(exact(x['path']).as_posix(),x['bytes'],x['sha256']) for x in m['files']]
-    need(len({p.casefold() for p,_,_ in rows})==246,'casefold source-derived identities')
+    need(len({p.casefold() for p,_,_ in rows})==247,'casefold source-derived identities')
     actual=set()
     for p in runtime.rglob('*'):
         if p.is_dir():plain(p,True);continue
@@ -33,7 +33,7 @@ def stage(runtime,fixture,probe,out):
     sources={p:runtime/p for p,_,_ in rows}
     rows.extend([('fixture/testext.jar',8108,FIXTURE_SHA),('qa-classes/ContainedScancoreProbe.class',5355,PROBE_SHA)])
     sources.update({'fixture/testext.jar':fixture,'qa-classes/ContainedScancoreProbe.class':probe})
-    need(len(rows)==249 and len({p.casefold() for p,_,_ in rows})==249 and not any(p.endswith('terminal-override.jar') for p,_,_ in rows),'exact no-overlay stage cohort')
+    need(len(rows)==250 and len({p.casefold() for p,_,_ in rows})==250 and not any(p.endswith('terminal-override.jar') for p,_,_ in rows),'exact no-overlay stage cohort')
     tsv=''.join(f'{p}\t{n}\t{h}\n' for p,n,h in sorted(rows)).encode('ascii')
     need(hashlib.sha256(tsv).hexdigest()==CONTAINED_SHA,'exact final native stage manifest')
     out.mkdir();target=out/'contained-stage';target.mkdir()

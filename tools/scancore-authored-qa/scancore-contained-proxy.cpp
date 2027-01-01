@@ -362,7 +362,7 @@ int run(const fs::path& root,const std::wstring& mode,PSID user,PSID sid){
     assert_no_exemption(sid);
     phase("manifest");
     auto manifestPath=root/L"contained-manifest.tsv";
-    auto manifestPin=pin_manifest(manifestPath,"5b82a0540e2b8014cf744e60f6bc46439b2b4d864f171d983c81b49d292839cf");
+    auto manifestPin=pin_manifest(manifestPath,"a2768ac6c6e2d2c50acac2b920352716a273981bbff75cb4e660f9b969305f44");
     auto manifest=load_manifest_tsv(manifestPath);
     phase("stage-acl");
     VerifiedBundle bundle(root/L"contained-stage",manifest);bundle.verify_acl(user,sid);
