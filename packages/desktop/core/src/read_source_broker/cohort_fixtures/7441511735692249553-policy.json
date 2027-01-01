@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "package": "eu.kanade.tachiyomi.extension.en.iromanga",
+  "version_code": 106000,
+  "package_sha256": "45a6d36a6be45d37a2a41393e88c5d841b8f84edfe109b0af12120946b41f305",
+  "sources": [
+    {
+      "id": "7441511735692249553",
+      "family": "declarative",
+      "rate_ms": 500,
+      "dynamic_media": true,
+      "manga_locator": "{id}",
+      "chapter_locator": "{id}/chapter/{id}",
+      "local_catalogue": [],
+      "routes": [
+        {
+          "mode": "popular",
+          "origin": "https://iromanga.com",
+          "path": "/api/browse",
+          "query": [
+            {
+              "key": "limit",
+              "value": {
+                "kind": "fixed",
+                "value": "100"
+              }
+            },
+            {
+              "key": "page",
+              "value": {
+                "kind": "page"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "search",
+          "origin": "https://iromanga.com",
+          "path": "/api/search",
+          "query": [
+            {
+              "key": "limit",
+              "value": {
+                "kind": "fixed",
+                "value": "100"
+              }
+            },
+            {
+              "key": "q",
+              "value": {
+                "kind": "search"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "details",
+          "origin": "https://iromanga.com",
+          "path": "/api/series/{m0}",
+          "query": []
+        },
+        {
+          "mode": "pages",
+          "origin": "https://iromanga.com",
+          "path": "/api/series/{m0}/chapter/{c1}",
+          "query": []
+        }
+      ],
+      "media": []
+    }
+  ]
+}

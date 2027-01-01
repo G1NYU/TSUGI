@@ -5,7 +5,7 @@ Set-StrictMode -Version Latest
 if (-not $IsWindows -or $env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted') {throw 'Disposable hosted Windows CI only'}
 if (-not ([Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))) {throw 'Elevated hosted fixture parent required'}
 $planPath=Join-Path $PSScriptRoot 'cohort-plan.json'
-if ((Get-FileHash -LiteralPath $planPath).Hash.ToLowerInvariant() -cne '740ad90595157257d236079486df6b6605585c94381de46e896b6a512eaadb16') {throw 'Exact reviewed authored case plan required'}
+if ((Get-FileHash -LiteralPath $planPath).Hash.ToLowerInvariant() -cne '1ae56d13c15a33d5710c64b4f47f6887e5faaf5895428bb8fc7bf79b231b880b') {throw 'Exact reviewed authored case plan required'}
 $plan=Get-Content -LiteralPath $planPath -Raw|ConvertFrom-Json
 $cases=@($plan.cases|Where-Object {$_.source -ceq $Source})
 if ($cases.Count -ne 1) {throw 'Exact admitted source required'}

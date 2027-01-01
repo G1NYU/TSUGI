@@ -1,0 +1,161 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "mangathemesia",
+  "variant": "advanced_search_get_custom_direct_selectors",
+  "source": "499082788596590240",
+  "package": "eu.kanade.tachiyomi.extension.en.comicasura",
+  "version_code": 106008,
+  "version_name": "1.6.8",
+  "source_ids": [
+    "499082788596590240"
+  ],
+  "jar_sha256": "384f0fb3d27c5efe1aeb85f3708ec83f5dbc6d23a789b48c4d436d8ce46e1f6c",
+  "jar_bytes": 175787,
+  "jar_asset_id": 957633060,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/19bb42f-0/tachiyomi-en.comicasura-v1.6.8.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "19bb42f91ac0fff4836cbc3b183a7eb8b944ec5c",
+    "source_and_theme_blobs": {
+      "lib-multisrc/mangathemesia/build.gradle.kts": "8940a98c38a226ab804043aa80abefd819f6207b",
+      "lib-multisrc/mangathemesia/src/eu/kanade/tachiyomi/multisrc/mangathemesia/MangaThemesia.kt": "a29d0d80873352be90c684ea49652a730bfb444e",
+      "lib-multisrc/mangathemesia/src/eu/kanade/tachiyomi/multisrc/mangathemesia/MangaThemesiaAlt.kt": "2d391383958c856f5723dfd072942684a7767fb0",
+      "lib-multisrc/mangathemesia/src/eu/kanade/tachiyomi/multisrc/mangathemesia/MangaThemesiaPaidChapterHelper.kt": "52d42803bbc63ae6da36347896d84b8199973f7f",
+      "src/en/comicasura/build.gradle.kts": "d8359f980d5c79e8cbe2b638bb276aefa6be98d9",
+      "src/en/comicasura/src/eu/kanade/tachiyomi/extension/en/comicasura/ComicAsura.kt": "b56fdbdb2c915d898d414158836e5fce9fd74ffe"
+    }
+  },
+  "metadata_origin": "https://comicasura.net",
+  "declared_media_origin": "https://comicasura.net",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored callback only. Never production policy; no provider media bytes. Runtime execution pending. No source authorization inherited.",
+  "required_typed_capabilities": [
+    "mandatory 2000ms minimum broker interval matching released source",
+    "exact popular rating search name/page; default filter mode must match actual host",
+    "no POST or script execution"
+  ],
+  "catalogue": {
+    "query": "Owned fixture title 590240",
+    "expected_catalogue_title": "Owned fixture title 590240",
+    "exact_manga_locator": "/manga/fixture-series-499082788596590240/",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://comicasura.net",
+      "path": "/advanced-search/",
+      "decoded_query": {
+        "name": "",
+        "page": "1",
+        "sort": "rating"
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c64697620636c6173733d2267726964223e3c6120687265663d2268747470733a2f2f636f6d696361737572612e6e65742f6d616e67612f666978747572652d7365726965732d3439393038323738383539363539303234302f223e3c696d67207372633d2268747470733a2f2f636f6d696361737572612e6e65742f6f776e65642d74737567692d666978747572652d70616765732f3439393038323738383539363539303234302f636f7665722e706e6722207469746c653d224f776e65642066697874757265207469746c6520353930323430223e3c2f613e3c2f6469763e",
+      "body_sha256": "273af126e03d8448adf310a4bd38221b833c41eb39349adb5102da4f787f8d40"
+    },
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://comicasura.net",
+      "path": "/advanced-search/",
+      "decoded_query": {
+        "name": "Owned fixture title 590240",
+        "page": "1"
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c64697620636c6173733d2267726964223e3c6120687265663d2268747470733a2f2f636f6d696361737572612e6e65742f6d616e67612f666978747572652d7365726965732d3439393038323738383539363539303234302f223e3c696d67207372633d2268747470733a2f2f636f6d696361737572612e6e65742f6f776e65642d74737567692d666978747572652d70616765732f3439393038323738383539363539303234302f636f7665722e706e6722207469746c653d224f776e65642066697874757265207469746c6520353930323430223e3c2f613e3c2f6469763e",
+      "body_sha256": "273af126e03d8448adf310a4bd38221b833c41eb39349adb5102da4f787f8d40"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://comicasura.net",
+      "path": "/manga/fixture-series-499082788596590240/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c64697620636c6173733d2262672d5b233232323232325d223e3c683120636c6173733d22636f6d69632d7469746c652d636f6e74656e74223e4f776e65642066697874757265207469746c65203539303234303c2f68313e3c696d6720616c743d22706f7374657222207372633d2268747470733a2f2f636f6d696361737572612e6e65742f6f776e65642d74737567692d666978747572652d70616765732f3439393038323738383539363539303234302f636f7665722e706e67223e3c64697620636c6173733d22636f6d69632d636f6e74656e74206d6f62696c65223e4f726967696e616c20617574686f72656420666978747572653c2f6469763e3c2f6469763e3c64697620636c6173733d22636861707465722d6974656d73223e3c6120687265663d2268747470733a2f2f636f6d696361737572612e6e65742f666978747572652d6f70656e2d3439393038323738383539363539303234302f223e3c7370616e20636c6173733d22746578742d736d20746578742d7768697465223e436861707465722039313030313c2f7370616e3e3c2f613e3c2f6469763e3c64697620636c6173733d22636861707465722d6974656d73223e3c6120687265663d2268747470733a2f2f636f6d696361737572612e6e65742f666978747572652d756e617661696c61626c652d3439393038323738383539363539303234302f223e3c7370616e20636c6173733d22746578742d736d20746578742d7768697465223e436861707465722039313030323c2f7370616e3e3c2f613e3c2f6469763e",
+      "body_sha256": "f1fe11c642cd0ad4504bdc67530fb9461f2c2df52b2b105f5b92b2100c228265"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://comicasura.net",
+      "path": "/fixture-open-499082788596590240/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c6469763e3c696d6720636c6173733d226f626a6563742d636f766572206d782d6175746f22207372633d2268747470733a2f2f636f6d696361737572612e6e65742f6f776e65642d74737567692d666978747572652d70616765732f3439393038323738383539363539303234302f312e706e67223e3c2f6469763e3c6469763e3c696d6720636c6173733d226f626a6563742d636f766572206d782d6175746f22207372633d2268747470733a2f2f636f6d696361737572612e6e65742f6f776e65642d74737567692d666978747572652d70616765732f3439393038323738383539363539303234302f322e706e67223e3c2f6469763e3c6469763e3c696d6720636c6173733d226f626a6563742d636f766572206d782d6175746f22207372633d2268747470733a2f2f636f6d696361737572612e6e65742f6f776e65642d74737567692d666978747572652d70616765732f3439393038323738383539363539303234302f332e706e67223e3c2f6469763e",
+      "body_sha256": "04a34fef7c4febbf63e518e18d7a24c92ea4840329b0754fa4b6cf0243a569ef"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://comicasura.net",
+      "path": "/fixture-unavailable-499082788596590240/",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "417574686f7265642064656e696564207369626c696e6720286e6f74207265616c2070726f74656374656420636f6e74656e74292e",
+      "body_sha256": "809da8f7587ce1d503527ee59d97ac66c0fc603f8ab310e093ea49ceb9491151"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://comicasura.net",
+      "path": "/owned-tsugi-fixture-pages/499082788596590240/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63f0aa11002200065501ad673092470000000049454e44ae426082",
+      "body_sha256": "1652c55e809299ff6c9804802270cf06a77b18fed7f822053053dfceeb711116",
+      "slot": 0,
+      "expected_rgb": [
+        74,
+        124,
+        16
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://comicasura.net",
+      "path": "/owned-tsugi-fixture-pages/499082788596590240/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63d817bb0488000c74037ff90d06bf0000000049454e44ae426082",
+      "body_sha256": "91dd763519e904516df7974f0fe27e05bbb9950af4d7c7db20c685adcee35d51",
+      "slot": 1,
+      "expected_rgb": [
+        190,
+        93,
+        164
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "/manga/fixture-series-499082788596590240/",
+    "unlocked_chapter": "/fixture-open-499082788596590240/",
+    "unavailable_chapter": "/fixture-unavailable-499082788596590240/",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://comicasura.net/owned-tsugi-fixture-pages/499082788596590240/1.png",
+      "https://comicasura.net/owned-tsugi-fixture-pages/499082788596590240/2.png",
+      "https://comicasura.net/owned-tsugi-fixture-pages/499082788596590240/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

@@ -1,0 +1,166 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "standalone_direct",
+  "variant": "same_origin_direct_json",
+  "source": "7441511735692249553",
+  "package": "eu.kanade.tachiyomi.extension.en.iromanga",
+  "version_code": 106000,
+  "version_name": "1.6.0",
+  "source_ids": [
+    "7441511735692249553"
+  ],
+  "jar_sha256": "45a6d36a6be45d37a2a41393e88c5d841b8f84edfe109b0af12120946b41f305",
+  "jar_bytes": 198975,
+  "jar_asset_id": 957640837,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/19bb42f-0/tachiyomi-en.iromanga-v1.6.0.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "19bb42f91ac0fff4836cbc3b183a7eb8b944ec5c",
+    "source_and_theme_blobs": {
+      "src/en/iromanga/build.gradle.kts": "ce9a79b9e44d245eb505c4801c8dabad2530555d",
+      "src/en/iromanga/res/mipmap-hdpi/ic_launcher.png": "0f007fe146e2a0a658ca50f630b82efe87717065",
+      "src/en/iromanga/res/mipmap-mdpi/ic_launcher.png": "d138034ffc99b0a7bc8bd385b34818c4dfc1f886",
+      "src/en/iromanga/res/mipmap-xhdpi/ic_launcher.png": "2380a5b7c95ad0adc137a151d7350c7668240dba",
+      "src/en/iromanga/res/mipmap-xxhdpi/ic_launcher.png": "aa1a364b2761d2a5d72ba69d8c713bd041266d8c",
+      "src/en/iromanga/res/mipmap-xxxhdpi/ic_launcher.png": "f7f61b667c8c07e5b13c5876033c47490f72d603",
+      "src/en/iromanga/src/eu/kanade/tachiyomi/extension/en/iromanga/Dto.kt": "4569fc7c719dece6eba1af5b16f5c75b0f955de3",
+      "src/en/iromanga/src/eu/kanade/tachiyomi/extension/en/iromanga/Filters.kt": "c79b63f76069a4592fffb21e48f2d6c325afbd6f",
+      "src/en/iromanga/src/eu/kanade/tachiyomi/extension/en/iromanga/IroManga.kt": "856dd35d68d7ad1060a50839731bb2fc90d17a7d"
+    }
+  },
+  "metadata_origin": "https://iromanga.com",
+  "declared_media_origin": "https://iromanga.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored selected source only. Never production policy; no provider media bytes. Runtime acceptance pending; no source authorization inherited. Exact bounded path shape only; live routes remain unverified. Official content warning: CONTENT_WARNING_SAFE. Only original safe authored records.",
+  "required_typed_capabilities": [
+    "catalogue.exact_page",
+    "catalogue.exact_nonblank_search",
+    "exact_stored_manga_segment",
+    "exact_stored_chapter_segment",
+    "media.exact_selected_slot_independent_origin_consent",
+    "pages.exact_stored_manga_and_chapter"
+  ],
+  "catalogue": {
+    "query": "Owned fixture 249553",
+    "expected_catalogue_title": "Owned fixture title 249553",
+    "exact_manga_locator": "fixture-series-7441511735692249553",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://iromanga.com",
+      "path": "/api/browse",
+      "decoded_query": {
+        "limit": "100",
+        "page": "1"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b226861734e657874223a66616c73652c226974656d73223a5b7b22636f766572223a222f6f776e65642d74737567692d666978747572652d70616765732f373434313531313733353639323234393535332f636f7665722e77656270222c22736c7567223a22666978747572652d7365726965732d37343431353131373335363932323439353533222c227469746c65223a224f776e65642066697874757265207469746c6520323439353533227d5d7d",
+      "body_sha256": "dfe46876f4633be52b04df8752adeb07c431b7dc3cfb39876736be16af66d08e"
+    },
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://iromanga.com",
+      "path": "/api/search",
+      "decoded_query": {
+        "q": "Owned fixture 249553",
+        "limit": "100"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "5b7b22636f766572223a222f6f776e65642d74737567692d666978747572652d70616765732f373434313531313733353639323234393535332f636f7665722e77656270222c22736c7567223a22666978747572652d7365726965732d37343431353131373335363932323439353533222c227469746c65223a224f776e65642066697874757265207469746c6520323439353533227d5d",
+      "body_sha256": "108bcae1af7c4e3949ab0e96f4d1241fa5d58c257ed5295f3f98ed3272f3afef"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://iromanga.com",
+      "path": "/api/series/fixture-series-7441511735692249553",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22616c745469746c65223a6e756c6c2c2261727469737473223a5b224f776e656420617274697374225d2c22617574686f7273223a5b224f776e656420617574686f72225d2c2262616e6e6572223a6e756c6c2c22636861707465724c697374223a5b7b22636f6c6f72537461747573223a226277222c226e756d626572223a312c227075626c69736865644174223a22323032352d30312d30315430303a30303a30305a222c227469746c65223a6e756c6c7d2c7b22636f6c6f72537461747573223a226277222c226e756d626572223a322c227075626c69736865644174223a22323032352d30312d30315430303a30303a30305a222c227469746c65223a6e756c6c7d5d2c22636f6c6f72506374223a302c22636f766572223a222f6f776e65642d74737567692d666978747572652d70616765732f373434313531313733353639323234393535332f636f7665722e77656270222c2267656e726573223a5b5d2c226d656d626572436f756e74223a302c22726174696e67436f756e74223a302c2273636f7265223a6e756c6c2c2273657269616c697a6174696f6e223a6e756c6c2c22736c7567223a22666978747572652d7365726965732d37343431353131373335363932323439353533222c22737461747573223a224f6e676f696e67222c2273796e6f70736973223a22417574686f726564206f726967696e616c2066697874757265222c2274616773223a5b5d2c227469746c65223a224f776e65642066697874757265207469746c6520323439353533222c2274797065223a224d616e6761222c227669657773223a302c2279656172223a6e756c6c7d",
+      "body_sha256": "958b6b49684a7203181fb35ffa09cb57935c5eeb9ecfb176d40f6f945f01b09b"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://iromanga.com",
+      "path": "/api/series/fixture-series-7441511735692249553/chapter/1",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b227061676573223a5b7b22737263223a222f6f776e65642d74737567692d666978747572652d70616765732f373434313531313733353639323234393535332f312e706e67227d2c7b22737263223a222f6f776e65642d74737567692d666978747572652d70616765732f373434313531313733353639323234393535332f322e706e67227d2c7b22737263223a222f6f776e65642d74737567692d666978747572652d70616765732f373434313531313733353639323234393535332f332e706e67227d5d7d",
+      "body_sha256": "812ce8e6d25c3cf0941e0cc661ebcb30821a59304242d74fd3a3bfd2cb332e05"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://iromanga.com",
+      "path": "/api/series/fixture-series-7441511735692249553/chapter/2",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "4f776e656420756e617661696c61626c65207369626c696e673b206e6f20696d61676520636f6e74656e742e",
+      "body_sha256": "5c57f86227aaa5ee9990d954aa54a34112284fa3f842542500b08ff1ad643ad0"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://iromanga.com",
+      "path": "/owned-tsugi-fixture-pages/7441511735692249553/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6360ddc70a4400057f019180f6687f0000000049454e44ae426082",
+      "body_sha256": "dfad9e59d5bda0dabf0b347fb9efe3c8d71177c8f8d77a42ea909aa14060c576",
+      "slot": 0,
+      "expected_rgb": [
+        5,
+        190,
+        5
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://iromanga.com",
+      "path": "/owned-tsugi-fixture-pages/7441511735692249553/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63e8dc160b44000ba3033980e8bac00000000049454e44ae426082",
+      "body_sha256": "0d78f4b946172e6cb15942aca636fc46b6e8b2366bcfeac4fb4c2ee323545a6d",
+      "slot": 1,
+      "expected_rgb": [
+        137,
+        182,
+        93
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "fixture-series-7441511735692249553",
+    "unlocked_chapter": "fixture-series-7441511735692249553/chapter/1",
+    "unavailable_chapter": "fixture-series-7441511735692249553/chapter/2",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://iromanga.com/owned-tsugi-fixture-pages/7441511735692249553/1.png",
+      "https://iromanga.com/owned-tsugi-fixture-pages/7441511735692249553/2.png",
+      "https://iromanga.com/owned-tsugi-fixture-pages/7441511735692249553/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

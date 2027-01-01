@@ -1,0 +1,166 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "standalone_direct",
+  "variant": "direct_html",
+  "source": "2129925598322600624",
+  "package": "eu.kanade.tachiyomi.extension.en.underdogsscans",
+  "version_code": 106000,
+  "version_name": "1.6.0",
+  "source_ids": [
+    "2129925598322600624"
+  ],
+  "jar_sha256": "c8e80e1f6dbe9051094a661f14210e09ab177ea346663c2455ea32f45c73749e",
+  "jar_bytes": 220860,
+  "jar_asset_id": 957659108,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/19bb42f-1/tachiyomi-en.underdogsscans-v1.6.0.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "19bb42f91ac0fff4836cbc3b183a7eb8b944ec5c",
+    "source_and_theme_blobs": {
+      "src/en/underdogsscans/build.gradle.kts": "75ce647c1e5907f37afc11b5acba95809552bc17",
+      "src/en/underdogsscans/res/mipmap-hdpi/ic_launcher.png": "f59b981708785c017ee4904772071ead432ff074",
+      "src/en/underdogsscans/res/mipmap-mdpi/ic_launcher.png": "8a2be0c5caddfe735d97b9bbcf61ef44065838e3",
+      "src/en/underdogsscans/res/mipmap-xhdpi/ic_launcher.png": "c2a9d100d1d302f8a03c2f9f165497c2a4ffb3c3",
+      "src/en/underdogsscans/res/mipmap-xxhdpi/ic_launcher.png": "210d3a389a2dcfbd25e53c5cae3b724fd3e7a5bb",
+      "src/en/underdogsscans/res/mipmap-xxxhdpi/ic_launcher.png": "d8f091c2fc17873d3f847f808870733886537830",
+      "src/en/underdogsscans/src/eu/kanade/tachiyomi/extension/en/underdogsscans/Dto.kt": "a1165591e159fdb03f82f942f113fb74f4a011cf",
+      "src/en/underdogsscans/src/eu/kanade/tachiyomi/extension/en/underdogsscans/Filters.kt": "c2cd16e3461ea2935641fb13c1a3ce57f0663c73",
+      "src/en/underdogsscans/src/eu/kanade/tachiyomi/extension/en/underdogsscans/UnderDogsScans.kt": "3ce20303d3ef095fa5fe8b8ce3084b8fbd0d9efa"
+    }
+  },
+  "metadata_origin": "https://underdogsscan.com",
+  "declared_media_origin": "https://underdogsscan.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored selected source only. Never production policy; no provider media bytes. Runtime acceptance pending; no source authorization inherited. Exact bounded path shape only; live routes remain unverified. Official content warning: CONTENT_WARNING_MIXED. Only original safe authored records.",
+  "required_typed_capabilities": [
+    "catalogue.exact_page",
+    "catalogue.exact_nonblank_search",
+    "exact_stored_manga_segment",
+    "exact_stored_chapter_segment",
+    "media.exact_selected_slot_independent_origin_consent",
+    "pages.exact_stored_manga_and_chapter"
+  ],
+  "catalogue": {
+    "query": "Owned fixture 600624",
+    "expected_catalogue_title": "Owned fixture title 600624",
+    "exact_manga_locator": "fixture-series-2129925598322600624",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://underdogsscan.com",
+      "path": "/search",
+      "decoded_query": {
+        "page": "1",
+        "sort": "rating_desc"
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c6120636c6173733d22636172642d7365726965732220687265663d2268747470733a2f2f756e646572646f67737363616e2e636f6d2f7365726965732f666978747572652d7365726965732d32313239393235353938333232363030363234223e3c7370616e20636c6173733d22636172642d7469746c65223e4f776e65642066697874757265207469746c65203630303632343c2f7370616e3e3c696d67207372633d2268747470733a2f2f756e646572646f67737363616e2e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f323132393932353539383332323630303632342f636f7665722e706e67223e3c2f613e",
+      "body_sha256": "f853c6fde2361f23bf0322021ec99e7d7fcf8e0924e377d2ec445af2dfbd304b"
+    },
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://underdogsscan.com",
+      "path": "/search",
+      "decoded_query": {
+        "page": "1",
+        "q": "Owned fixture 600624"
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c6120636c6173733d22636172642d7365726965732220687265663d2268747470733a2f2f756e646572646f67737363616e2e636f6d2f7365726965732f666978747572652d7365726965732d32313239393235353938333232363030363234223e3c7370616e20636c6173733d22636172642d7469746c65223e4f776e65642066697874757265207469746c65203630303632343c2f7370616e3e3c696d67207372633d2268747470733a2f2f756e646572646f67737363616e2e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f323132393932353539383332323630303632342f636f7665722e706e67223e3c2f613e",
+      "body_sha256": "f853c6fde2361f23bf0322021ec99e7d7fcf8e0924e377d2ec445af2dfbd304b"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://underdogsscan.com",
+      "path": "/series/fixture-series-2129925598322600624",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c683120636c6173733d22736865726f2d7469746c65223e4f776e65642066697874757265207469746c65203630303632343c2f68313e3c64697620636c6173733d22736865726f2d636f766572223e3c696d67207372633d2268747470733a2f2f756e646572646f67737363616e2e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f323132393932353539383332323630303632342f636f7665722e706e67223e3c2f6469763e3c7370616e20636c6173733d22736865726f2d74797065223e4d616e67613c2f7370616e3e3c7370616e20636c6173733d22736865726f2d737461747573223e4f6e676f696e673c2f7370616e3e3c702069643d2273796e6f70736973223e4f776e65642066697874757265207265636f72643c2f703e3c6120636c6173733d227363682d726f772220687265663d2268747470733a2f2f756e646572646f67737363616e2e636f6d2f726561642f666978747572652d7365726965732d323132393932353539383332323630303632342f32223e3c7370616e20636c6173733d227363682d7469746c65223e4368617074657220323c2f7370616e3e3c7370616e20636c6173733d227363682d6d657461223e326d6f2061676f20c2b7203320706167657320c2b72033382076696577733c2f7370616e3e3c2f613e3c6120636c6173733d227363682d726f772220687265663d2268747470733a2f2f756e646572646f67737363616e2e636f6d2f726561642f666978747572652d7365726965732d323132393932353539383332323630303632342f31223e3c7370616e20636c6173733d227363682d7469746c65223e4368617074657220313c2f7370616e3e3c7370616e20636c6173733d227363682d6d657461223e326d6f2061676f20c2b7203320706167657320c2b72033382076696577733c2f7370616e3e3c2f613e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "e3f3b11a53431a2acc6280a172905d9c7f376313b7dddd2ca28281a9ba86c673"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://underdogsscan.com",
+      "path": "/read/fixture-series-2129925598322600624/1",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c64697620636c6173733d227265616465722d70616765223e3c696d6720646174612d7372633d2268747470733a2f2f756e646572646f67737363616e2e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f323132393932353539383332323630303632342f312e706e67223e3c2f6469763e3c64697620636c6173733d227265616465722d70616765223e3c696d6720646174612d7372633d2268747470733a2f2f756e646572646f67737363616e2e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f323132393932353539383332323630303632342f322e706e67223e3c2f6469763e3c64697620636c6173733d227265616465722d70616765223e3c696d6720646174612d7372633d2268747470733a2f2f756e646572646f67737363616e2e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f323132393932353539383332323630303632342f332e706e67223e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "c0c5fa61e3e4049233d979e19bbae742cf2f8609a3936119cb514681eb203223"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://underdogsscan.com",
+      "path": "/read/fixture-series-2129925598322600624/2",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "4f776e656420756e617661696c61626c65207369626c696e673b206e6f20696d61676520636f6e74656e742e",
+      "body_sha256": "5c57f86227aaa5ee9990d954aa54a34112284fa3f842542500b08ff1ad643ad0"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://underdogsscan.com",
+      "path": "/owned-tsugi-fixture-pages/2129925598322600624/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63c85ba00944000912026fbf0183b30000000049454e44ae426082",
+      "body_sha256": "4faacb1ff6bd8e3f42750e3577f39290bf72f4fd27a91c266efb22d1c2139471",
+      "slot": 0,
+      "expected_rgb": [
+        110,
+        160,
+        41
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://underdogsscan.com",
+      "path": "/owned-tsugi-fixture-pages/2129925598322600624/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63782bba0e88000c550361330a71cc0000000049454e44ae426082",
+      "body_sha256": "9e26f9d2d2e7b9358e47744d11203f3cc15fdca5d4f983b39e5c07b5d06ad5c5",
+      "slot": 1,
+      "expected_rgb": [
+        237,
+        21,
+        174
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "fixture-series-2129925598322600624",
+    "unlocked_chapter": "1",
+    "unavailable_chapter": "2",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://underdogsscan.com/owned-tsugi-fixture-pages/2129925598322600624/1.png",
+      "https://underdogsscan.com/owned-tsugi-fixture-pages/2129925598322600624/2.png",
+      "https://underdogsscan.com/owned-tsugi-fixture-pages/2129925598322600624/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

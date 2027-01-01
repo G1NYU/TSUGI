@@ -1,0 +1,160 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "mangathemesia",
+  "variant": "base_html_rate_limit_only",
+  "source": "6479744508771928030",
+  "package": "eu.kanade.tachiyomi.extension.tr.mangakusu",
+  "version_code": 106004,
+  "version_name": "1.6.4",
+  "source_ids": [
+    "6479744508771928030"
+  ],
+  "jar_sha256": "da674d2d42f83edc650666b6f5072b4eeda46b5cdabc3dc417bc06fa5faac8ea",
+  "jar_bytes": 168098,
+  "jar_asset_id": 957720080,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/19bb42f-2/tachiyomi-tr.mangakusu-v1.6.4.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "19bb42f91ac0fff4836cbc3b183a7eb8b944ec5c",
+    "source_and_theme_blobs": {
+      "lib-multisrc/mangathemesia/build.gradle.kts": "8940a98c38a226ab804043aa80abefd819f6207b",
+      "lib-multisrc/mangathemesia/src/eu/kanade/tachiyomi/multisrc/mangathemesia/MangaThemesia.kt": "a29d0d80873352be90c684ea49652a730bfb444e",
+      "lib-multisrc/mangathemesia/src/eu/kanade/tachiyomi/multisrc/mangathemesia/MangaThemesiaAlt.kt": "2d391383958c856f5723dfd072942684a7767fb0",
+      "lib-multisrc/mangathemesia/src/eu/kanade/tachiyomi/multisrc/mangathemesia/MangaThemesiaPaidChapterHelper.kt": "52d42803bbc63ae6da36347896d84b8199973f7f",
+      "src/tr/mangakusu/build.gradle.kts": "1abcee1aa2e0d7bfbb292ff68780c76cd597e768",
+      "src/tr/mangakusu/src/eu/kanade/tachiyomi/extension/tr/mangakusu/MangaKusu.kt": "d290db035db087747c73e4db8c015b85d868b89b"
+    }
+  },
+  "metadata_origin": "https://mangakusu.com",
+  "declared_media_origin": "https://mangakusu.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored callback only. Never production policy; no provider media bytes. Runtime execution pending. No source authorization inherited.",
+  "required_typed_capabilities": [
+    "three_per_second_subclass_rate_limit_or_stricter",
+    "same GET route grammar already seen in second-family",
+    "no view-count POST"
+  ],
+  "catalogue": {
+    "query": "Owned fixture title 928030",
+    "expected_catalogue_title": "Owned fixture title 928030",
+    "exact_manga_locator": "/manga/fixture-series-6479744508771928030/",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://mangakusu.com",
+      "path": "/manga/",
+      "decoded_query": {
+        "page": "1",
+        "order": "popular"
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c64697620636c6173733d226c697374757064223e3c64697620636c6173733d226273223e3c64697620636c6173733d22627378223e3c6120687265663d2268747470733a2f2f6d616e67616b7573752e636f6d2f6d616e67612f666978747572652d7365726965732d363437393734343530383737313932383033302f22207469746c653d224f776e65642066697874757265207469746c6520393238303330223e3c696d67207372633d2268747470733a2f2f6d616e67616b7573752e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f363437393734343530383737313932383033302f636f7665722e706e67223e3c2f613e3c2f6469763e3c2f6469763e3c2f6469763e",
+      "body_sha256": "4469d2d2c9638461e40b92001e2948db9c912e3e217c678110b6f780e00df723"
+    },
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://mangakusu.com",
+      "path": "/manga/",
+      "decoded_query": {
+        "title": "Owned fixture title 928030",
+        "page": "1"
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c64697620636c6173733d226c697374757064223e3c64697620636c6173733d226273223e3c64697620636c6173733d22627378223e3c6120687265663d2268747470733a2f2f6d616e67616b7573752e636f6d2f6d616e67612f666978747572652d7365726965732d363437393734343530383737313932383033302f22207469746c653d224f776e65642066697874757265207469746c6520393238303330223e3c696d67207372633d2268747470733a2f2f6d616e67616b7573752e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f363437393734343530383737313932383033302f636f7665722e706e67223e3c2f613e3c2f6469763e3c2f6469763e3c2f6469763e",
+      "body_sha256": "4469d2d2c9638461e40b92001e2948db9c912e3e217c678110b6f780e00df723"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://mangakusu.com",
+      "path": "/manga/fixture-series-6479744508771928030/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c64697620636c6173733d22626967636f6e74656e74223e3c683120636c6173733d22656e7472792d7469746c65223e4f776e65642066697874757265207469746c65203932383033303c2f68313e3c64697620636c6173733d227468756d62223e3c696d67207372633d2268747470733a2f2f6d616e67616b7573752e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f363437393734343530383737313932383033302f636f7665722e706e67223e3c2f6469763e3c64697620636c6173733d2264657363223e4f726967696e616c20617574686f72656420666978747572652e3c2f6469763e3c2f6469763e3c6469762069643d22636861707465726c697374223e3c756c3e3c6c693e3c6120687265663d2268747470733a2f2f6d616e67616b7573752e636f6d2f666978747572652d6f70656e2d363437393734343530383737313932383033302f223e3c7370616e20636c6173733d22636861707465726e756d223e436861707465722039313030313c2f7370616e3e3c7370616e20636c6173733d226368617074657264617465223e4a616e7561727920312c20323032353c2f7370616e3e3c2f613e3c2f6c693e3c6c693e3c6120687265663d2268747470733a2f2f6d616e67616b7573752e636f6d2f666978747572652d756e617661696c61626c652d363437393734343530383737313932383033302f223e3c7370616e20636c6173733d22636861707465726e756d223e436861707465722039313030323c2f7370616e3e3c7370616e20636c6173733d226368617074657264617465223e4a616e7561727920312c20323032353c2f7370616e3e3c2f613e3c2f6c693e3c2f756c3e3c2f6469763e",
+      "body_sha256": "ffc0cb98692be304e7b8443e316faff2242f66c58297d22a46c6d5caa42ba40f"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://mangakusu.com",
+      "path": "/fixture-open-6479744508771928030/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c6469762069643d2272656164657261726561223e3c696d67207372633d2268747470733a2f2f6d616e67616b7573752e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f363437393734343530383737313932383033302f312e706e67223e3c696d67207372633d2268747470733a2f2f6d616e67616b7573752e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f363437393734343530383737313932383033302f322e706e67223e3c696d67207372633d2268747470733a2f2f6d616e67616b7573752e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f363437393734343530383737313932383033302f332e706e67223e3c2f6469763e",
+      "body_sha256": "d26dfaab27439916a357b60426f31f7eb2f24e512185f2d0ced28f4ccac5e358"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://mangakusu.com",
+      "path": "/fixture-unavailable-6479744508771928030/",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "417574686f7265642064656e696564207369626c696e6720286e6f74207265616c2070726f74656374656420636f6e74656e74292e",
+      "body_sha256": "809da8f7587ce1d503527ee59d97ac66c0fc603f8ab310e093ea49ceb9491151"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://mangakusu.com",
+      "path": "/owned-tsugi-fixture-pages/6479744508771928030/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6398fba11688000e8d041554b54db10000000049454e44ae426082",
+      "body_sha256": "0bf99da3957b1d210a022139230c8350a4221a25a244c7873d171fdc1e69fc8b",
+      "slot": 0,
+      "expected_rgb": [
+        157,
+        240,
+        125
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://mangakusu.com",
+      "path": "/owned-tsugi-fixture-pages/6479744508771928030/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63903762012200029000abe1dbf9110000000049454e44ae426082",
+      "body_sha256": "a27c27f2ed77725aaa5e2340bac04205d131fb4491c2e6f530c1acbf13bd2d06",
+      "slot": 1,
+      "expected_rgb": [
+        31,
+        50,
+        4
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "/manga/fixture-series-6479744508771928030/",
+    "unlocked_chapter": "/fixture-open-6479744508771928030/",
+    "unavailable_chapter": "/fixture-unavailable-6479744508771928030/",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://mangakusu.com/owned-tsugi-fixture-pages/6479744508771928030/1.png",
+      "https://mangakusu.com/owned-tsugi-fixture-pages/6479744508771928030/2.png",
+      "https://mangakusu.com/owned-tsugi-fixture-pages/6479744508771928030/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

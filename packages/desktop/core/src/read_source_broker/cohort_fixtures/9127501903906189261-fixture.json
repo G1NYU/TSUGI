@@ -1,0 +1,155 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "standalone",
+  "variant": "direct_html_slug_numeric_chapter",
+  "source": "9127501903906189261",
+  "package": "eu.kanade.tachiyomi.extension.en.mangacherri",
+  "version_code": 106002,
+  "version_name": "1.6.2",
+  "source_ids": [
+    "9127501903906189261"
+  ],
+  "jar_sha256": "dcb354d51fe15882f07135f847dc61fb5d9ffeefd0148dc0f65f32db93fc1c72",
+  "jar_bytes": 163889,
+  "jar_asset_id": 957644464,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/19bb42f-0/tachiyomi-en.mangacherri-v1.6.2.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "19bb42f91ac0fff4836cbc3b183a7eb8b944ec5c",
+    "source_and_theme_blobs": {
+      "src/en/mangacherri/build.gradle.kts": "fd9a564759ff97ebda07b088609e8124bb254ee0",
+      "src/en/mangacherri/src/eu/kanade/tachiyomi/extension/en/mangacherri/Filters.kt": "e9443fd287540851e9373b6bfec47f920c513ce3",
+      "src/en/mangacherri/src/eu/kanade/tachiyomi/extension/en/mangacherri/MangaCherri.kt": "1de8c97a154efee16b3b1a91dd0fc4f10f45af03"
+    }
+  },
+  "metadata_origin": "https://mangacherri.com",
+  "declared_media_origin": "https://mangacherri.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored callback only. Never production policy; no provider media bytes. Runtime execution pending. No source authorization inherited.",
+  "required_typed_capabilities": [
+    "page1 only (optional page>1 not reviewed)",
+    "exact returned chapter numeric id and fixed title/read prefix"
+  ],
+  "catalogue": {
+    "query": "Owned fixture title 189261",
+    "expected_catalogue_title": "Owned fixture title 189261",
+    "exact_manga_locator": "fixture-series-9127501903906189261",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://mangacherri.com",
+      "path": "/manga",
+      "decoded_query": {
+        "sort": "popular"
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c61727469636c6520636c6173733d226368657272692d6c6973742d63617264223e3c68323e3c6120687265663d222f7469746c652f666978747572652d7365726965732d39313237353031393033393036313839323631223e4f776e65642066697874757265207469746c65203138393236313c2f613e3c2f68323e3c696d67207372633d2268747470733a2f2f6d616e67616368657272692e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f393132373530313930333930363138393236312f636f7665722e706e67223e3c2f61727469636c653e",
+      "body_sha256": "c2735073cb7937eb1813e7a7df581cec6077f7801058709944e2e2550ade94fb"
+    },
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://mangacherri.com",
+      "path": "/manga",
+      "decoded_query": {
+        "q": "Owned fixture title 189261",
+        "sort": "popular"
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c61727469636c6520636c6173733d226368657272692d6c6973742d63617264223e3c68323e3c6120687265663d222f7469746c652f666978747572652d7365726965732d39313237353031393033393036313839323631223e4f776e65642066697874757265207469746c65203138393236313c2f613e3c2f68323e3c696d67207372633d2268747470733a2f2f6d616e67616368657272692e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f393132373530313930333930363138393236312f636f7665722e706e67223e3c2f61727469636c653e",
+      "body_sha256": "c2735073cb7937eb1813e7a7df581cec6077f7801058709944e2e2550ade94fb"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://mangacherri.com",
+      "path": "/title/fixture-series-9127501903906189261",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c64697620636c6173733d226368657272692d64657461696c223e3c68313e4f776e65642066697874757265207469746c65203138393236313c2f68313e3c64697620636c6173733d226368657272692d64657461696c5f5f636f766572223e3c696d67207372633d2268747470733a2f2f6d616e67616368657272692e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f393132373530313930333930363138393236312f636f7665722e706e67223e3c2f6469763e3c7020636c6173733d226368657272692d64657461696c5f5f6465736372697074696f6e223e4f726967696e616c20617574686f72656420666978747572653c2f703e3c2f6469763e3c64697620646174612d636861707465722d6c6973743e3c6120646174612d636861707465722d726f7720687265663d222f726561642f393130313839323631223e3c7374726f6e673e436861707465722039313030313c2f7374726f6e673e3c2f613e3c6120646174612d636861707465722d726f7720687265663d222f726561642f393230313839323631223e3c7374726f6e673e436861707465722039313030323c2f7374726f6e673e3c2f613e3c2f6469763e",
+      "body_sha256": "03688c712daec635863c424ace5101e471d4b46f392fb5a286bfe8ea578cf820"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://mangacherri.com",
+      "path": "/read/910189261",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c64697620646174612d6368657272692d7265616465723e3c696d6720646174612d706167653d223022207372633d2268747470733a2f2f6d616e67616368657272692e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f393132373530313930333930363138393236312f312e706e67223e3c696d6720646174612d706167653d223122207372633d2268747470733a2f2f6d616e67616368657272692e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f393132373530313930333930363138393236312f322e706e67223e3c696d6720646174612d706167653d223222207372633d2268747470733a2f2f6d616e67616368657272692e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f393132373530313930333930363138393236312f332e706e67223e3c2f6469763e",
+      "body_sha256": "e2415c477ab99a5ddedebc62be689357eb830611ee45020788da753cfb6de6af"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://mangacherri.com",
+      "path": "/read/920189261",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "417574686f7265642064656e696564207369626c696e6720286e6f74207265616c2070726f74656374656420636f6e74656e74292e",
+      "body_sha256": "809da8f7587ce1d503527ee59d97ac66c0fc603f8ab310e093ea49ceb9491151"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://mangacherri.com",
+      "path": "/owned-tsugi-fixture-pages/9127501903906189261/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63e83de60844000bab0329708260630000000049454e44ae426082",
+      "body_sha256": "410debcf4a959a86c2ae98db531566ca6e797897f8fa68771d26ad695f32c33e",
+      "slot": 0,
+      "expected_rgb": [
+        141,
+        198,
+        65
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://mangacherri.com",
+      "path": "/owned-tsugi-fixture-pages/9127501903906189261/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000e49444154789c6338f9620b10010010f404cbf0868fc60000000049454e44ae426082",
+      "body_sha256": "322df00e11071b76511e66e80a101ba3d6c493fceb5fa89933ce15b72ec8c51f",
+      "slot": 1,
+      "expected_rgb": [
+        201,
+        232,
+        180
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "fixture-series-9127501903906189261",
+    "unlocked_chapter": "910189261",
+    "unavailable_chapter": "920189261",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://mangacherri.com/owned-tsugi-fixture-pages/9127501903906189261/1.png",
+      "https://mangacherri.com/owned-tsugi-fixture-pages/9127501903906189261/2.png",
+      "https://mangacherri.com/owned-tsugi-fixture-pages/9127501903906189261/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

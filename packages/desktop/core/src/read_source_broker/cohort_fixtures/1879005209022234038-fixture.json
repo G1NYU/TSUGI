@@ -1,0 +1,159 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "standalone",
+  "variant": "exact_catalogue_listing_and_search_html",
+  "source": "1879005209022234038",
+  "package": "eu.kanade.tachiyomi.extension.en.kaliscansorg",
+  "version_code": 106002,
+  "version_name": "1.6.2",
+  "source_ids": [
+    "1879005209022234038"
+  ],
+  "jar_sha256": "7cc4311193c0beb1e2a1733829d8613f98310a1efd2bbca93fbfd3daf3d0b579",
+  "jar_bytes": 167157,
+  "jar_asset_id": 957640988,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/19bb42f-0/tachiyomi-en.kaliscansorg-v1.6.2.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "19bb42f91ac0fff4836cbc3b183a7eb8b944ec5c",
+    "source_and_theme_blobs": {
+      "src/en/kaliscansorg/build.gradle.kts": "c8bf17573e9e05224d1fbd9f7c9c8f174f886c11",
+      "src/en/kaliscansorg/src/eu/kanade/tachiyomi/extension/en/kaliscansorg/Dto.kt": "a06d6d4ffa7971cd9ecc7f98915c55744d8c10fe",
+      "src/en/kaliscansorg/src/eu/kanade/tachiyomi/extension/en/kaliscansorg/Filters.kt": "3dd71df6fc00f230b8d0a4e060c3a261d8b22ec3",
+      "src/en/kaliscansorg/src/eu/kanade/tachiyomi/extension/en/kaliscansorg/KaliScansOrg.kt": "97dfaa248c7afd9aba238581ed32b7fe266aae64"
+    }
+  },
+  "metadata_origin": "https://kaliscans.org",
+  "declared_media_origin": "https://kaliscans.org",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored callback only. Never production policy; no provider media bytes. Runtime execution pending. No source authorization inherited.",
+  "required_typed_capabilities": [
+    "2 requests/sec or stricter",
+    "exact search defaults all/views",
+    "no referer per released source; no new headers"
+  ],
+  "catalogue": {
+    "query": "Owned fixture title 234038",
+    "expected_catalogue_title": "Owned fixture title 234038",
+    "exact_manga_locator": "fixture-series-1879005209022234038",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://kaliscans.org",
+      "path": "/popular",
+      "decoded_query": {
+        "page": "1"
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c64697620636c6173733d22626f6f6b2d6974656d223e3c68333e3c6120687265663d222f7365726965732f666978747572652d7365726965732d31383739303035323039303232323334303338223e4f776e65642066697874757265207469746c65203233343033383c2f613e3c2f68333e3c64697620636c6173733d227468756d62223e3c696d6720646174612d7372633d2268747470733a2f2f6b616c697363616e732e6f72672f6f776e65642d74737567692d666978747572652d70616765732f313837393030353230393032323233343033382f636f7665722e706e67223e3c2f6469763e3c2f6469763e",
+      "body_sha256": "2f682133b745a501dc9d483cf823abc29afad498ee3ee5cb5ad7448147fdc8b3"
+    },
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://kaliscans.org",
+      "path": "/search",
+      "decoded_query": {
+        "q": "Owned fixture title 234038",
+        "status": "all",
+        "sort": "views",
+        "page": "1"
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c64697620636c6173733d22626f6f6b2d6974656d223e3c68333e3c6120687265663d222f7365726965732f666978747572652d7365726965732d31383739303035323039303232323334303338223e4f776e65642066697874757265207469746c65203233343033383c2f613e3c2f68333e3c64697620636c6173733d227468756d62223e3c696d6720646174612d7372633d2268747470733a2f2f6b616c697363616e732e6f72672f6f776e65642d74737567692d666978747572652d70616765732f313837393030353230393032323233343033382f636f7665722e706e67223e3c2f6469763e3c2f6469763e",
+      "body_sha256": "2f682133b745a501dc9d483cf823abc29afad498ee3ee5cb5ad7448147fdc8b3"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://kaliscans.org",
+      "path": "/series/fixture-series-1879005209022234038",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c64697620636c6173733d22626f6f6b2d696e666f223e3c64697620636c6173733d226e616d65223e3c68313e4f776e65642066697874757265207469746c65203233343033383c2f68313e3c2f6469763e3c6469762069643d22636f766572223e3c696d6720646174612d7372633d2268747470733a2f2f6b616c697363616e732e6f72672f6f776e65642d74737567692d666978747572652d70616765732f313837393030353230393032323233343033382f636f7665722e706e67223e3c2f6469763e3c2f6469763e3c756c2069643d22636861707465722d6c697374223e3c6c693e3c6120687265663d222f7365726965732f666978747572652d7365726965732d313837393030353230393032323233343033382f666978747572652d6f70656e223e3c7370616e20636c6173733d22636861707465722d7469746c65223e436861707465722039313030313c2f7370616e3e3c2f613e3c2f6c693e3c6c693e3c6120687265663d222f7365726965732f666978747572652d7365726965732d313837393030353230393032323233343033382f666978747572652d756e617661696c61626c65223e3c7370616e20636c6173733d22636861707465722d7469746c65223e436861707465722039313030323c2f7370616e3e3c2f613e3c2f6c693e3c2f756c3e",
+      "body_sha256": "0fcdf98c018673c4607b7fb871a438731691345730069dbb0d4aea5bb3b6558d"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://kaliscans.org",
+      "path": "/series/fixture-series-1879005209022234038/fixture-open",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c6469762069643d22636861707465722d696d61676573223e3c696d67207372633d2268747470733a2f2f6b616c697363616e732e6f72672f6f776e65642d74737567692d666978747572652d70616765732f313837393030353230393032323233343033382f312e706e67223e3c696d67207372633d2268747470733a2f2f6b616c697363616e732e6f72672f6f776e65642d74737567692d666978747572652d70616765732f313837393030353230393032323233343033382f322e706e67223e3c696d67207372633d2268747470733a2f2f6b616c697363616e732e6f72672f6f776e65642d74737567692d666978747572652d70616765732f313837393030353230393032323233343033382f332e706e67223e3c2f6469763e",
+      "body_sha256": "1bd666b3bf3a6f0e20b3c83e8462d275bb0611bb8a073e71bf07b0ec140a48a0"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://kaliscans.org",
+      "path": "/series/fixture-series-1879005209022234038/fixture-unavailable",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "417574686f7265642064656e696564207369626c696e6720286e6f74207265616c2070726f74656374656420636f6e74656e74292e",
+      "body_sha256": "809da8f7587ce1d503527ee59d97ac66c0fc603f8ab310e093ea49ceb9491151"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://kaliscans.org",
+      "path": "/owned-tsugi-fixture-pages/1879005209022234038/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6368ad70002200093c027b9694536d0000000049454e44ae426082",
+      "body_sha256": "304bba91e67f751d7ecbe9d90fe53d63ebcc9a9a95042faab726cf6925fbf3cb",
+      "slot": 0,
+      "expected_rgb": [
+        133,
+        120,
+        64
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://kaliscans.org",
+      "path": "/owned-tsugi-fixture-pages/1879005209022234038/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63e0fe710b88000b7403bb084ce6c50000000049454e44ae426082",
+      "body_sha256": "f4279b2f5baf45d8fc0c57aa05cd935a53710279169641d61e8489d8328c91be",
+      "slot": 1,
+      "expected_rgb": [
+        11,
+        248,
+        218
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "fixture-series-1879005209022234038",
+    "unlocked_chapter": "fixture-series-1879005209022234038/fixture-open",
+    "unavailable_chapter": "fixture-series-1879005209022234038/fixture-unavailable",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://kaliscans.org/owned-tsugi-fixture-pages/1879005209022234038/1.png",
+      "https://kaliscans.org/owned-tsugi-fixture-pages/1879005209022234038/2.png",
+      "https://kaliscans.org/owned-tsugi-fixture-pages/1879005209022234038/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

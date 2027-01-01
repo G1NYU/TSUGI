@@ -175,7 +175,7 @@ fn reopen(state:&mut NativeReaderState,host:&mut NativeContainedHost,b:&Arc<Mani
 #[ignore="requires exact immutable signed distribution, ordinary hosted Windows and independently verified no-egress firewall"]
 fn actual_generic_cohort_selected_source(){
     let key=std::env::var("TSUGI_COHORT_SOURCE").expect("exact source ID");
-    let pin=f::SECOND_CASES.iter().find(|p|p.source==key).expect("exact admitted authored case");
+    let pin=f::THIRD_CASES.iter().find(|p|p.source==key).expect("exact admitted authored case");
     let mut receipt=json!({"source":pin.source,"family":pin.family,"package":pin.package,"version":pin.version,"asset_id":pin.asset_id,"jar_size":pin.size,"jar_sha256":pin.jar_sha,"fixture_sha256":pin.fixture_sha,"policy_sha256":pin.policy_sha,"live_provider":false,"rendered_ui":false,"activated":false,"popular_executed":false,"catalogue_mode":"unassigned","unavailable_mode":"unassigned","stages":{"signed_artifact":false,"closed_full_factory":false,"selected_source":false,"test_metadata_approval":false,"catalogue_scope_verified":false,"search_exact_unique_title_locator":false,"details_and_chapter_list":false,"exact_manifest":false,"first_native_decode":false,"middle_native_decode":false,"saved_partial_not_finished":false,"unavailable_exact_no_media":false,"first_host_reaped":false,"reopened_host_reaped":false,"fresh_reopen_exact_middle":false,"no_activation_or_durable_grant":false},"cleanup":false});
     let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(||->R<()>{
         let data=Arc::new(Fixture::load(pin)?);

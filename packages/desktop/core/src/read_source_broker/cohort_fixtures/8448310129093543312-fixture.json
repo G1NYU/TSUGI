@@ -1,0 +1,155 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "standalone",
+  "variant": "direct_html_picture_data_src",
+  "source": "8448310129093543312",
+  "package": "eu.kanade.tachiyomi.extension.en.mangapill",
+  "version_code": 106001,
+  "version_name": "1.6.1",
+  "source_ids": [
+    "8448310129093543312"
+  ],
+  "jar_sha256": "440d68a6b2cf24e1c635a94cd168637c8a8055c4cf54ab2d516e577366c3e134",
+  "jar_bytes": 136418,
+  "jar_asset_id": 957647983,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/19bb42f-0/tachiyomi-en.mangapill-v1.6.1.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "19bb42f91ac0fff4836cbc3b183a7eb8b944ec5c",
+    "source_and_theme_blobs": {
+      "src/en/mangapill/build.gradle.kts": "300b5db7c8ba0a5420dd64b6340df07b815c747e",
+      "src/en/mangapill/src/eu/kanade/tachiyomi/extension/en/mangapill/Filters.kt": "b320ff4ebc92a1fbef93107f29619ea0bef6c70a",
+      "src/en/mangapill/src/eu/kanade/tachiyomi/extension/en/mangapill/MangaPill.kt": "1789830172b1e40166148d0fec837977e7727cf1"
+    }
+  },
+  "metadata_origin": "https://mangapill.com",
+  "declared_media_origin": "https://mangapill.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored callback only. Never production policy; no provider media bytes. Runtime execution pending. No source authorization inherited.",
+  "required_typed_capabilities": [
+    "default empty status/type query (if bridge calls no filters, separately review absent parameters)",
+    "exact stored manga/chapter paths"
+  ],
+  "catalogue": {
+    "query": "Owned fixture title 543312",
+    "expected_catalogue_title": "Owned fixture title 543312",
+    "exact_manga_locator": "/manga/fixture-series-8448310129093543312",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://mangapill.com",
+      "path": "/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c6469763e3c68343e5472656e64696e673c2f68343e3c64697620636c6173733d2267726964223e3c6469763e3c6120687265663d222f6d616e67612f666978747572652d7365726965732d38343438333130313239303933353433333132223e3c64697620636c6173733d226c696e652d636c616d702d32223e4f776e65642066697874757265207469746c65203534333331323c2f6469763e3c696d6720646174612d7372633d2268747470733a2f2f6d616e676170696c6c2e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f383434383331303132393039333534333331322f636f7665722e706e67223e3c2f613e3c2f6469763e3c2f6469763e3c2f6469763e",
+      "body_sha256": "d60661c7c721b64e976eae1938354424d194a793a336438e6659f59f84107810"
+    },
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://mangapill.com",
+      "path": "/search",
+      "decoded_query": {
+        "page": "1",
+        "q": "Owned fixture title 543312",
+        "status": "",
+        "type": ""
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c6469763e3c68343e5472656e64696e673c2f68343e3c64697620636c6173733d2267726964223e3c6469763e3c6120687265663d222f6d616e67612f666978747572652d7365726965732d38343438333130313239303933353433333132223e3c64697620636c6173733d226c696e652d636c616d702d32223e4f776e65642066697874757265207469746c65203534333331323c2f6469763e3c696d6720646174612d7372633d2268747470733a2f2f6d616e676170696c6c2e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f383434383331303132393039333534333331322f636f7665722e706e67223e3c2f613e3c2f6469763e3c2f6469763e3c2f6469763e",
+      "body_sha256": "d60661c7c721b64e976eae1938354424d194a793a336438e6659f59f84107810"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://mangapill.com",
+      "path": "/manga/fixture-series-8448310129093543312",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c64697620636c6173733d22636f6e7461696e6572223e3c6469763e3c6469763e3c696d6720646174612d7372633d2268747470733a2f2f6d616e676170696c6c2e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f383434383331303132393039333534333331322f636f7665722e706e67223e3c2f6469763e3c6469763e3c6469763e3c2f6469763e3c6469763e3c703e4f726967696e616c20617574686f72656420666978747572653c2f703e3c2f6469763e3c2f6469763e3c2f6469763e3c2f6469763e3c6469762069643d226368617074657273223e3c6469763e3c6120687265663d222f63686170746572732f666978747572652d7365726965732d383434383331303132393039333534333331322f666978747572652d6f70656e223e436861707465722039313030313c2f613e3c2f6469763e3c6469763e3c6120687265663d222f63686170746572732f666978747572652d7365726965732d383434383331303132393039333534333331322f666978747572652d756e617661696c61626c65223e436861707465722039313030323c2f613e3c2f6469763e3c2f6469763e",
+      "body_sha256": "62022577e0f6de3b10a0d21325afd83b3599b8d2ec60ab5f36c6003e819cc47d"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://mangapill.com",
+      "path": "/chapters/fixture-series-8448310129093543312/fixture-open",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c706963747572653e3c696d6720646174612d7372633d2268747470733a2f2f6d616e676170696c6c2e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f383434383331303132393039333534333331322f312e706e67223e3c2f706963747572653e3c706963747572653e3c696d6720646174612d7372633d2268747470733a2f2f6d616e676170696c6c2e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f383434383331303132393039333534333331322f322e706e67223e3c2f706963747572653e3c706963747572653e3c696d6720646174612d7372633d2268747470733a2f2f6d616e676170696c6c2e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f383434383331303132393039333534333331322f332e706e67223e3c2f706963747572653e",
+      "body_sha256": "f9b177f77c1550deecc8e11fdb6b6f082c59da0a463ad2a2a06382ff3f60ac0b"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://mangapill.com",
+      "path": "/chapters/fixture-series-8448310129093543312/fixture-unavailable",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "417574686f7265642064656e696564207369626c696e6720286e6f74207265616c2070726f74656374656420636f6e74656e74292e",
+      "body_sha256": "809da8f7587ce1d503527ee59d97ac66c0fc603f8ab310e093ea49ceb9491151"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://mangapill.com",
+      "path": "/owned-tsugi-fixture-pages/8448310129093543312/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6378ec761d88000e1f04014164fc640000000049454e44ae426082",
+      "body_sha256": "209b00d2a052abbd5943d7e4b1245700682596c4538e2f2d7f0df9588ff45988",
+      "slot": 0,
+      "expected_rgb": [
+        227,
+        70,
+        215
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://mangapill.com",
+      "path": "/owned-tsugi-fixture-pages/8448310129093543312/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63505af10d88000a9f0381d41e8f6a0000000049454e44ae426082",
+      "body_sha256": "93ec92cf9091cee1dfc1e138af01875294f2ba514b0fded6dbd530f172cbbe3e",
+      "slot": 1,
+      "expected_rgb": [
+        34,
+        168,
+        246
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "/manga/fixture-series-8448310129093543312",
+    "unlocked_chapter": "/chapters/fixture-series-8448310129093543312/fixture-open",
+    "unavailable_chapter": "/chapters/fixture-series-8448310129093543312/fixture-unavailable",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://mangapill.com/owned-tsugi-fixture-pages/8448310129093543312/1.png",
+      "https://mangapill.com/owned-tsugi-fixture-pages/8448310129093543312/2.png",
+      "https://mangapill.com/owned-tsugi-fixture-pages/8448310129093543312/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

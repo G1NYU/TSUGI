@@ -1,0 +1,158 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "standalone",
+  "variant": "search_html_paged_fixed_chapters_all",
+  "source": "2479028501198536052",
+  "package": "eu.kanade.tachiyomi.extension.en.mangabolt",
+  "version_code": 106002,
+  "version_name": "1.6.2",
+  "source_ids": [
+    "2479028501198536052"
+  ],
+  "jar_sha256": "318fdae0dff065e9d01d888651e61fa4e2e10b5dd721c2f602a26d321bf919a8",
+  "jar_bytes": 135421,
+  "jar_asset_id": 920201143,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/0a06b5f-1/tachiyomi-en.mangabolt-v1.6.2.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "0a06b5f3d105b4ccc0f78d8d2b15b42fc4290629",
+    "source_and_theme_blobs": {
+      "src/en/mangabolt/build.gradle.kts": "25fdf8699874e3821194266f2bb9e7a0b2126f76",
+      "src/en/mangabolt/src/eu/kanade/tachiyomi/extension/en/mangabolt/Filters.kt": "830cc3b110405782b20554ba768d6dc76ab06d0f",
+      "src/en/mangabolt/src/eu/kanade/tachiyomi/extension/en/mangabolt/MangaBolt.kt": "6bb31099dcd69b5ff4fe1e36d52d948b5e9cbdd1"
+    }
+  },
+  "metadata_origin": "https://mangabolt.com",
+  "declared_media_origin": "https://mangabolt.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored callback only. Never production policy; no provider media bytes. Runtime execution pending. No source authorization inherited.",
+  "required_typed_capabilities": [
+    "exact empty filters default sort title",
+    "exact stored segments & fixed chapters=all"
+  ],
+  "catalogue": {
+    "query": "Owned fixture title 536052",
+    "expected_catalogue_title": "Owned fixture title 536052",
+    "exact_manga_locator": "/series/fixture-series-2479028501198536052/author-fixture",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://mangabolt.com",
+      "path": "/search",
+      "decoded_query": {
+        "page": "1"
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c61727469636c6520636c6173733d227365726965732d63617264223e3c6120636c6173733d22636f7665722d6c696e6b223e3c696d67207372633d2268747470733a2f2f6d616e6761626f6c742e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f323437393032383530313139383533363035322f636f7665722e706e67223e3c2f613e3c68333e3c6120687265663d222f7365726965732f666978747572652d7365726965732d323437393032383530313139383533363035322f617574686f722d66697874757265223e4f776e65642066697874757265207469746c65203533363035323c2f613e3c2f68333e3c2f61727469636c653e",
+      "body_sha256": "0daf5fc801c4d2af09187882d64757e0683ca73396e37649a23a106a9c3d104b"
+    },
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://mangabolt.com",
+      "path": "/search",
+      "decoded_query": {
+        "q": "Owned fixture title 536052",
+        "sort": "title",
+        "page": "1"
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c61727469636c6520636c6173733d227365726965732d63617264223e3c6120636c6173733d22636f7665722d6c696e6b223e3c696d67207372633d2268747470733a2f2f6d616e6761626f6c742e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f323437393032383530313139383533363035322f636f7665722e706e67223e3c2f613e3c68333e3c6120687265663d222f7365726965732f666978747572652d7365726965732d323437393032383530313139383533363035322f617574686f722d66697874757265223e4f776e65642066697874757265207469746c65203533363035323c2f613e3c2f68333e3c2f61727469636c653e",
+      "body_sha256": "0daf5fc801c4d2af09187882d64757e0683ca73396e37649a23a106a9c3d104b"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://mangabolt.com",
+      "path": "/series/fixture-series-2479028501198536052/author-fixture",
+      "decoded_query": {
+        "chapters": "all"
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c73656374696f6e20636c6173733d227365726965732d6f76657276696577223e3c68313e4f776e65642066697874757265207469746c65203533363035323c2f68313e3c64697620636c6173733d227365726965732d636f766572223e3c696d67207372633d2268747470733a2f2f6d616e6761626f6c742e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f323437393032383530313139383533363035322f636f7665722e706e67223e3c2f6469763e3c7020636c6173733d227365726965732d6465736372697074696f6e223e4f726967696e616c20617574686f72656420666978747572653c2f703e3c2f73656374696f6e3e3c6f6c20646174612d66756c6c2d63686170746572733e3c6c6920646174612d636861707465722d656e7472793e3c6120687265663d222f636861707465722f666978747572652d7365726965732d323437393032383530313139383533363035322f666978747572652d6f70656e223e3c7370616e20636c6173733d22636861707465722d726f772d636f7079223e436861707465722039313030313c2f7370616e3e3c2f613e3c2f6c693e3c6c6920646174612d636861707465722d656e7472793e3c6120687265663d222f636861707465722f666978747572652d7365726965732d323437393032383530313139383533363035322f666978747572652d756e617661696c61626c65223e3c7370616e20636c6173733d22636861707465722d726f772d636f7079223e436861707465722039313030323c2f7370616e3e3c2f613e3c2f6c693e3c2f6f6c3e",
+      "body_sha256": "65c8070218477696f541e1616a69727130b1a47838c4a2ba39b9157f12ab7c0f"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://mangabolt.com",
+      "path": "/chapter/fixture-series-2479028501198536052/fixture-open",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c64697620646174612d7265616465722d73746167653e3c64697620646174612d706167652d736c6f743e3c696d67207372633d2268747470733a2f2f6d616e6761626f6c742e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f323437393032383530313139383533363035322f312e706e67223e3c2f6469763e3c64697620646174612d706167652d736c6f743e3c696d67207372633d2268747470733a2f2f6d616e6761626f6c742e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f323437393032383530313139383533363035322f322e706e67223e3c2f6469763e3c64697620646174612d706167652d736c6f743e3c696d67207372633d2268747470733a2f2f6d616e6761626f6c742e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f323437393032383530313139383533363035322f332e706e67223e3c2f6469763e3c2f6469763e",
+      "body_sha256": "fde2691f98c637d0c1ca9fbe5474bb6e1eb060a00e2d647e7867eedc0ba30709"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://mangabolt.com",
+      "path": "/chapter/fixture-series-2479028501198536052/fixture-unavailable",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "417574686f7265642064656e696564207369626c696e6720286e6f74207265616c2070726f74656374656420636f6e74656e74292e",
+      "body_sha256": "809da8f7587ce1d503527ee59d97ac66c0fc603f8ab310e093ea49ceb9491151"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://mangabolt.com",
+      "path": "/owned-tsugi-fixture-pages/2479028501198536052/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c637822670c440009dc026bd3f063de0000000049454e44ae426082",
+      "body_sha256": "083e67cc0cd045c3231bd7638b74c7113f2d1de3e1f25b2212569271dfb4b2de",
+      "slot": 0,
+      "expected_rgb": [
+        228,
+        30,
+        51
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://mangabolt.com",
+      "path": "/owned-tsugi-fixture-pages/2479028501198536052/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c633851180444000bc003173d66c8fc0000000049454e44ae426082",
+      "body_sha256": "45ac1abc30e36bc3ad57b11cccc276f542e34c5ff4b347ec709cfa48b622e39b",
+      "slot": 1,
+      "expected_rgb": [
+        200,
+        113,
+        82
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "/series/fixture-series-2479028501198536052/author-fixture",
+    "unlocked_chapter": "/chapter/fixture-series-2479028501198536052/fixture-open",
+    "unavailable_chapter": "/chapter/fixture-series-2479028501198536052/fixture-unavailable",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://mangabolt.com/owned-tsugi-fixture-pages/2479028501198536052/1.png",
+      "https://mangabolt.com/owned-tsugi-fixture-pages/2479028501198536052/2.png",
+      "https://mangabolt.com/owned-tsugi-fixture-pages/2479028501198536052/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

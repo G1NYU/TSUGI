@@ -1,0 +1,169 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "standalone_direct",
+  "variant": "direct_html",
+  "source": "954997815643613941",
+  "package": "eu.kanade.tachiyomi.extension.en.mangamob",
+  "version_code": 106001,
+  "version_name": "1.6.1",
+  "source_ids": [
+    "954997815643613941"
+  ],
+  "jar_sha256": "8ec6e5547fb248edfe1be0f402811c36f70902aac36ae242fa839df6220073dc",
+  "jar_bytes": 138281,
+  "jar_asset_id": 920201890,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/0a06b5f-1/tachiyomi-en.mangamob-v1.6.1.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "0a06b5f3d105b4ccc0f78d8d2b15b42fc4290629",
+    "source_and_theme_blobs": {
+      "src/en/mangamob/build.gradle.kts": "3f69b39c454d2c987ee33cf80fbee3fdcb369222",
+      "src/en/mangamob/res/mipmap-hdpi/ic_launcher.png": "bf80cb00d9482a5387656a8878a49315c0fbf837",
+      "src/en/mangamob/res/mipmap-mdpi/ic_launcher.png": "4c555872340e930f6acfe18e07fd1cc2dc750145",
+      "src/en/mangamob/res/mipmap-xhdpi/ic_launcher.png": "dcc549e2eabd2794a1367088880a64db60b0e256",
+      "src/en/mangamob/res/mipmap-xxhdpi/ic_launcher.png": "c9d54156eb788edccc01f9c9e72bd9d8ad9f08bf",
+      "src/en/mangamob/res/mipmap-xxxhdpi/ic_launcher.png": "4cd12311535f529ed84f72a6ae68107aa67bf79f",
+      "src/en/mangamob/src/eu/kanade/tachiyomi/extension/en/mangamob/Comivex.kt": "8404fd2bce12499b19c3f773f00e24dc7fae1a84",
+      "src/en/mangamob/src/eu/kanade/tachiyomi/extension/en/mangamob/Filters.kt": "5c22c0562762210cf8a6c32bc00f16bd3576555f"
+    }
+  },
+  "metadata_origin": "https://comivex.com",
+  "declared_media_origin": "https://comivex.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored selected source only. Never production policy; no provider media bytes. Runtime acceptance pending; no source authorization inherited. Exact bounded path shape only; live routes remain unverified. Official content warning: CONTENT_WARNING_SAFE. Only original safe authored records.",
+  "required_typed_capabilities": [
+    "catalogue.exact_page",
+    "catalogue.exact_nonblank_search",
+    "exact_stored_manga_segment",
+    "exact_stored_chapter_segment",
+    "media.exact_selected_slot_independent_origin_consent"
+  ],
+  "catalogue": {
+    "query": "Owned fixture 613941",
+    "expected_catalogue_title": "Owned fixture title 613941",
+    "exact_manga_locator": "/series/91001-fixture-series-954997815643613941/",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://comivex.com",
+      "path": "/explore/",
+      "decoded_query": {
+        "sort_by": "Views",
+        "results": "1",
+        "ajax": "1"
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c61727469636c6520636c6173733d226d616e67612d63617264223e3c6120636c6173733d22636172642d636f7665722220687265663d2268747470733a2f2f636f6d697665782e636f6d2f7365726965732f39313030312d666978747572652d7365726965732d3935343939373831353634333631333934312f223e3c696d67207372633d2268747470733a2f2f636f6d697665782e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f3935343939373831353634333631333934312f636f7665722e706e67223e3c2f613e3c683220636c6173733d22636172642d7469746c65223e3c6120687265663d2268747470733a2f2f636f6d697665782e636f6d2f7365726965732f39313030312d666978747572652d7365726965732d3935343939373831353634333631333934312f223e4f776e65642066697874757265207469746c65203631333934313c2f613e3c2f68323e3c2f61727469636c653e",
+      "body_sha256": "f365e68bdf7ddf87264b0f127ac8d84490b74413c24f409a0e173e8503fe2946"
+    },
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://comivex.com",
+      "path": "/explore/",
+      "decoded_query": {
+        "search": "Owned fixture 613941",
+        "genre_included": "",
+        "sort_by": "Views",
+        "status": "",
+        "results": "1",
+        "ajax": "1"
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c61727469636c6520636c6173733d226d616e67612d63617264223e3c6120636c6173733d22636172642d636f7665722220687265663d2268747470733a2f2f636f6d697665782e636f6d2f7365726965732f39313030312d666978747572652d7365726965732d3935343939373831353634333631333934312f223e3c696d67207372633d2268747470733a2f2f636f6d697665782e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f3935343939373831353634333631333934312f636f7665722e706e67223e3c2f613e3c683220636c6173733d22636172642d7469746c65223e3c6120687265663d2268747470733a2f2f636f6d697665782e636f6d2f7365726965732f39313030312d666978747572652d7365726965732d3935343939373831353634333631333934312f223e4f776e65642066697874757265207469746c65203631333934313c2f613e3c2f68323e3c2f61727469636c653e",
+      "body_sha256": "f365e68bdf7ddf87264b0f127ac8d84490b74413c24f409a0e173e8503fe2946"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://comivex.com",
+      "path": "/series/91001-fixture-series-954997815643613941/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c683120636c6173733d226d642d7469746c65223e4f776e65642066697874757265207469746c65203631333934313c2f68313e3c64697620636c6173733d226d642d636f7665722d77726170223e3c696d6720636c6173733d226d642d636f76657222207372633d2268747470733a2f2f636f6d697665782e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f3935343939373831353634333631333934312f636f7665722e706e67223e3c2f6469763e3c702069643d2273796e6f70736973223e4f776e65642066697874757265207265636f72642e3c2f703e3c64697620636c6173733d2263682d6c697374223e3c64697620636c6173733d2263682d6974656d223e3c6120636c6173733d2263682d6c696e6b2220687265663d2268747470733a2f2f636f6d697665782e636f6d2f636861707465722f6f776e65642d756e617661696c61626c652d3935343939373831353634333631333934312f223e3c7370616e20636c6173733d2263682d6e756d223e4368617074657220323c2f7370616e3e3c2f613e3c7370616e20636c6173733d2263682d64617465223e31206461792061676f3c2f7370616e3e3c2f6469763e3c64697620636c6173733d2263682d6974656d223e3c6120636c6173733d2263682d6c696e6b2220687265663d2268747470733a2f2f636f6d697665782e636f6d2f636861707465722f6f776e65642d6f70656e2d3935343939373831353634333631333934312f223e3c7370616e20636c6173733d2263682d6e756d223e4368617074657220313c2f7370616e3e3c2f613e3c7370616e20636c6173733d2263682d64617465223e31206461792061676f3c2f7370616e3e3c2f6469763e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "9b3ba3c51f8457ac47fc78b2a8c1c5cda5ccb2b3dad2ce72b968d288ccdff6e8"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://comivex.com",
+      "path": "/chapter/owned-open-954997815643613941/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c6469762069643d22636861707465722d696d61676573223e3c64697620636c6173733d22706167652d77726170706572223e3c696d67207372633d2268747470733a2f2f636f6d697665782e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f3935343939373831353634333631333934312f312e706e67223e3c2f6469763e3c64697620636c6173733d22706167652d77726170706572223e3c696d67207372633d2268747470733a2f2f636f6d697665782e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f3935343939373831353634333631333934312f322e706e67223e3c2f6469763e3c64697620636c6173733d22706167652d77726170706572223e3c696d67207372633d2268747470733a2f2f636f6d697665782e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f3935343939373831353634333631333934312f332e706e67223e3c2f6469763e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "67deb835739f5cb362512ee921828b11a517822915408b1f482135b309b46926"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://comivex.com",
+      "path": "/chapter/owned-unavailable-954997815643613941/",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "4f776e656420756e617661696c61626c65207369626c696e673b206e6f20696d61676520636f6e74656e742e",
+      "body_sha256": "5c57f86227aaa5ee9990d954aa54a34112284fa3f842542500b08ff1ad643ad0"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://comivex.com",
+      "path": "/owned-tsugi-fixture-pages/954997815643613941/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63f09b6b064400081e02432e189b5d0000000049454e44ae426082",
+      "body_sha256": "d18d25d7c8c3ade286385b3546565a96a4a553ce7a2e5be6696eb30e51a5ee71",
+      "slot": 0,
+      "expected_rgb": [
+        78,
+        157,
+        54
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://comivex.com",
+      "path": "/owned-tsugi-fixture-pages/954997815643613941/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63f8e7f41488000f3c044bb50c9b9e0000000049454e44ae426082",
+      "body_sha256": "0f366bf4a5ba619439a54130bef19e44e36565c0cb578c1aef50c82629096279",
+      "slot": 1,
+      "expected_rgb": [
+        254,
+        66,
+        229
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "/series/91001-fixture-series-954997815643613941/",
+    "unlocked_chapter": "/chapter/owned-open-954997815643613941/",
+    "unavailable_chapter": "/chapter/owned-unavailable-954997815643613941/",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://comivex.com/owned-tsugi-fixture-pages/954997815643613941/1.png",
+      "https://comivex.com/owned-tsugi-fixture-pages/954997815643613941/2.png",
+      "https://comivex.com/owned-tsugi-fixture-pages/954997815643613941/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

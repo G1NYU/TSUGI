@@ -13,6 +13,7 @@ pub(crate) struct CasePin {
 }
 include!("cohort_fixture_pins.rs");
 include!("cohort_second_fixture_pins.rs");
+include!("cohort_third_fixture_pins.rs");
 pub(crate) fn digest(b:&[u8])->String{Sha256::digest(b).iter().map(|x|format!("{x:02x}")).collect()}
 pub(crate) fn hex32(s:&str)->[u8;32]{let mut b=[0;32];assert_eq!(s.len(),64);for (i,v) in b.iter_mut().enumerate(){*v=u8::from_str_radix(&s[i*2..i*2+2],16).unwrap();}b}
 fn unhex(s:&str)->Option<Vec<u8>>{if !s.is_ascii()||s.len()%2!=0||s.len()>128*1024{return None} (0..s.len()).step_by(2).map(|i|u8::from_str_radix(&s[i..i+2],16).ok()).collect()}
@@ -51,7 +52,7 @@ impl Fixture {
         // Closed reviewed family contracts; no arbitrary relaxation of prior cases.
         let comici=v.family=="comiciviewer";
         if comici!=(v.catalogue_mode==CataloguePlanMode::SearchOnly)||comici!=(v.unavailable_mode==UnavailablePlanMode::LockedMetadataRefusal)||comici&&v.catalogue.in_memory{return Err("fixture family mode")}
-        if !matches!(v.family.as_str(),"mangacatalog"|"pizzareader"|"solomanga"|"mangathemesia"|"keyoapp"|"comiciviewer"){return Err("fixture family unknown")}
+        if !matches!(v.family.as_str(),"mangacatalog"|"pizzareader"|"solomanga"|"mangathemesia"|"keyoapp"|"comiciviewer"|"standalone"|"standalone_direct"){return Err("fixture family unknown")}
         let mut keys=BTreeSet::new();let mut images=BTreeSet::new();let mut counts=BTreeMap::new();let mut refused=0;
         for r in &v.routes{
             let url=url::Url::parse(&format!("{}{}",r.origin,r.path)).map_err(|_|"route URL")?;
@@ -137,8 +138,8 @@ impl CohortReplay{
 }
 #[test]
 fn pinned_cohort_fixture_shapes_and_decoded_pixels(){
-    let mut ids=BTreeSet::new();let mut images=BTreeSet::new();assert_eq!(CASES.len(),27);assert_eq!(SECOND_CASES.len(),51);
-    for pin in CASES.iter().chain(SECOND_CASES){assert!(ids.insert(pin.source));let f=Fixture::load(pin).unwrap();
+    let mut ids=BTreeSet::new();let mut images=BTreeSet::new();assert_eq!(CASES.len(),27);assert_eq!(SECOND_CASES.len(),51);assert_eq!(THIRD_CASES.len(),15);
+    for pin in CASES.iter().chain(SECOND_CASES).chain(THIRD_CASES){assert!(ids.insert(pin.source));let f=Fixture::load(pin).unwrap();
         let mut bad=*pin;bad.fixture_sha="00";assert!(Fixture::load(&bad).is_err());bad=*pin;bad.policy_sha="00";assert!(Fixture::load(&bad).is_err());
         for slot in [0,1]{let r=f.image(slot);assert!(images.insert(r.body_sha256.clone()));
             let im=image::load_from_memory_with_format(&r.bytes(),image::ImageFormat::Png).unwrap().to_rgb8();assert_eq!(im.dimensions(),(2,1));assert!(im.pixels().all(|p|p.0==r.expected_rgb.unwrap()));}
