@@ -281,13 +281,20 @@ function Write-ContainedProxyStderrDiagnostic([string]$OwnedEvidenceDirectory,[s
       'verify staged file'
       'zero-cap exact low nonadmin child'
     )
-    $events=@();$milestones=@()
+    $events=@();$milestones=@();$childStatus=$null;$javaObservation=$null
     foreach($line in ($body -split '\r?\n')){
       if($line -cmatch '^ordinary-controller: ([ -~]{1,100}) Win32=([0-9]{1,10})$'){
         $label=$Matches[1];$code=[uint64]$Matches[2]
         if($label -cin $labels -and $code -le [uint32]::MaxValue){
           if($events.Count -lt 4){$events+=@(@{label=$label;code=$code})}
         }
+      }elseif(!$childStatus -and $line -cmatch '^REDO_QA_CHILD_STATUS reason=(wrong-exit|not-drained) expected=(0|2) actual=([0-9]{1,10}) queried=(0|1) active=([0-9]{1,10})$'){
+        $reason=$Matches[1];$expected=[uint32]$Matches[2];$actual=[uint64]$Matches[3];$queried=[uint32]$Matches[4];$active=[uint64]$Matches[5]
+        if($actual -le [uint32]::MaxValue -and $active -le [uint32]::MaxValue -and ($queried -eq 1 -or $active -eq 0) -and (($reason -ceq 'wrong-exit') -eq ($actual -ne $expected))){
+          $childStatus=@{reason=$reason;expected=$expected;actual=$actual;queried=$queried;active=$active}
+        }
+      }elseif(!$javaObservation -and $line -cmatch '^REDO_QA_JAVA_OBSERVATION (permission-getsockopt|permission-select|permission-no-detail|permission-socket|socket-other|denial-receipt|unclassified)$'){
+        $javaObservation=$Matches[1]
       }elseif($line -cmatch '^verified immutable authored bundle [0-9]{1,4} files, [0-9]{1,12} bytes$'){
         $milestones+=@('bundle-pinned')
       }elseif($line -ceq 'actual mitigation: NoRemote=1 NoLowLabel=1 PreferSystem32=1; same user SID/session'){
@@ -299,6 +306,11 @@ function Write-ContainedProxyStderrDiagnostic([string]$OwnedEvidenceDirectory,[s
       }
     }
     foreach($event in $events){Write-Host "Contained proxy fixed failure site: $($event.label); Win32 observation: $($event.code)"}
+    if($childStatus){
+      $activeText=if($childStatus.queried -eq 1){[string]$childStatus.active}else{'query-failed'}
+      Write-Host "Contained child failure observation: reason=$($childStatus.reason); expected=$($childStatus.expected); actual=$($childStatus.actual); active=$activeText"
+    }
+    if($javaObservation){Write-Host "Contained Java failure observation: $javaObservation"}
     $unique=@($milestones|Select-Object -Unique)
     if($unique.Count){Write-Host "Contained proxy observed diagnostic milestones: $($unique -join ', ')"}
     if(!$events.Count){Write-Host 'Contained proxy stderr contained no allowlisted failure site'}

@@ -443,7 +443,14 @@ public:
     require(expected==0||expected==2,"exact detached test expected exit");
     if(WaitForSingleObject(process_.h,deadline)!=WAIT_OBJECT_0){cancel();require(false,"ordinary detached fixture timeout");}
     DWORD code=0;require(GetExitCodeProcess(process_.h,&code)!=0,"actual detached child exit");
-    if(code!=expected||!drained(2000)){cancel();require(false,"ordinary detached fixture wrong exit or active Job");}
+    if(code!=expected||!drained(2000)){
+      // Observation before cancellation; never change the acceptance predicate.
+      JOBOBJECT_BASIC_ACCOUNTING_INFORMATION active{};
+      const BOOL queried=QueryInformationJobObject(job_.h,JobObjectBasicAccountingInformation,&active,sizeof(active),nullptr);
+      std::fprintf(stderr,"REDO_QA_CHILD_STATUS reason=%s expected=%lu actual=%lu queried=%u active=%lu\n",
+        code!=expected?"wrong-exit":"not-drained",expected,code,queried?1u:0u,queried?active.ActiveProcesses:0ul);
+      cancel();require(false,"ordinary detached fixture wrong exit or active Job");
+    }
     finished_=true;std::fprintf(stderr,"ordinary detached fixture actual exit %lu; Job active0 naturally\n",code);
   }
 #endif

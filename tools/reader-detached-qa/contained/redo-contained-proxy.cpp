@@ -9,6 +9,7 @@
 #include <thread>
 #include <memory>
 #include <array>
+#include <sstream>
 #define TSUGI_REDO_DETACHED_QA
 #include "ordinary_controller.detached-qa.hpp"
 #pragma comment(lib,"Ws2_32.lib")
@@ -245,7 +246,7 @@ int run(const fs::path& root,const std::wstring& mode,PSID user,PSID sid){
     Handle in(child.take_stdin()),out(child.take_stdout()),err(child.take_stderr());
     std::atomic<bool> done{false},bad{false};std::string errorText;
     std::thread tIn,tOut,tErr;
-    {
+    try {
         RelayJoin relay{done,tIn,tOut,tErr};
         try{
             tOut=std::thread([&]{try{forward_output(out.h,actualOutput.h);}catch(...){bad.store(true);}});
@@ -256,6 +257,25 @@ int run(const fs::path& root,const std::wstring& mode,PSID user,PSID sid){
             }else in.reset();
             child.wait_redo(45000,denied?2:0);
         }catch(...){child.cancel();throw;}
+    }catch(...){
+        // RelayJoin already joined the reader. Translate only fixed authored
+        // markers into an observation; never forward raw JVM error text.
+        const std::array<const char*, 6> markers={"permission-getsockopt","permission-select",
+          "permission-no-detail","permission-socket","socket-other","denial-receipt"};
+        bool reported=false;
+        if(!bad.load()){
+          std::istringstream lines(errorText);std::string line;
+          while(std::getline(lines,line)){
+            if(!line.empty()&&line.back()=='\r')line.pop_back();
+            for(auto marker:markers){
+              const bool match=std::string(marker)=="denial-receipt"?
+                line=="REDO_QA_LOOPBACK_DENIED":line==std::string("REDO_QA_JAVA_FAILURE ")+marker;
+              if(match&&!reported){std::fprintf(stderr,"REDO_QA_JAVA_OBSERVATION %s\n",marker);reported=true;}
+            }
+          }
+        }
+        if(!reported)std::fputs("REDO_QA_JAVA_OBSERVATION unclassified\n",stderr);
+        throw;
     }
     require(!bad.load(),"all contained proxy streams completed");
     // Authored stderr must be exactly the successful denial witness. No raw

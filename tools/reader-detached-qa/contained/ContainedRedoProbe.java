@@ -31,6 +31,15 @@ public final class ContainedRedoProbe {
                 // failure must not be reclassified as permission denial.
                 if (Objects.equals(e.getMessage(),"Permission denied: connect") ||
                     Objects.equals(e.getMessage(),"Permission denied")) return;
+                // Fixed diagnostic classes only: these are NOT accepted denial witnesses.
+                String diagnostic=switch(Objects.toString(e.getMessage(),"")){
+                    case "Permission denied: getsockopt" -> "permission-getsockopt";
+                    case "Permission denied: select" -> "permission-select";
+                    case "Permission denied: no further information" -> "permission-no-detail";
+                    case "Permission denied: socket" -> "permission-socket";
+                    default -> "socket-other";
+                };
+                System.err.println("REDO_QA_JAVA_FAILURE "+diagnostic);
                 throw new IllegalStateException("loopback denial category not verified");
             }
             throw new IllegalStateException("loopback unexpectedly succeeded");
