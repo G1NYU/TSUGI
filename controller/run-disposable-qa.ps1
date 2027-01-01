@@ -405,8 +405,8 @@ function Grant-ProbeWithAudit {
     try {
         foreach($category in 'Filtering Platform Packet Drop','Filtering Platform Connection') {
             $policy=auditpol.exe /get "/subcategory:$category" /r | ConvertFrom-Csv
-            if ($LASTEXITCODE -ne 0 -or @($policy).Count -ne 1 -or $policy.'Setting Value' -notmatch '^[0-3]$') {throw 'Cannot determine filtering audit settings'}
-            if (!([int]$policy.'Setting Value' -band 2)) {
+            if ($LASTEXITCODE -ne 0 -or @($policy).Count -ne 1 -or $policy.Subcategory -ne $category -or $policy.'Inclusion Setting' -notin @('No Auditing','Success','Failure','Success and Failure')) {throw 'Cannot determine filtering audit settings'}
+            if ($policy.'Inclusion Setting' -in @('No Auditing','Success')) {
                 auditpol.exe /set "/subcategory:$category" /failure:enable | Out-Null
                 if ($LASTEXITCODE -ne 0) {throw 'Cannot enable filtering failure evidence'}
                 $changed+=$category
