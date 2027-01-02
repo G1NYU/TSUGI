@@ -331,6 +331,7 @@ interface ShellBridge {
   readingSync?: boolean;
   /** Native extension registry with scoped network permissions. */
   nativeReaderRegistry?: boolean;
+  nativeAidokuDirectory?: boolean;
   webReaderPages?: boolean;
   nativeReaderTracking?: boolean;
   novelSources?: boolean;

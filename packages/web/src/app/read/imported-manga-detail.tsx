@@ -9,6 +9,7 @@ import { cleanSynopsis } from './reader-utils';
 import { ImportedMangaCover, useImportedMangaMetadata, refreshCatalogueJacket } from './imported-manga-artwork';
 import { CustomCoverEditor,customCoverKeys } from './custom-manga-cover';
 import { SeriesBackdrop, type HeroCover } from './series-backdrop';
+import type { ReaderIdentity } from '@/lib/hosts/shell/reader-engines';
 import { MalMangaLibrary } from './mal-manga-library';
 
 export function ImportedMangaSnapshot({entry,linked=false}:{entry:ImportedSnapshot;linked?:boolean}){
@@ -20,8 +21,9 @@ export function ImportedMangaSnapshot({entry,linked=false}:{entry:ImportedSnapsh
   </span>;
 }
 type ResolvedManga={id:number|string;title:string;sourceId?:string;readerIdentity?:string;author?:string|null;inLibrary:boolean};
-export function ImportedMangaDetail({entry,collection,categories,onShelves,visible,busy,run,onBack,onOpen,onRemove,openExtensions}:{
+export function ImportedMangaDetail({entry,collection,categories,onShelves,visible,busy,run,onBack,onOpen,onRemove,openExtensions,languages,onKotatsu}:{
   entry:ImportedLibraryTitle;collection:CatalogueCollection|null;categories:readonly {id:number;name:string}[];onShelves(names:string[]):Promise<void>;visible:boolean;busy:boolean;run(work:()=>Promise<void>):Promise<void>;onBack():void;
+  languages:readonly string[];onKotatsu(manga:ReaderIdentity<'manga'>):void;
   onOpen(manga:ResolvedManga):Promise<void>;onRemove():Promise<void>;openExtensions():void;
 }){
   const metadata=useImportedMangaMetadata(entry,visible);
@@ -61,7 +63,7 @@ export function ImportedMangaDetail({entry,collection,categories,onShelves,visib
     <section className="mt-6 space-y-3">
       <h3 className="text-xl font-semibold"><Trans id="Chapters">Chapters</Trans></h3>
       <p className="text-sm text-[--tsugi-muted]"><Trans id="Imported title source needed">Choose a reading source to load chapters. This title is already saved in your library.</Trans></p>
-      <MalMangaLibrary key={source.provider+':'+source.id} entryId={source.id} provider={source.provider} aliases={metadata?.aliases} busy={busy} run={run} onOpen={onOpen} openExtensions={openExtensions}/>
+      <MalMangaLibrary key={source.provider+':'+source.id} entryId={source.id} provider={source.provider} aliases={metadata?.aliases} languages={languages} onKotatsu={onKotatsu} busy={busy} run={run} onOpen={onOpen} openExtensions={openExtensions}/>
     </section>
   </section>;
 }

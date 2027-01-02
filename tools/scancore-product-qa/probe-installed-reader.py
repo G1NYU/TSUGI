@@ -193,16 +193,20 @@ def rectangle_image(ui,label,dims,thin=False):
     try:
         return until(sample,75)
     except AssertionError as exc:
-        if dims==COVER_DIMS and active_root()==ui.hwnd:
+        if active_root()==ui.hwnd:
             for marker in ("Could not load this source","No manga found.","Source cover for ","Cover unavailable","Cover failed to load","Loading cover",TITLE):
                 if ui.find(marker,partial=True) is not None:
                     state+=f" [{marker}]"
+            if dims!=COVER_DIMS:
+                for marker in ("Reader settings","Retry page","Reader manifest changed","Review this source","Resume reading "+TITLE,CHAPTER,*(f"Reading page {n}" for n in range(1,7))):
+                    if ui.find(marker,partial=True) is not None:
+                        state+=f" [{marker}]"
             logs=Path(os.environ["LOCALAPPDATA"])/"TSUGI"/"logs"
-            stages={"request-route","request-headers","request-scheduling","redirect-policy","operation","host-request","receipt-or-decode","broker-operation","source-callback","host-wait","host-exchange"}
-            reasons={"session-changed","image-decode","native-failure","permission-or-origin-review","host-request","timeout","pipe-or-protocol",
+            stages={"manifest-request","manifest-shape","manifest-validation","native-image-decode","prepare-image","request-route","request-headers","request-scheduling","redirect-policy","operation","host-request","receipt-or-decode","broker-operation","source-callback","host-wait","host-exchange"}
+            reasons={"invalid-metadata","reviewed-policy","image-limit","image-format","session-changed","image-decode","native-failure","permission-or-origin-review","host-request","timeout","pipe-or-protocol",
                      "Rejected","Busy","Cancelled","Timeout","Unavailable","AccessDenied","TooLarge","UnsupportedContent"}
             for log in logs.glob("aiostreams-desktop-*.log"):
-                for stage,reason in re.findall(r"Native Reader (?:op=[Cc]over|broker) stage=([a-z-]+) reason=([A-Za-z-]+)$",log.read_text(errors="replace"),re.M):
+                for stage,reason in re.findall(r"Native Reader (?:op=(?:[Cc]over|[Cc]hapter|[Pp]age|[Mm]anga|details)|broker) stage=([a-z-]+) reason=([A-Za-z-]+)$",log.read_text(errors="replace"),re.M):
                     if stage in stages and reason in reasons:
                         state+=f" [{stage}/{reason}]"
         raise AssertionError(f"Unverified image {label}: {state}") from exc

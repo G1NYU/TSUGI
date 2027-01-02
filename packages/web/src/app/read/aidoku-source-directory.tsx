@@ -3,6 +3,7 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { BrushBookmark, BrushCheck, BrushRefresh } from '@/components/tsugi-icons';
 import { CompactSearch } from '@/components/shell/search-controls';
+import { appBridge } from '@/lib/hosts/shell/bridge';
 import { readRequest, type AidokuDirectoryRequest, type AidokuRepository, type AidokuSourceKey } from '@/lib/hosts/shell/reading';
 import { readerLanguageMatches, sourceLanguages } from './source-metadata';
 import { SourceIcon } from './source-icon';
@@ -38,8 +39,29 @@ function checkedAidokuDirectory(value:unknown):AidokuDirectory {
   return {engine:'aidoku',revision:value.revision,items,repositories:repos,heldSources,legacyRecoveryAvailable:value.legacyRecoveryAvailable,refresh:value.refresh,refreshOutcome:value.refreshOutcome as AidokuDirectory['refreshOutcome']};
 }
 
-/** Directory metadata and source shortlist only, until native reading is admitted. */
+// Package hashes identify preferences only. No package code is bundled or executed.
+const aidokuCandidates=[
+  {id:'en.atsumaru',name:'Atsumaru',version:5,sourceBinding:'eafc46b0e861d2cda0d9992d37b931d51dd782788871e6b74af207d0a1ebe310'},
+  {id:'en.baetoon',name:'BaeToon',version:1,sourceBinding:'42dd2151b88c75cab8c575c3e31c8eab9bede1aa1abe1f2431359de8a64c02f1'},
+  {id:'en.mangak',name:'MangaK',version:2,sourceBinding:'8414618b565bbcb3a4bc1f5ee41a48c15421b0cd0fc27d855d76422560115df8'},
+];
+
+export async function aidokuMatchCandidates(){
+  if(!appBridge()?.nativeAidokuDirectory)return aidokuCandidates.map(row=>({...row,repository:'community',languages:['en']}));
+  const directory=checkedAidokuDirectory(await readRequest({kind:'aidoku',request:{kind:'directory'}}));
+  return directory.items.filter(row=>row.saved&&!row.reviewRequired);
+}
+
+
 export function AidokuSourceDirectory({languageLabel,enabledLanguages}:{languageLabel:(code:string)=>string;enabledLanguages:readonly string[]}) {
+  if(appBridge()?.nativeAidokuDirectory)return <NativeAidokuDirectory languageLabel={languageLabel} enabledLanguages={enabledLanguages}/>;
+  return <section data-ui="aidoku-source-directory">
+    <p><Trans id="Aidoku offline status">You can pick a preferred source on an imported title. Live search and chapters are unavailable in this build.</Trans></p>
+    {readerLanguageMatches('en',enabledLanguages)&&aidokuCandidates.map(row=><div key={row.id} className="tsugi-read-row">{row.name} · {languageLabel('en')} · v{row.version}</div>)}
+  </section>;
+}
+
+function NativeAidokuDirectory({languageLabel,enabledLanguages}:{languageLabel:(code:string)=>string;enabledLanguages:readonly string[]}) {
   const [inventory,setInventory]=useState<AidokuDirectory|null>(null);
   const [showCandidates,setShowCandidates]=useState(false);
   const [query,setQuery]=useState('');

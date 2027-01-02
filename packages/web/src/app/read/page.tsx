@@ -41,12 +41,13 @@ import { RedoSourceDirectory, SavedRedoSourceRow } from './redo-source-directory
 import { ReaderExtensionHeader } from './reader-extension-header';
 import { AidokuSourceDirectory } from './aidoku-source-directory';
 import { readSavedRedoSources, storeSavedRedoSources, sourceSelection, currentRedoSource, type SavedRedoSource } from './redo-source-preferences';
-import type { EngineSource, EngineCatalogue, EngineSourceInventory, EngineTitle } from '@/lib/hosts/shell/reader-engines';
+import type { EngineSource, EngineCatalogue, EngineSourceInventory, EngineTitle, ReaderIdentity } from '@/lib/hosts/shell/reader-engines';
 import { nativeRedoStatus, nativeRedoStatuses } from './redo-source-availability';
 import { noteRedoCatalogue, REDO_HEALTH_CHANGED } from './redo-local-health';
 import { checkedRedoInventory, checkedRedoResults, redoSearchCandidates, type RedoSearchGroup } from './redo-global-search';
 import { ReaderRepositoryOrigin, repositoryAddress } from './repository-origin';
 import { BatchAddWorkspace, MigrationWorkspace } from './collection-transfer';
+import { storeChoice } from './imported-source-matches';
 import { MalMangaLibrary } from './mal-manga-library';
 import { ImportedMangaDetail, ImportedMangaSnapshot } from './imported-manga-detail';
 import { CustomCoverEditor,customCoverKeys,useCustomMangaCover } from './custom-manga-cover';
@@ -380,8 +381,16 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   }, [redoSettings, visible]);
   const redoManageActive = redoSettings && (!nativeRegistry || redoManageOpen);
   const redoBrowseScope = tab==='browse' && ['sources','extensions','redo','search','feed'].includes(browseTab) && !details && !reader && !previewManga && !importedEntry;
+  const pendingImport=React.useRef<ReaderIdentity<'manga'>|null>(null);
   const redoInventoryNeeded = redoActive || (redoBrowseScope && (['sources','feed'].includes(browseTab) && !!savedRedoSources?.length || browseTab==='extensions' && extensionEngine==='kotatsu'));
   const redo = useRedoWorkspace({ probe: visible && (tab === 'browse' || redoSettings), active: redoBrowseScope || redoManageActive, inventoryActive: redoInventoryNeeded, visible, busy, releaseChapter, request: serializedRequest });
+  React.useEffect(()=>{
+    if(!redoActive){pendingImport.current=null;return;}
+    if(!pendingImport.current||!visible||redo.busy||!redo.capability?.inventory||!redo.inventory)return;
+    const manga=pendingImport.current;
+    pendingImport.current=null;
+    void redo.showDetails(manga);
+  },[redoActive,visible,redo.busy,redo.capability,redo.inventory]);
   const feed=useRedoSourceFeed({visible:visible&&redoBrowseScope&&browseTab==='feed',inventory:redo.inventory,inventoryStatus:savedRedoSources===null?'error':redo.inventory||!savedRedoSources.length?'ready':redo.busy?'loading':redo.error?'error':'idle',saved:savedRedoSources,enabled:readerLanguages,reloadSources:redo.loadSources,request:serializedRequest});
   const [redoHealthEpoch,setRedoHealthEpoch]=React.useState(0);
   React.useEffect(()=>{const changed=()=>setRedoHealthEpoch(n=>n+1);window.addEventListener(REDO_HEALTH_CHANGED,changed);return()=>window.removeEventListener(REDO_HEALTH_CHANGED,changed);},[]);
@@ -823,6 +832,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     }
     const next=removeCatalogueTitle(current,fresh);
     persistMalCollection(current,next.entries,next.links,next.extra);
+    storeChoice(fresh);
     closeImportedManga();
   }
   async function catalogue(mode: Mode, page = 1, selection = source, term = query.trim()) {
@@ -939,7 +949,9 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     });
   }, [visible, busy, desktopArea?.resumeTarget, reader]);
   async function resumeManga(manga: Manga) {
-    const data = await showManga(manga);
+    const resumeSaved = manga.sourceId === SCANCORE_SOURCE_ID && manga.inLibrary &&
+      isReaderIdentity(manga.readerIdentity) && manga.lastReadChapter?.isRead === false;
+    const data = await showManga(manga, resumeSaved);
     const target = readerResumeChapter(data.chapters, data.manga.lastReadChapter?.id ?? manga.lastReadChapter?.id);
     if (target) await openChapter(target, data.manga);
     else chooseReaderChapter(data.chapters);
@@ -1770,7 +1782,11 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       onNextFeatured={featured && continuing.length>1 ? ()=>selectFeatured(continuing[(continuing.indexOf(featured)+1)%continuing.length]) : undefined}
       onAction={() => { if (featured) void run(() => resumeManga(featured)); else switchBrowse('sources'); }} disabled={busy} />}
     {!details&&!kotatsuSeries&&readingFeedback}
-    {importedEntry ? <ImportedMangaDetail key={importedEntry.key} entry={importedEntry} collection={malCollection} categories={categories} onShelves={async names=>{saveImportedShelves(importedTitleKeys(importedEntry),names);}} visible={visible} busy={busy} run={run} onBack={closeImportedManga} onRemove={()=>removeImportedManga(importedEntry)} onOpen={async manga=>{await loadLibrary();await showManga(manga,true);}} openExtensions={()=>switchBrowse('extensions')}/> : previewManga ? <section aria-label={t({id:"Opening manga",message:"Opening manga"})}>
+    {importedEntry ? <ImportedMangaDetail key={importedEntry.key} languages={readerLanguages} onKotatsu={manga=>{
+      pendingImport.current=manga;
+      redoEntryOrigin.current='sources';
+      switchBrowse('redo');
+    }} entry={importedEntry} collection={malCollection} categories={categories} onShelves={async names=>{saveImportedShelves(importedTitleKeys(importedEntry),names);}} visible={visible} busy={busy} run={run} onBack={closeImportedManga} onRemove={()=>removeImportedManga(importedEntry)} onOpen={async manga=>{await loadLibrary();await showManga(manga,true);}} openExtensions={()=>switchBrowse('extensions')}/> : previewManga ? <section aria-label={t({id:"Opening manga",message:"Opening manga"})}>
       <DetailBackButton className="mb-6" label={t({id:"Back",message:"Back"})} onClick={()=>{clearPreview();setError('');}}/>
       <div className="tsugi-manga-detail yomi-series-hero">
         <MangaCover manga={previewManga} imported={catalogueEntry(previewManga)} visible={visible}/>

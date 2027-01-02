@@ -12,10 +12,11 @@ import { catalogueLibraryTitles, saveCatalogueBinding } from './library-items';
 import { loadLocalManga, planMangaRestore } from '@/lib/backup/manga';
 import { applyCategoryRestore, collectLocalCategories, planCategoryRestore } from '@/lib/backup/manga-categories';
 
-type Source = { id:string; name:string; displayName?:string; lang:string };
-type Manga = { id:number|string; sourceId?:string; readerIdentity?:string; title:string; author?:string|null; inLibrary:boolean };
+import { aidoku, matchInventory, matchLabel, readChoice, reviewKotatsu, saveKotatsu, savedKotatsu, searchMatch, storeChoice, type MatchSource as Source, type MatchTitle as Manga } from './imported-source-matches';
+import type { ReaderIdentity } from '@/lib/hosts/shell/reader-engines';
+
 type Details = { manga:Manga; chapters:{id:number}[] };
-type Props = { busy:boolean; run(work:()=>Promise<void>):Promise<void>; hideEntries?:boolean; aliases?:string[] } & ({importOnly:true;onOpen?:never;openExtensions?:never;entryId?:never;provider?:never}|{importOnly?:false;onOpen(manga:Manga):Promise<void>;openExtensions():void;entryId?:number;provider?:'mal'|'anilist'|'deferred'});
+type Props = { busy:boolean; run(work:()=>Promise<void>):Promise<void>; hideEntries?:boolean; aliases?:string[];languages?:readonly string[];onKotatsu?(manga:ReaderIdentity<'manga'>):void } & ({importOnly:true;onOpen?:never;openExtensions?:never;entryId?:never;provider?:never}|{importOnly?:false;onOpen(manga:Manga):Promise<void>;openExtensions():void;entryId?:number;provider?:'mal'|'anilist'|'deferred'});
 
 function identify(manga:Manga,selectedSource:string):SourceBinding{
   const mangaId=Number(manga.id);
@@ -25,14 +26,16 @@ function identify(manga:Manga,selectedSource:string):SourceBinding{
 }
 
 
-export function MalMangaLibrary({busy,run,onOpen,openExtensions,importOnly=false,hideEntries=false,entryId,provider='mal',aliases=[]}:Props){
+export function MalMangaLibrary({busy,run,onOpen,openExtensions,importOnly=false,hideEntries=false,entryId,provider='mal',aliases=[],languages=[],onKotatsu}:Props){
   const [collection,setCollection]=React.useState(safeLoad);
   const [selected,setSelected]=React.useState<number|null>(entryId??null);
   const [sources,setSources]=React.useState<Source[]|null>(null);
+  const [missing,setMissing]=React.useState<string[]>([]);
+  const [choice,setChoice]=React.useState<ReturnType<typeof readChoice>>(null);
   const [source,setSource]=React.useState('');
   const [query,setQuery]=React.useState(()=>(provider==='deferred'?collection?.deferredEntries.find(row=>row.id===entryId):provider==='anilist'?collection?.anilistEntries.find(row=>row.anilistId===entryId):collection?.entries.find(row=>row.malId===entryId))?.title.slice(0,200)??'');
   const [results,setResults]=React.useState<{mangas:Manga[];hasNextPage:boolean;page:number}|null>(null);
-  const [review,setReview]=React.useState<Details|null>(null);
+  const [review,setReview]=React.useState<Details|Awaited<ReturnType<typeof reviewKotatsu>>|null>(null);
   const [allMatches,setAllMatches]=React.useState<{source:Source;mangas:Manga[]}[]|null>(null);
   const [searchingAll,setSearchingAll]=React.useState(false);
   const [searched,setSearched]=React.useState(0);
@@ -56,31 +59,36 @@ export function MalMangaLibrary({busy,run,onOpen,openExtensions,importOnly=false
   }
   async function inventory(){
     setSources(null);setSource('');setResults(null);setReview(null);setAllMatches(null);
-    const data=await readRequest<{nodes:Source[];complete:boolean}>({kind:'source-inventory'});
-    if(data.complete!==true||!Array.isArray(data.nodes))throw Error(t({ id:'MAL source inventory incomplete',message: 'The installed source inventory is incomplete. Reload it before choosing a source.'}));
-    setSources(data.nodes.filter(row=>sourceId(row.id)));
+    setChoice(null);
+    const inventory=await matchInventory(languages);
+    setMissing(inventory.unavailable);
+    setSources(inventory.sources);
+    if(entry&&!link){
+      const saved=readChoice(entry);
+      setChoice(saved);
+      if(saved&&inventory.sources.some(row=>row.id===saved.source&&row.binding===saved.binding))setSource(saved.source);
+    }
   }
   function choose(row:MalEntry){
     setSelected(row.malId);setQuery(row.title.slice(0,200));void run(inventory);
   }
   async function search(page=1){
-    if(!sources?.some(row=>row.id===source)||!query.trim())return;
+    if(!selectedSource||!query.trim()||selectedSource.aidoku)return;
     setReview(null);setResults(null);setAllMatches(null);
-    const response=await readRequest<{mangas:Manga[];hasNextPage:boolean}>({kind:'catalogue',source,mode:'search',page,query:query.trim()});
-    if(!Array.isArray(response.mangas)||typeof response.hasNextPage!=='boolean')throw Error(t({ id:'MAL invalid search',message: 'The source returned an invalid result.'}));
+    const response=await searchMatch(selectedSource,query.trim(),page);
     setResults({...response,page});
   }
+  const automatic=sources?.filter(row=>!row.manual)??[];
   async function searchInstalled(){
     const term=query.trim();
-    if(!sources?.length||!term)return;
+    if(!automatic.length||!term)return;
     setResults(null);setReview(null);setAllMatches([]);setSearched(0);setUnavailable(0);setSearchingAll(true);stopSearch.current=false;
     try{
-      for(const row of sources){
+      for(const row of automatic){
         if(stopSearch.current)break;
         try{
-          const response=await readRequest<{mangas:Manga[];hasNextPage:boolean}>({kind:'catalogue',source:row.id,mode:'search',page:1,query:term});
+          const response=await searchMatch(row,term,1);
           if(stopSearch.current)break;
-          if(!Array.isArray(response.mangas))throw Error('invalid-search');
           const mangas=response.mangas.slice(0,12);
           if(mangas.length)setAllMatches(previous=>[...(previous??[]),{source:row,mangas}]);
         }catch{if(!stopSearch.current)setUnavailable(value=>value+1);}
@@ -91,6 +99,14 @@ export function MalMangaLibrary({busy,run,onOpen,openExtensions,importOnly=false
   async function inspect(manga:Manga,selectedId=source){
     if(!entry)return;
     setReview(null);setSource(selectedId);
+    const row=sources?.find(item=>item.id===selectedId);
+    if(!row||row.aidoku||!!row.redo!==!!manga.redo)return;
+    if(row.redo){
+      const fresh=await reviewKotatsu(row,query.trim(),String(manga.id),manga.page);
+      if(fresh.manga.title!==manga.title)throw Error('The result changed. Search again.');
+      setReview(fresh);
+      return;
+    }
     const id=Number(manga.id);
     if(!positive(id))throw Error(t({ id:'Invalid manga identifier.',message: 'Invalid manga identifier.'}));
     const data=await readRequest<Details>({kind:'manga',id});
@@ -100,7 +116,11 @@ export function MalMangaLibrary({busy,run,onOpen,openExtensions,importOnly=false
     setReview(data);
   }
   async function openSaved(){
-    if(!link||!entry)return;
+    if(!entry)return;
+    if(!link){
+      if(choice?.id)onKotatsu?.(await savedKotatsu(choice));
+      return;
+    }
     const data=await readRequest<Details>({kind:'cached-manga',id:link.mangaId});
     if(!data.manga.inLibrary||!sameBinding(identify(data.manga,link.sourceId),link))
       throw Error(t({ id:'MAL source match unavailable',message: 'The saved source is no longer available. Choose a source again.'}));
@@ -108,6 +128,20 @@ export function MalMangaLibrary({busy,run,onOpen,openExtensions,importOnly=false
   }
   async function apply(){
     if(!entry||!review||!collection||selected===null)return;
+    if(selectedSource?.redo){
+      if(!('saved' in review)||!review.manga.redo||!onKotatsu||load().raw!==collection.raw||link)throw Error('Review the imported title before changing its source.');
+      const fresh=await reviewKotatsu(selectedSource,query.trim(),String(review.manga.id),review.manga.page);
+      const manga=fresh.manga.redo?.identity;
+      if(!manga||fresh.manga.title!==review.manga.title||fresh.chapters.length!==review.chapters.length||
+         fresh.chapters.some((c,i)=>c.identity.id!==review.chapters[i].identity.id))throw Error('The source match changed. Review it again.');
+      if(titles.some(other=>other.key!==entry.key&&readChoice(other)?.id===manga.id))throw Error('This source title is already assigned to a different imported manga.');
+      if(!fresh.saved)await saveKotatsu(manga);
+      if(load().raw!==collection.raw)throw Error('Reload the imported collection before changing it.');
+      storeChoice(entry,selectedSource,manga.id);
+      onKotatsu(manga);
+      return;
+    }
+    if(!selectedSource||selectedSource.aidoku||review.manga.redo)throw Error('Review the source again.');
     const match=identify(review.manga,source);
     const duplicate=titles.some(row=>row.key!==entry.key&&row.binding?.identity===match.identity);
     if(duplicate)
@@ -150,6 +184,7 @@ export function MalMangaLibrary({busy,run,onOpen,openExtensions,importOnly=false
     }
     try{setCollection(saveCatalogueBinding(collection,entry.key,match));}
     catch{throw Error(t({ id:'MAL source saved assignment unconfirmed',message: 'The title was saved in Reader, but the source assignment could not be confirmed. Reload the collection and review it again.'}));}
+    if(choice)storeChoice(entry);
     await onOpen?.(verified.manga);
   }
   if(!collection)return <section className="space-y-3"><p role="alert"><Trans id="MAL collection read failed">The imported manga collection could not be read. It has not been reset.</Trans></p><button className="tsugi-read-action" disabled={busy} onClick={()=>setCollection(safeLoad())}><Trans id="Reload imported collection">Reload imported collection</Trans></button></section>;
@@ -163,27 +198,39 @@ export function MalMangaLibrary({busy,run,onOpen,openExtensions,importOnly=false
     {!importOnly&&entry&&<section ref={selectionRef} tabIndex={-1} aria-labelledby="mal-source-title" className="space-y-3" data-ui="mal-manga-source">
       <div className="flex flex-wrap gap-2 items-center justify-between"><h3 id="mal-source-title" className="font-semibold break-words"><Trans id="Choose a reading source">Choose a reading source</Trans> · {entry.title}</h3>{entryId===undefined&&<button className="tsugi-read-action" disabled={busy} onClick={()=>setSelected(null)}><Trans id="Close">Close</Trans></button>}</div>
       <p><Trans id="Imported chapter counts stay separate">Imported progress is kept separately. Choosing a source does not mark chapters read or change your tracker account.</Trans></p>
-      {link&&<button className="tsugi-read-action" disabled={busy} onClick={()=>void run(openSaved)}><Trans id="Open saved source">Open saved source</Trans></button>}
+      {(link||choice?.id)&&<button className="tsugi-read-action" disabled={busy} onClick={()=>void run(openSaved)}><Trans id="Open saved source">Open saved source</Trans></button>}
       <div className="flex flex-wrap gap-2">
         <button className="tsugi-read-action" disabled={busy} onClick={()=>void run(inventory)}><Trans id="Reload installed sources">Reload installed sources</Trans></button>
         <button className="tsugi-read-action" disabled={busy} onClick={openExtensions}><Trans id="Browse extensions">Browse extensions</Trans></button>
       </div>
+      {!!missing.length&&<p role="status">{missing.join(', ')} · <Trans id="Source inventory unavailable">Source inventory unavailable</Trans></p>}
+      {choice&&<button className="tsugi-read-action" disabled={busy} onClick={()=>void run(async()=>{storeChoice(entry);setChoice(null);})}><Trans id="Forget source choice">Forget source choice</Trans></button>}
+      {sources?.some(row=>row.aidoku)&&!sources.some(row=>!row.aidoku)&&<p><Trans id="Add readable source for imports">Save a Kotatsu source or install a supported Mihon extension to search for chapters.</Trans></p>}
       {sources?.length===0&&<p><Trans id="Install an extension from a trusted repository first.">Install an extension from a trusted repository first.</Trans></p>}
       {!!sources?.length&&<form className="flex flex-wrap gap-2" onSubmit={event=>{event.preventDefault();void run(()=>search());}}>
         <select className="tsugi-read-input min-w-0" aria-label={t({ id:'MAL reading source',message: 'Reading source'})} value={source} disabled={busy} onChange={event=>{setSource(event.target.value);setReview(null);setResults(null);setAllMatches(null);}}>
-          <option value=""><Trans id="Select a source">Select a source</Trans></option>{sources.map(row=><option key={row.id} value={row.id}>{row.displayName||row.name} · {row.lang}</option>)}
+          <option value=""><Trans id="Select a source">Select a source</Trans></option>{sources.map(row=><option key={row.id} value={row.id}>{matchLabel(row)}</option>)}
         </select>
         <input className="tsugi-read-input min-w-0 grow" maxLength={200} aria-label={t({ id:'MAL source title search',message: 'Search imported manga'})} value={query} disabled={busy} onChange={event=>{setQuery(event.target.value);setReview(null);setResults(null);setAllMatches(null);}}/>
-        <button className="tsugi-read-action" disabled={busy||!source||!query.trim()}><Trans id="Search source">Search source</Trans></button>
-        <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={busy||!query.trim()} onClick={()=>void run(searchInstalled)}><Trans id="Find available reading sources">Find available sources</Trans></button>
+        <button className="tsugi-read-action" disabled={busy||!source||!!selectedSource?.aidoku||!query.trim()}><Trans id="Search source">Search source</Trans></button>
+        <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={busy||!automatic.length||!query.trim()} onClick={()=>void run(searchInstalled)}><Trans id="Find available reading sources">Find available sources</Trans></button>
       </form>}
+      {selectedSource?.aidoku&&<div className="space-y-2">
+        <p><Trans id="Aidoku import preference">Aidoku can remember your preferred source for this title. Live search and chapters are unavailable in this build.</Trans></p>
+        <button className="tsugi-read-action" disabled={busy||!!link||!!choice?.id||choice?.binding===selectedSource.binding} onClick={()=>void run(async()=>{
+          const current=(await aidoku(languages)).find(row=>row.aidoku&&row.id===source&&row.binding===selectedSource.binding);
+          if(!current||load().raw!==collection.raw)throw Error('Reload installed sources before choosing a source.');
+          storeChoice(entry,current);setChoice(readChoice(entry));
+        })}>{choice?.binding===selectedSource.binding?<Trans id="Preferred source saved">Preferred source saved</Trans>:<Trans id="Remember preferred source">Remember preferred source</Trans>}</button>
+      </div>}
+      {selectedSource?.redo&&selectedSource.manual&&<p><Trans id="Search this source individually">Search this source individually. It is excluded from automatic searches.</Trans></p>}
       {!!sources?.length&&alternateTitles.length>0&&<div className="flex flex-wrap gap-2 items-center text-sm"><span className="text-[--tsugi-muted]"><Trans id="Other title names">Other title names</Trans></span>{alternateTitles.map(name=><button key={name} type="button" className="tsugi-read-action" disabled={busy} onClick={()=>{setQuery(name);setResults(null);setReview(null);setAllMatches(null);}}>{name}</button>)}</div>}
-      {searchingAll&&<div className="flex flex-wrap items-center gap-2"><p role="status">{searched} / {sources?.length??0} <Trans id="Sources searched">sources searched</Trans></p><button type="button" className="tsugi-read-action" onClick={()=>{stopSearch.current=true;}}><Trans id="Stop after current search">Stop after current search</Trans></button></div>}
-      {allMatches&&<div data-ui="imported-source-results" className="space-y-3">{allMatches.map(group=><section key={group.source.id} data-source-id={group.source.id} className="space-y-1"><h4 className="font-medium">{group.source.displayName||group.source.name} · {group.source.lang}</h4>{group.mangas.map(row=><button key={row.id} type="button" className="tsugi-read-row w-full text-left" disabled={busy} onClick={()=>void run(()=>inspect(row,group.source.id))}><span className="min-w-0 break-words">{row.title}{row.author&&<small className="block">{row.author}</small>}</span><span><Trans id="Review">Review</Trans></span></button>)}</section>)}{!searchingAll&&allMatches.length===0&&<p><Trans id="No matching reading sources found">No matching reading sources found.</Trans></p>}{unavailable>0&&<p className="text-sm text-[--tsugi-muted]">{unavailable} <Trans id="Unavailable reading sources">sources unavailable</Trans></p>}</div>}
+      {searchingAll&&<div className="flex flex-wrap items-center gap-2"><p role="status">{searched} / {automatic.length} <Trans id="Sources searched">sources searched</Trans></p><button type="button" className="tsugi-read-action" onClick={()=>{stopSearch.current=true;}}><Trans id="Stop after current search">Stop after current search</Trans></button></div>}
+      {allMatches&&<div data-ui="imported-source-results" className="space-y-3">{allMatches.map(group=><section key={group.source.id} data-source-id={group.source.id} className="space-y-1"><h4 className="font-medium">{matchLabel(group.source)}</h4>{group.mangas.map(row=><button key={row.id} type="button" className="tsugi-read-row w-full text-left" disabled={busy} onClick={()=>void run(()=>inspect(row,group.source.id))}><span className="min-w-0 break-words">{row.title}{row.author&&<small className="block">{row.author}</small>}</span><span><Trans id="Review">Review</Trans></span></button>)}</section>)}{!searchingAll&&allMatches.length===0&&<p><Trans id="No matching reading sources found">No matching reading sources found.</Trans></p>}{unavailable>0&&<p className="text-sm text-[--tsugi-muted]">{unavailable} <Trans id="Unavailable reading sources">sources unavailable</Trans></p>}</div>}
       {results?.mangas.map(row=><button key={row.id} type="button" className="tsugi-read-row w-full text-left" disabled={busy} onClick={()=>void run(()=>inspect(row))}><span className="min-w-0 break-words">{row.title}{row.author&&<small className="block">{row.author}</small>}</span><span><Trans id="Review">Review</Trans></span></button>)}
       {results?.mangas.length===0&&<p><Trans id="No matches on this source. Try another title or extension.">No matches on this source. Try another title or extension.</Trans></p>}
       {results?.hasNextPage&&results.page<100&&<button className="tsugi-read-action" disabled={busy} onClick={()=>void run(()=>search(results.page+1))}><Trans id="Next page">Next page</Trans></button>}
-      {review&&<section className="space-y-2" data-ui="mal-manga-match"><h4><Trans id="Review source match">Review source match</Trans></h4><p>{entry.title} → {review.manga.title} · {selectedSource?.displayName||selectedSource?.name}</p><p>{review.chapters.length} <Trans id="chapters found">chapters found</Trans></p>{entry.deferred?.backup&&<p><Trans id="Review deferred chapter restoration">Saved chapter history is applied only to the exact original edition. Other editions retain the backup separately.</Trans></p>}{!!entry.categoryNames?.length&&<p><Trans id="Assign saved shelves with source">Saved shelves will be created or assigned with this source</Trans>: {entry.categoryNames.join(', ')}</p>}<button className="tsugi-read-action" disabled={busy} onClick={()=>void run(apply)}><Trans id="Save source and open manga">Save source and open manga</Trans></button></section>}
+      {review&&<section className="space-y-2" data-ui="mal-manga-match"><h4><Trans id="Review source match">Review source match</Trans></h4><p>{entry.title} → {review.manga.title} · {selectedSource&&matchLabel(selectedSource)}</p><p>{review.chapters.length} <Trans id="chapters found">chapters found</Trans></p>{entry.deferred?.backup&&<p><Trans id="Review deferred chapter restoration">Saved chapter history is applied only to the exact original edition. Other editions retain the backup separately.</Trans></p>}{!review.manga.redo&&!!entry.categoryNames?.length&&<p><Trans id="Assign saved shelves with source">Saved shelves will be created or assigned with this source</Trans>: {entry.categoryNames.join(', ')}</p>}<button className="tsugi-read-action" disabled={busy} onClick={()=>void run(apply)}><Trans id="Save source and open manga">Save source and open manga</Trans></button></section>}
     </section>}
   </div>;
 }

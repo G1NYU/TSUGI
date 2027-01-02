@@ -21,6 +21,7 @@ import type { EngineCatalogue, EngineChapter, EngineDetails, EngineOpenChapter, 
   EngineReadRequest, EngineSaved, EngineSource, EngineSourceInventory, ReaderEngineCapabilities, ReaderIdentity, RedoRepositorySnapshot } from '@/lib/hosts/shell/reader-engines';
 import { ChapterReader, type ChapterTransport } from './chapter-reader';
 import { chapterGroups, cleanSynopsis, neighboringChapter, readerResumeChapter, readerResumeChoiceGroup, type ReadingChapter } from './reader-utils';
+import { belongsToManga } from './redo-global-search';
 import { SourceIcon } from './source-icon';
 import { ReaderRepositoryOrigin } from './repository-origin';
 
@@ -38,14 +39,6 @@ function sameIdentity<K extends 'source' | 'manga' | 'chapter'>(left: ReaderIden
 function checkedProgress(value: EngineProgress, count: number) {
   return !!value && Number.isSafeInteger(value.index) && value.index >= 0 && value.index < count &&
     value.pageCount === count && typeof value.finished === 'boolean';
-}
-function belongsToManga(chapter: ReaderIdentity<'chapter'> | null | undefined, manga: ReaderIdentity<'manga'>) {
-  if (chapter?.engine !== ENGINE || chapter.kind !== 'chapter' || typeof chapter.id !== 'string' ||
-      !chapter.id.startsWith(manga.id + ':')) return false;
-  const suffix = chapter.id.slice(manga.id.length + 1);
-  if (!/^(?:0|-?[1-9]\d{0,18})$/.test(suffix)) return false;
-  const id = BigInt(suffix);
-  return id >= -9223372036854775808n && id <= 9223372036854775807n;
 }
 function invalid() {
   return new Error(t({ id: 'Could not verify the Reader engine response.', message: 'Could not verify the Reader engine response.' }));
