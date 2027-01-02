@@ -37,6 +37,29 @@ describe('Eclipse stream preparation', () => {
     expect(fetch.mock.calls[1][1]).toMatchObject({ credentials: 'omit', redirect: 'error' });
   });
 
+  it('recovers transport and gateway failures without changing the track', async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn().mockRejectedValueOnce(new TypeError('network'))
+      .mockResolvedValueOnce(new Response(null, { status: 502 })).mockResolvedValueOnce(ready());
+    vi.stubGlobal('fetch', fetch);
+    const result = resolveTrack(manifest, track).catch(error => error);
+    await vi.advanceTimersByTimeAsync(1499);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await result).toMatchObject({ url: 'https://media.example/song.flac' });
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(Array(3).fill(addonEndpoint(manifest, 'stream/song')));
+  });
+
+  it('stops retrying a persistent outage', async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn(async () => new Response(null, { status: 503 }));
+    vi.stubGlobal('fetch', fetch);
+    const result = resolveTrack(manifest, track).catch(error => error);
+    await vi.runAllTimersAsync();
+    expect(await result).toMatchObject({ message: 'Request failed (HTTP 503).' });
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
   it('cancels the wait when playback is superseded', async () => {
     vi.useFakeTimers();
     const fetch = vi.fn().mockImplementation(async () => preparing('2'));

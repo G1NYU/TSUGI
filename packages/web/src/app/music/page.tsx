@@ -130,7 +130,7 @@ type BrowserAudioMode = 'local' | 'cors' | 'direct' | 'hls' | 'hls-direct';
 const isHlsAudioMode = (mode?: BrowserAudioMode) => mode === 'hls' || mode === 'hls-direct';
 const bypassBrowserGraph = (mode?: BrowserAudioMode) => mode === 'direct' || mode === 'hls-direct';
 type BrowserPlayback = { request: number; mode: BrowserAudioMode; ready: boolean; autoPlay: boolean };
-type RecordingRecovery = { source: MusicConnection; track: EclipseTrack; attempted: Set<string>; deadline?: number };
+type RecordingRecovery = { source: MusicConnection; track: EclipseTrack; attempted: Set<string>; deadline?: number; networkRetried?: boolean };
 type BrowserSession = { recovery?: RecordingRecovery; request: number; mode: BrowserAudioMode; shouldPlay: boolean; resumeAt: number | null; history?: { sourceId: string; track: EclipseTrack; recorded: boolean } };
 
 /** Music lives outside the AIOStreams/Jellyfin session. */
@@ -1057,6 +1057,13 @@ export function MusicPage({
     session.shouldPlay = false;
     audio.pause();
     stopBrowserHls();
+    if (!blocked && !codecFailure && audio.error?.code === 2 && recovery && !recovery.networkRetried &&
+        session.history?.sourceId === recovery.source.id && eclipseSource(recovery.source) &&
+        connectedSources.current.some(item => item.id === recovery.source.id && item.url === recovery.source.url)) {
+      recovery.networkRetried = true;
+      void play(recovery.track, queueIndex, recovery.source, true, checkpoint, undefined, undefined, false, true, false, recovery);
+      return;
+    }
     if (canRecover && fallbackEnabledRef.current) {
       toast.info(t`This source has no playable audio. Looking for the same recording on another connected source.`);
       void play(recovery.track, queueIndex, recovery.source, true, checkpoint, undefined, undefined, false, false, true, recovery);

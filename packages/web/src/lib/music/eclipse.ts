@@ -411,6 +411,7 @@ class EclipseHttpError extends Error {
   }
 }
 
+class EclipseNetworkError extends Error {}
 class EclipseTrackUnavailableError extends Error {}
 export function isEclipseTrackUnavailable(error: unknown): boolean {
   return error instanceof EclipseTrackUnavailableError ||
@@ -430,13 +431,12 @@ async function getJson(url: string, signal?: AbortSignal): Promise<unknown> {
   } catch (error) {
     if (signal?.aborted) throw error;
     // Browser errors may contain private addon URLs; do not surface them.
-    throw new Error('Cannot reach the addon. Check its availability and desktop cross-origin support.');
+    throw new EclipseNetworkError('Cannot reach the addon. Check its availability and desktop cross-origin support.');
   }
   if (!response.ok) {
-    const retryAfter = response.status === 503 ? response.headers.get('Retry-After')?.trim() : undefined;
-    // The Eclipse add-on protocol specifies delta-seconds. Do not retry
-    // generic outages with no exposed, valid preparation interval.
-    const ms = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : undefined;
+    const retryAfter = response.headers.get('Retry-After')?.trim();
+    const ms = retryAfter === undefined ? undefined
+      : response.status === 503 && /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : Infinity;
     void response.body?.cancel().catch(() => undefined);
     throw new EclipseHttpError(response.status, ms);
   }
@@ -484,12 +484,11 @@ function waitForPreparation(ms: number, signal: AbortSignal): Promise<void> {
 
 async function resolveStreamJson(url: string, signal?: AbortSignal): Promise<unknown> {
   signal?.throwIfAborted();
-  let preparing: EclipseHttpError;
+  let failure: unknown;
   try {
     return await getJson(url, signal);
   } catch (error) {
-    if (!(error instanceof EclipseHttpError) || error.retryAfterMs === undefined) throw error;
-    preparing = error;
+    failure = error;
   }
 
   const budget = new AbortController();
@@ -498,7 +497,10 @@ async function resolveStreamJson(url: string, signal?: AbortSignal): Promise<unk
   const timer = setTimeout(() => budget.abort(), PREPARATION_BUDGET_MS);
   try {
     for (let retry = 0; retry < PREPARATION_RETRIES; retry++) {
-      const ms = Math.max(250, preparing.retryAfterMs ?? Infinity);
+      if (!(failure instanceof EclipseNetworkError) &&
+          !(failure instanceof EclipseHttpError && [408, 500, 502, 503, 504].includes(failure.status))) throw failure;
+      const delay = failure instanceof EclipseHttpError ? failure.retryAfterMs : undefined;
+      const ms = Math.max(250, delay ?? 500 * 2 ** retry);
       if (ms >= PREPARATION_BUDGET_MS - (performance.now() - start)) break;
       try {
         await waitForPreparation(ms, waitSignal);
@@ -509,12 +511,11 @@ async function resolveStreamJson(url: string, signal?: AbortSignal): Promise<unk
       } catch (error) {
         signal?.throwIfAborted();
         if (budget.signal.aborted) break;
-        if (!(error instanceof EclipseHttpError) || error.retryAfterMs === undefined) throw error;
-        preparing = error;
+        failure = error;
       }
     }
     signal?.throwIfAborted();
-    throw preparing;
+    throw failure;
   } finally {
     clearTimeout(timer);
   }

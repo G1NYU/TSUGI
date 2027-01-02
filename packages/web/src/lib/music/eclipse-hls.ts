@@ -45,13 +45,15 @@ export function mountAddonHls(url: string, audio: HTMLAudioElement, onFatal: (co
     const { default: HlsEngine } = await import('hls.js');
     if (stopped) return;
     if (!HlsEngine.isSupported()) throw new Error('Addon HLS is unavailable.');
+    const retry = { maxNumRetry: 2, retryDelayMs: 500, maxRetryDelayMs: 1000 };
     const policy = { default: { maxTimeToFirstByteMs: 12_000, maxLoadTimeMs: 25_000,
-      timeoutRetry: null, errorRetry: null } };
+      timeoutRetry: retry, errorRetry: retry } };
     engine = new HlsEngine({
       debug: false, progressive: true, enableWorker: false, emeEnabled: false,
       enableInterstitialPlayback: false, lowLatencyMode: false,
       maxBufferLength: 20, maxMaxBufferLength: 30, backBufferLength: 20, maxBufferSize: 8 * 1024 * 1024,
-      manifestLoadPolicy: policy, playlistLoadPolicy: policy, fragLoadPolicy: policy, keyLoadPolicy: policy,
+      manifestLoadPolicy: policy, playlistLoadPolicy: policy, fragLoadPolicy: policy,
+      keyLoadPolicy: { default: { ...policy.default, timeoutRetry: null, errorRetry: null } },
       fetchSetup: async (context, init) => addonHlsRequest(url, context.url, init),
       // Fail closed if this browser cannot use the fetch loader.
       xhrSetup: async () => { throw new Error('Addon HLS requires credential-free fetch.'); },
