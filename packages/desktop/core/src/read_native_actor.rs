@@ -42,7 +42,7 @@ fn error_code(error:&str)->&'static str{
         "Native Reader host request failed."=>"host-request",
         "Reader image exceeded size limit."|"Reader image dimensions exceed limits."=>"image-limit",
         "Unsupported Reader image format."|"Animated Reader PNG is not supported."|"Animated Reader WebP is not supported."|"Animated Reader GIF is not supported."=>"image-format",
-        "Invalid Reader PNG."|"Invalid Reader JPEG."|"Invalid Reader WebP."|"Invalid Reader GIF."|"Invalid Reader GIF dimensions."|"Reader GIF has no frames."|"Reader GIF decode failed."|"Reader image decode failed."=>"image-decode",
+        "Invalid Reader PNG."|"Invalid Reader JPEG."|"Invalid Reader WebP."|"Invalid Reader GIF."|"Invalid Reader GIF dimensions."|"Reader GIF has no frames."|"Reader GIF decode failed."|"Reader image decode failed."|"Invalid Reader cover image."=>"image-decode",
         _=>"native-failure",
     }
 }
@@ -290,7 +290,7 @@ impl NativeTransport{
         });
         self.last_used=Instant::now();
         if send_failed.get(){let _=self.close();}
-        let delivery=result?;
+        let delivery=diagnose("cover",if send_failed.get(){"host-request"}else{"receipt-or-decode"},result)?;
         let identity=delivery.identity();
         let mime=delivery.image.mime_static()?;
         Ok(NativeReaderResponse::QualifiedCover{image:PageImage{mime,bytes:delivery.image.bytes},identity})
@@ -789,7 +789,7 @@ impl NativeReaderActor{
             ReadAction::Extensions{..}|ReadAction::RefreshExtensions=>Some("extension-catalogue"),
             ReadAction::InstallExtension{..}|ReadAction::UpdateExtension{..}=>Some("extension"),
             ReadAction::Manga{..}=>Some("details"),ReadAction::Chapter{..}=>Some("chapter"),
-            ReadAction::Page{..}=>Some("page"),_=>None,
+            ReadAction::ScancoreCover{..}=>Some("cover"),ReadAction::Page{..}=>Some("page"),_=>None,
         };
         let result=self.execute_inner(action,stop,&mut confirm);
         let mut result=if let Some(op)=monitored{diagnose(op,"operation",result)}else{result};

@@ -178,6 +178,14 @@ def rectangle_image(ui,label,dims,thin=False):
             for marker in ("Could not load this source","No manga found.","Source cover for ","Cover unavailable","Cover failed to load","Loading cover",TITLE):
                 if ui.find(marker,partial=True) is not None:
                     state+=f" [{marker}]"
+            logs=Path(os.environ["LOCALAPPDATA"])/"TSUGI"/"logs"
+            stages={"operation","host-request","receipt-or-decode","broker-operation","source-callback","host-wait","host-exchange"}
+            reasons={"session-changed","image-decode","native-failure","permission-or-origin-review","host-request","timeout","pipe-or-protocol",
+                     "Rejected","Busy","Cancelled","Timeout","Unavailable","AccessDenied","TooLarge","UnsupportedContent"}
+            for log in logs.glob("aiostreams-desktop-*.log"):
+                for stage,reason in re.findall(r"Native Reader op=[Cc]over stage=([a-z-]+) reason=([A-Za-z-]+)$",log.read_text(errors="replace"),re.M):
+                    if stage in stages and reason in reasons:
+                        state+=f" [{stage}/{reason}]"
         raise AssertionError(f"Unverified image {label}: {state}") from exc
 
 def same_image(a,b):
