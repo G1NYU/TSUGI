@@ -120,6 +120,11 @@ def select_repo_and_source(proc,ui):
     source=single(ui,PKG,partial=True)
     assert TITLE in source.element_info.name and "Verified reading: English, Episode 1" in source.element_info.name
     source.invoke()
+    text(ui,"This source does not support search.",partial=True)
+    # Scroll the catalogue footer into view so the single lazy card above it can load.
+    footer=ui.wait("Next","Button",timeout=60)
+    if active_root()==ui.hwnd and not footer.is_visible():
+        footer.iface_scroll_item.ScrollIntoView()
 
 def rectangle_image(ui,label,dims,thin=False):
     """Actual accessible source image bounds and visible screen pixels; no media output."""
@@ -170,7 +175,7 @@ def rectangle_image(ui,label,dims,thin=False):
         return until(sample,75)
     except AssertionError as exc:
         if dims==COVER_DIMS and active_root()==ui.hwnd:
-            for marker in ("Could not load this source","No manga found.","Source cover for ","Network permissions for ","Verified reading: English, Episode 1",TITLE):
+            for marker in ("Could not load this source","No manga found.","Source cover for ","Cover unavailable","Cover failed to load","Loading cover",TITLE):
                 if ui.find(marker,partial=True) is not None:
                     state+=f" [{marker}]"
         raise AssertionError(f"Unverified image {label}: {state}") from exc
