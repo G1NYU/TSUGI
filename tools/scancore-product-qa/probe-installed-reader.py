@@ -35,7 +35,13 @@ def single(ui,label,kind="Button",partial=False,timeout=60):
             return None
         try:
             named=[]
-            for c in ui.root.descendants(control_type=kind):
+            try:
+                controls=ui.root.descendants(control_type=kind)
+            except KeyError as exc:
+                if exc.args!=(None,):raise
+                state="UIA control type disappeared during enumeration"
+                return None
+            for c in controls:
                 name=c.element_info.name
                 if name and (label in name if partial else label==name):
                     named.append(c)
