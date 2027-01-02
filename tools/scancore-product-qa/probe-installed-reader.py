@@ -98,7 +98,11 @@ def launch(exe):
     except BaseException:
         proc.terminate();proc.wait(timeout=10);raise
 
-def clean_close(proc,ui):
+def close_from_chapter(proc,ui):
+    click(ui,"Chapters")
+    # The chapter title is already visible while the reader is still saving.
+    single(ui,"Start or resume reading")
+    text(ui,CHAPTER,partial=True)
     assert proc.poll() is None
     request_close(ui.hwnd)
     assert proc.wait(timeout=35)==0,"Installed Reader did not close normally"
@@ -247,9 +251,7 @@ def run(exe,out):
         click(ui,"Previous page")
         mid,middle_evidence=rectangle_image(ui,"Reading page 4",PAGE_DIMS[3])
         assert same_image(mid,pixels[3]),"Page4 changed within chapter"
-        click(ui,"Chapters")
-        text(ui,CHAPTER,partial=True)
-        first_pid=proc.pid;clean_close(proc,ui);proc=None
+        first_pid=proc.pid;close_from_chapter(proc,ui);proc=None
         proc,ui=launch(exe)
         assert proc.pid!=first_pid
         ui.enter()
@@ -257,9 +259,7 @@ def run(exe,out):
         click(ui,"Resume reading "+TITLE)
         reopened,resume_evidence=rectangle_image(ui,"Reading page 4",PAGE_DIMS[3])
         assert same_image(mid,reopened),"Fresh-process resume visible page mismatch"
-        click(ui,"Chapters")
-        text(ui,CHAPTER,partial=True)
-        clean_close(proc,ui);proc=None
+        close_from_chapter(proc,ui);proc=None
         record={"sourceCommit":os.environ["GITHUB_SHA"],"actualInstalledApp":True,"scope":"peppercarrot-en-episode-1",
                 "actualVisiblePages":6,"resumePage":4,"freshProcessResume":True,"coverVisible":True,
                 "priorNativeReceiptSha256":NATIVE_RECEIPT_SHA,"rawProviderBytesVerifiedInThisTest":False,
