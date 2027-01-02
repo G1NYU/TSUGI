@@ -44,7 +44,7 @@ def single(ui,label,kind="Button",partial=False,timeout=60):
             state=f"named={len(named)} enabled={len(enabled)} visible={len(visible)}"
             if active_root()!=ui.hwnd:return None
             if len(visible)==1:return visible[0]
-            if kind=="Button" and len(enabled)==1:
+            if kind in ("Button","Image") and len(enabled)==1:
                 enabled[0].iface_scroll_item.ScrollIntoView()
         except (COMError,ElementNotFoundError) as exc:
             state=type(exc).__name__
@@ -123,7 +123,9 @@ def select_repo_and_source(proc,ui):
 
 def rectangle_image(ui,label,dims,thin=False):
     """Actual accessible source image bounds and visible screen pixels; no media output."""
+    state="no foreground"
     def sample():
+        nonlocal state
         if active_root()!=ui.hwnd:return None
         try:
             c=single(ui,label,"Image",timeout=.4)
@@ -131,11 +133,16 @@ def rectangle_image(ui,label,dims,thin=False):
             if not (user.GetClientRect(ui.hwnd,ct.byref(bounds)) and user.ClientToScreen(ui.hwnd,ct.byref(top))):return None
             left,upper,right,lower=r.left,r.top,r.right,r.bottom
             w,h=right-left,lower-upper
+            state=f"bounds={w}x{h}"
             if w<80 or h<(4 if thin else 40):return None
-            if (left<top.x or upper<top.y or right>top.x+bounds.right or lower>top.y+bounds.bottom):return None
+            if (left<top.x or upper<top.y or right>top.x+bounds.right or lower>top.y+bounds.bottom):
+                state+=" clipped"
+                c.iface_scroll_item.ScrollIntoView()
+                return None
             ratio=dims[0]/dims[1]
             if abs(w/h-ratio)/ratio>(.35 if thin else .20):return None
             # Reading page images use Fit height (all image bounds in owned HWND).
+            state+=" pixel check"
             raw=ImageGrab.grab(bbox=(left,upper,right,lower)).convert("RGB")
             inset=max(1,min(w//12,h//12))
             interior=raw.crop((inset,inset,w-inset,h-inset))
@@ -154,8 +161,19 @@ def rectangle_image(ui,label,dims,thin=False):
                 if delta<12:return None
             evidence={"label":label,"width":w,"height":h,"normalizedRgbSha256":hashlib.sha256(normalized.tobytes()).hexdigest()}
             return normalized,evidence
-        except (AssertionError,OSError):return None
-    return until(sample,75,"Visible decoded image pixels not proven: "+label)
+        except AssertionError as exc:
+            state=str(exc)
+        except OSError:
+            state="screen capture failed"
+        return None
+    try:
+        return until(sample,75)
+    except AssertionError as exc:
+        if dims==COVER_DIMS and active_root()==ui.hwnd:
+            for marker in ("Could not load this source","No manga found.","Source cover for ","Network permissions for ","Verified reading: English, Episode 1",TITLE):
+                if ui.find(marker,partial=True) is not None:
+                    state+=f" [{marker}]"
+        raise AssertionError(f"Unverified image {label}: {state}") from exc
 
 def same_image(a,b):
     # Bilinear normalization is a visual receipt, not a provider byte hash.
