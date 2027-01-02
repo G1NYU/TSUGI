@@ -151,6 +151,19 @@ def rectangle_image(ui,label,dims,thin=False):
                 c.iface_scroll_item.ScrollIntoView()
                 return None
             ratio=dims[0]/dims[1]
+            # Fit height uses object-fit:contain. Wide pages can have vertical
+            # padding inside the UIA image rectangle, especially the last strip.
+            if dims in PAGE_DIMS and ratio>1 and w/h<ratio:
+                content_height=round(w/ratio)
+                padding=(h-content_height)//2
+                if padding>4:
+                    for y in (upper+padding-3,lower-padding+1):
+                        edge=ImageGrab.grab(bbox=(left+2,y,right-2,y+2)).convert("RGB")
+                        if max(ImageStat.Stat(edge).stddev)>3:return None
+                upper+=padding
+                h=content_height
+                lower=upper+h
+                if h<(4 if thin else 40):return None
             if abs(w/h-ratio)/ratio>(.35 if thin else .20):return None
             # Reading page images use Fit height (all image bounds in owned HWND).
             state+=" pixel check"
@@ -213,7 +226,7 @@ def run(exe,out):
         click(ui,"Add to library")
         click(ui,"Start or resume reading")
         text(ui,CHAPTER,partial=True)
-        click(ui,"Reader settings")
+        single(ui,"Reader settings").iface_expand_collapse.Expand()
         select_option(ui,"Single",partial=True)
         select_option(ui,"Fit height")
         click(ui,"Close settings")
