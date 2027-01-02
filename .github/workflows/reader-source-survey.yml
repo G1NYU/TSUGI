@@ -1,0 +1,33 @@
+name: Private Reader source survey
+on:
+  push:
+    branches: [research/tsugi-reader-source-survey]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  survey:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify the private candidate host
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 53290439878 -n scancore-115-runtime -D runtime
+          python3 tools/scancore-product-qa/verify-scancore-runtime.py runtime
+      - name: Check signed sources in isolated workers
+        run: |
+          docker pull eclipse-temurin:21-jre
+          python3 -m pip install --quiet Pillow
+          python3 tools/scancore-survey/probe.py
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: source-results
+          path: results/*.json
+          if-no-files-found: error
+          retention-days: 7
