@@ -105,7 +105,7 @@ public static class KaiSetupVisual {
     }
     public static RECT TextBounds(Item item,bool wrap) {
         IntPtr font;
-        if(ReadValue(item.Handle,0x0031,UIntPtr.Zero,IntPtr.Zero,2,100,out font)==IntPtr.Zero || font==IntPtr.Zero)
+        if(ReadValue(item.Handle,0x0031,UIntPtr.Zero,IntPtr.Zero,2,1000,out font)==IntPtr.Zero || font==IntPtr.Zero)
             throw new InvalidOperationException("Cannot measure the actual control font.");
         IntPtr dc=GetDC(item.Handle);
         if(dc==IntPtr.Zero) throw new InvalidOperationException("Cannot measure the actual control.");

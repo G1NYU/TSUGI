@@ -174,7 +174,13 @@ impl ManifestSourceBroker{
         let route=Route{host:url.host_str().ok_or(Failure::Rejected)?.to_owned(),path:url.path().to_owned(),methods:&[Method::Get],
             query_keys:&[],post_keys:&[],kind:Kind::Image,max_response:4*1024*1024,referrer_paths:&[],allow_rsc:false,require_rsc:false,
             request_shape:None,expected_query:Some(BTreeMap::new())};
-        self.broker.as_ref().ok_or(Failure::Rejected)?.begin_scancore_cover_routes(b,seq,deadline,vec![route])
+        let broker=self.broker.as_ref().ok_or(Failure::Rejected)?;
+        // The pinned Pepper extension supplies its own root Referer. Strict manifest
+        // admission strips this exact hint before sending, as for the reviewed pages.
+        if grant.production_binding.is_some() && grant.source==PEPPER_SOURCE && url.as_str()==format!("{PEPPER_ORIGIN}{PEPPER_COVER_PATH}"){
+            return broker.begin_routes_mode(b,seq,ReaderOp::Cover,None,deadline,vec![route],true)
+        }
+        broker.begin_scancore_cover_routes(b,seq,deadline,vec![route])
     }
 }
 
@@ -341,6 +347,15 @@ mod pepper_product_cover_tests{
         let row=json!({"url":"en","thumbnailUrl":cover_url});let c=CurrentRow{manga:StoredMangaTarget{source:PEPPER_SOURCE,package_sha256:sha,generation:7,manga_handle:11,manga_locator:"en"},row:&row,language:"all",runtime};
         let r=broker.accept_scancore_cover(&b,&c,&g,ReaderOp::Details,&json!({"manga":row}),[8;32]).unwrap();
         assert!(broker.verify_scancore_cover(&b,&c,&g,&r,[8;32]).is_ok());
+        let op=broker.begin_scancore_cover(b.clone(),&c,&g,&r,[8;32],1,Instant::now()+Duration::from_secs(8)).unwrap();
+        let policy=&op.broker.policy;
+        assert!(policy.canonical_query&&!policy.allow_redirect);
+        let clean=|name:&str,value:&str|clean_headers(policy,&policy.routes[0],Method::Get,&[Header{name:name.into(),value:value.into()}],&[]);
+        let root=format!("{PEPPER_ORIGIN}/");
+        assert!(clean("Referer",&root).unwrap().iter().all(|(name,_)|name=="accept"));
+        assert!(clean("Referer",&cover_url).is_err());
+        assert!(clean("Referer","https://other.example.com/").is_err());
+        assert!(clean("Origin",PEPPER_ORIGIN).is_err());
         let wrong=CurrentRow{runtime:[8;32],manga:StoredMangaTarget{source:PEPPER_SOURCE,package_sha256:sha,generation:7,manga_handle:11,manga_locator:"en"},row:&row,language:"all"};assert!(broker.verify_scancore_cover(&b,&wrong,&g,&r,[8;32]).is_err());
         let wrong_lang=CurrentRow{runtime,manga:StoredMangaTarget{source:PEPPER_SOURCE,package_sha256:sha,generation:7,manga_handle:11,manga_locator:"en"},row:&row,language:"en"};assert!(broker.cover_row(&b,&wrong_lang,&g).is_err());
         let changed=ActorBinding{generation:8,..b.clone()};let new=CurrentRow{manga:StoredMangaTarget{source:PEPPER_SOURCE,package_sha256:sha,generation:8,manga_handle:11,manga_locator:"en"},row:&row,language:"all",runtime};assert!(broker.cover_row(&changed,&new,&g).is_err());
