@@ -449,7 +449,13 @@ class ReaderUI:
         from comtypes import COMError
         from pywinauto.findwindows import ElementNotFoundError
         try:
-            controls = self.root.descendants(**({"control_type": kind} if kind else {}))
+            try:
+                controls = self.root.descendants(**({"control_type": kind} if kind else {}))
+            except KeyError as exc:
+                # A disappearing UIA element can lose its control type mid-enumeration.
+                if exc.args != (None,):
+                    raise
+                return None
             def matches(c):
                 name = c.element_info.name
                 return name and (label in name if partial else label == name) and (not enabled or c.is_enabled())
